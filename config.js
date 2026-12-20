@@ -3,6 +3,6 @@
 // only lets emails listed in app_owners see or change anything.
 // NEVER put the service_role / secret key here.
 window.HUB_CONFIG = {
-  supabaseUrl: "https://YOUR-PROJECT.supabase.co",
-  supabaseKey: "YOUR-PUBLISHABLE-OR-ANON-KEY"
+  supabaseUrl: "https://blqjdgezwseiasaaflxl.supabase.co",
+  supabaseKey: "sb_publishable_B1L2AXRAc9Nj8434JIj9gg_YlpT2BlB"
 };

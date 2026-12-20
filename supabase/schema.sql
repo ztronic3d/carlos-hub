@@ -11,6 +11,9 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from app_owners where lower(email) = lower(auth.jwt() ->> 'email'));
 $$;
 
+revoke execute on function is_owner() from public, anon;
+grant execute on function is_owner() to authenticated;
+
 -- ---------- projects ----------
 create table if not exists projects (
   slug text primary key,
@@ -74,7 +77,7 @@ create table if not exists task_log (
   created_at timestamptz default now()
 );
 
-create or replace function touch() returns trigger language plpgsql as $$
+create or replace function touch() returns trigger language plpgsql set search_path = public as $$
 begin new.updated_at = now(); return new; end $$;
 drop trigger if exists t_items on items;   create trigger t_items before update on items for each row execute function touch();
 drop trigger if exists t_tasks on tasks;   create trigger t_tasks before update on tasks for each row execute function touch();
