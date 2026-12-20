@@ -1,5 +1,5 @@
 -- Carlos Hub: database setup.
--- Run this whole file once in Supabase: Dashboard > SQL Editor > New query > paste > Run.
+-- Run this whole file in Supabase (safe to run again after updates): Dashboard > SQL Editor > New query > paste > Run.
 -- Then add your login email to app_owners (last lines of this file).
 
 -- ---------- who may use the hub ----------
@@ -10,6 +10,9 @@ create or replace function is_owner() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from app_owners where lower(email) = lower(auth.jwt() ->> 'email'));
 $$;
+
+revoke execute on function is_owner() from public, anon;
+grant execute on function is_owner() to authenticated;
 
 -- ---------- projects ----------
 create table if not exists projects (
@@ -74,15 +77,41 @@ create table if not exists task_log (
   created_at timestamptz default now()
 );
 
-create or replace function touch() returns trigger language plpgsql as $$
+create or replace function touch() returns trigger language plpgsql set search_path = public as $$
 begin new.updated_at = now(); return new; end $$;
 drop trigger if exists t_items on items;   create trigger t_items before update on items for each row execute function touch();
 drop trigger if exists t_tasks on tasks;   create trigger t_tasks before update on tasks for each row execute function touch();
 drop trigger if exists t_proj on projects; create trigger t_proj before update on projects for each row execute function touch();
 
+-- ---------- AI team: who is good at what (edit these on the AI Team page) ----------
+create table if not exists agents (
+  name text primary key,
+  good_at text not null default '',
+  not_for text not null default '',
+  how_reached text not null default '',   -- how a task actually gets to this agent
+  sort int default 0
+);
+insert into agents (name,good_at,not_for,how_reached,sort) values
+ ('Claude','Planning, writing, editing, research summaries, reviewing drafts, spreadsheets and docs, checking claims and math','Clicking around websites for you, sending anything without your OK','Reads the task board through the Supabase connector when you ask it to check the board',0),
+ ('Claude Code','Code, websites, scripts, GitHub repos, fixing bugs, this hub itself','Non-code work','Reads the board when you open a session in the repo',1),
+ ('ChatGPT','Brainstorming, quick drafts, image generation, voice chat','Anything that needs your files or accounts','You copy the task to it and paste the result back',2),
+ ('Grok','Live X/Twitter trends, current news, a second opinion','Long documents, anything private','You copy the task to it and paste the result back',3),
+ ('Muse','Edit me: say what Muse is good at','Edit me','You copy the task to it and paste the result back',4)
+on conflict (name) do nothing;
+
+-- ---------- AI Team chat: one shared conversation for you and every AI ----------
+create table if not exists chat_messages (
+  id bigint generated always as identity primary key,
+  author text not null,           -- You, Claude, ChatGPT, Grok, Muse, ...
+  to_agent text,                  -- who it's addressed to (null = everyone)
+  content text not null,
+  task_id bigint references tasks(id) on delete set null,
+  created_at timestamptz default now()
+);
+
 -- ---------- security: only emails in app_owners can read or write ----------
 do $$ declare t text; begin
-  foreach t in array array['projects','deadlines','items','tasks','task_log'] loop
+  foreach t in array array['projects','deadlines','items','tasks','task_log','agents','chat_messages'] loop
     execute format('alter table %I enable row level security', t);
     execute format('drop policy if exists owner_all on %I', t);
     execute format('create policy owner_all on %I for all to authenticated using (is_owner()) with check (is_owner())', t);
@@ -93,3 +122,20 @@ end $$;
 do $$ begin
   alter publication supabase_realtime add table items, tasks, task_log, projects;
 exception when others then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table chat_messages;
+exception when others then null; end $$;
+
+-- only emails in app_owners can create a login (blocks everyone else from signing up)
+create or replace function public.block_non_owner_signup() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.app_owners where lower(email) = lower(new.email)) then
+    raise exception 'Sign-ups are closed';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.block_non_owner_signup() from public, anon, authenticated;
+drop trigger if exists only_owner_signup on auth.users;
+create trigger only_owner_signup before insert on auth.users
+  for each row execute function public.block_non_owner_signup();

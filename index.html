@@ -235,12 +235,22 @@ function loginScreen(msg=""){
     <div class="text-center"><div class="text-4xl">🧭</div><h1 class="text-2xl font-bold mt-1">Carlos Hub</h1><p class="text-slate-500 text-sm">All your projects in one place</p></div>
     <label class="block text-sm font-medium">Email<input id="email" type="email" autocomplete="username" required class="mt-1 w-full border rounded-lg px-3 py-2"></label>
     <label class="block text-sm font-medium">Password<input id="password" type="password" autocomplete="current-password" required class="mt-1 w-full border rounded-lg px-3 py-2"></label>
-    ${msg?`<p class="text-red-600 text-sm">${esc(msg)}</p>`:""}
+    ${msg?`<p class="${/created/i.test(msg)?"text-green-700":"text-red-600"} text-sm">${esc(msg)}</p>`:""}
     <button class="btn w-full bg-slate-900 text-white rounded-lg py-2.5 font-semibold">Log in</button>
+    <button type="button" id="signup" class="w-full text-sm text-slate-600 underline">First time? Create my login with this email and password</button>
    </form></div>`;
 }
 
 // ---------- events ----------
+app.addEventListener("click", async e=>{
+  if(e.target.id!=="signup") return;
+  const f=app.querySelector("#login"); if(!f.reportValidity()) return;
+  if(f.password.value.length<10){ loginScreen("Use a password of at least 10 characters."); return; }
+  e.target.disabled=true; e.target.textContent="Creating…";
+  const {data,error}=await sb.auth.signUp({email:f.email.value.trim(),password:f.password.value});
+  if(error) return loginScreen(error.message);
+  if(!data.session) loginScreen("Login created. Check your email for a confirmation link, click it, then log in here.");
+});
 app.addEventListener("submit", async e=>{
   e.preventDefault(); const f=e.target;
   if(f.id==="login"){
