@@ -1,4 +1,4 @@
-# Carlos Hub
+# Zara's Hub
 
 Your project hub plus a shared task board that all your AI agents read and write.
 Plain HTML + Supabase (database, login, live updates), hosted free on Vercel. No build step.

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex,nofollow">
-<title>Carlos Hub</title>
+<title>Zara's Hub</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="config.js"></script>
 <style>
@@ -150,7 +150,7 @@ function handoff(slug){
    <input id="ho-title-${esc(slug||"hub")}" required maxlength="200" placeholder="What needs doing?" class="w-full border rounded-lg px-3 py-2">
    <textarea id="ho-det-${esc(slug||"hub")}" rows="2" maxlength="4000" placeholder="Details (optional)" class="w-full border rounded-lg px-3 py-2"></textarea>
    <div class="flex flex-wrap gap-2">
-    <label class="text-sm">To <select id="ho-to-${esc(slug||"hub")}" class="border rounded-lg px-2 py-2">${AGENTS.filter(a=>a!=="Carlos").map(a=>`<option>${a}</option>`).join("")}</select></label>
+    <label class="text-sm">To <select id="ho-to-${esc(slug||"hub")}" class="border rounded-lg px-2 py-2">${AGENTS.filter(a=>a!=="Zara").map(a=>`<option>${a}</option>`).join("")}</select></label>
     ${slug?"":`<label class="text-sm">Project <select id="ho-p-hub" class="border rounded-lg px-2 py-2"><option value="">None</option>${D.projects.map(p=>`<option value="${esc(p.slug)}">${esc(p.short)}</option>`).join("")}</select></label>`}
     <label class="text-sm">Due <input id="ho-due-${esc(slug||"hub")}" type="date" class="border rounded-lg px-2 py-1.5"></label>
    </div>
@@ -214,7 +214,7 @@ function projectPage(p){
 function shell(inner,all){
   const r=location.hash.slice(1);
   return `<header class="bg-slate-900 text-white"><div class="max-w-6xl mx-auto px-4 py-4 flex items-center gap-3">
-    <a href="#" class="flex items-center gap-2"><span class="text-2xl">🧭</span><span class="font-extrabold text-xl">Carlos Hub</span></a>
+    <a href="#" class="flex items-center gap-2"><span class="text-2xl">🧭</span><span class="font-extrabold text-xl">Zara's Hub</span></a>
     <nav class="hidden md:flex gap-1 ml-4 overflow-x-auto">${all.map(x=>`<a href="#${esc(x.slug)}" class="px-3 py-1 rounded-full text-sm ${r===x.slug?"bg-white text-slate-900":"hover:bg-white/10"}"><span style="color:${esc(x.color)}">●</span> ${esc(x.short)}</a>`).join("")}</nav>
     <button id="logout" class="ml-auto text-sm text-slate-300 hover:text-white">Log out</button></div></header>
    <main class="max-w-6xl mx-auto px-4 py-6">${inner}</main>`;
@@ -232,7 +232,7 @@ function render(){
 function loginScreen(msg=""){
   app.innerHTML=`<div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 to-slate-700">
    <form id="login" class="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm space-y-4">
-    <div class="text-center"><div class="text-4xl">🧭</div><h1 class="text-2xl font-bold mt-1">Carlos Hub</h1><p class="text-slate-500 text-sm">All your projects in one place</p></div>
+    <div class="text-center"><div class="text-4xl">🧭</div><h1 class="text-2xl font-bold mt-1">Zara's Hub</h1><p class="text-slate-500 text-sm">All your projects in one place</p></div>
     <label class="block text-sm font-medium">Email<input id="email" type="email" autocomplete="username" required class="mt-1 w-full border rounded-lg px-3 py-2"></label>
     <label class="block text-sm font-medium">Password<input id="password" type="password" autocomplete="current-password" required class="mt-1 w-full border rounded-lg px-3 py-2"></label>
     ${msg?`<p class="${/created/i.test(msg)?"text-green-700":"text-red-600"} text-sm">${esc(msg)}</p>`:""}
@@ -265,11 +265,11 @@ app.addEventListener("submit", async e=>{
     const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
     r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:"You"}); if(!r.error) f.querySelector("input").value=""; }
   else if(f.dataset.handoff!==undefined){ const k=f.dataset.handoff||"hub";
-    const row={title:f.querySelector(`#ho-title-${k}`).value.trim(),details:f.querySelector(`#ho-det-${k}`).value.trim(),assigned_to:f.querySelector(`#ho-to-${k}`).value,created_by:"Carlos",
+    const row={title:f.querySelector(`#ho-title-${k}`).value.trim(),details:f.querySelector(`#ho-det-${k}`).value.trim(),assigned_to:f.querySelector(`#ho-to-${k}`).value,created_by:"Zara",
       project:f.dataset.handoff||f.querySelector("#ho-p-hub").value||null,due:f.querySelector(`#ho-due-${k}`).value||null};
     if(!row.title) return;
     r=await sb.from("tasks").insert(row).select().single();
-    if(!r.error){ await sb.from("task_log").insert({task_id:r.data.id,actor:"Carlos",note:`Handed "${row.title}" to ${row.assigned_to}`}); f.reset(); f.querySelectorAll("input,textarea").forEach(x=>x.value=""); }
+    if(!r.error){ await sb.from("task_log").insert({task_id:r.data.id,actor:"Zara",note:`Handed "${row.title}" to ${row.assigned_to}`}); f.reset(); f.querySelectorAll("input,textarea").forEach(x=>x.value=""); }
   }
   if(r?.error) alertBar(r.error.message); else refresh();
 });
@@ -285,7 +285,7 @@ app.addEventListener("change", async e=>{
   const s=e.target.closest("select[data-task]"); if(!s) return;
   const t=D.tasks.find(x=>String(x.id)===s.dataset.task);
   const r=await sb.from("tasks").update({status:s.value}).eq("id",t.id);
-  if(!r.error) await sb.from("task_log").insert({task_id:t.id,actor:"Carlos",note:`Moved "${t.title}" to ${STATUSES.find(x=>x[0]===s.value)[1]}`});
+  if(!r.error) await sb.from("task_log").insert({task_id:t.id,actor:"Zara",note:`Moved "${t.title}" to ${STATUSES.find(x=>x[0]===s.value)[1]}`});
   if(r.error) alertBar(r.error.message); else refresh();
 });
 addEventListener("hashchange",()=>{render();scrollTo(0,0)});
