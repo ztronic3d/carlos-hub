@@ -125,3 +125,17 @@ exception when others then null; end $$;
 do $$ begin
   alter publication supabase_realtime add table chat_messages;
 exception when others then null; end $$;
+
+-- only emails in app_owners can create a login (blocks everyone else from signing up)
+create or replace function public.block_non_owner_signup() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.app_owners where lower(email) = lower(new.email)) then
+    raise exception 'Sign-ups are closed';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.block_non_owner_signup() from public, anon, authenticated;
+drop trigger if exists only_owner_signup on auth.users;
+create trigger only_owner_signup before insert on auth.users
+  for each row execute function public.block_non_owner_signup();
