@@ -8,7 +8,6 @@ Plain HTML + Supabase (database, login, live updates), hosted free on Vercel. No
 - `config.js` — your Supabase URL + publishable key (fill in)
 - `supabase/schema.sql` — tables + security (run first)
 - `supabase/seed.sql` — NOT in this repo on purpose (it holds personal project details and the repo is public). It lives in the Claude project files; run it second.
-- `chat.html` — AI Team page: one shared chat for you and your AIs, a who's-good-at-what list, and one-click tasks
 - `vercel.json` — keeps the site out of search engines
 
 ## Setup (about 20 minutes, all free tiers)
@@ -31,10 +30,3 @@ How each agent reaches the board:
 - **Claude (claude.ai) and Claude Code**: the official Supabase connector / MCP server (`supabase.com/docs/guides/getting-started/mcp`). Scope it to this one project; read-only if you want to be safe at first.
 - **ChatGPT**: custom MCP connector (developer mode) pointed at the Supabase MCP server, or paste task lists in by hand.
 - **Muse / Grok**: only if they support MCP or HTTP actions. If not, they work through you: you paste their output into the hand-off form.
-
-## AI Team page (free, no API keys)
-One shared chat thread plus the `agents` table (who's good at what). Nothing here calls a paid API.
-- Type what you need. The page suggests who fits best by matching your words against each AI's "good at" notes (simple word matching, not AI). One click turns the message into a task on the board.
-- **Claude** (claude.ai or Claude Code with the Supabase connector) reads and posts in `chat_messages` and works its tasks when you say "check the hub".
-- **ChatGPT, Grok, Muse**: click "Copy for another AI", paste it into that app, then paste the answer back here with "Posting as" set to that AI. ChatGPT can join directly later if your plan supports custom MCP connectors.
-- Nothing runs on its own. An AI only acts when you open it and ask it to check the hub. A free always-on dispatcher would need a local model (Ollama) on a machine that stays on.

@@ -155,7 +155,7 @@ function handoff(slug){
     <label class="text-sm">Due <input id="ho-due-${esc(slug||"hub")}" type="date" class="border rounded-lg px-2 py-1.5"></label>
    </div>
    <button class="btn bg-slate-900 text-white rounded-lg px-5 py-2 font-semibold">Add to board</button>
-   <p class="text-xs text-slate-500">Agents pick it up the next time they check the board. To have Claude split up a bigger job, use <a class="underline" href="/chat.html">AI Team</a>.</p>
+   <p class="text-xs text-slate-500">Agents pick it up the next time they check the board.</p>
   </form>`;
 }
 
@@ -215,8 +215,7 @@ function shell(inner,all){
   const r=location.hash.slice(1);
   return `<header class="bg-slate-900 text-white"><div class="max-w-6xl mx-auto px-4 py-4 flex items-center gap-3">
     <a href="#" class="flex items-center gap-2"><span class="text-2xl">🧭</span><span class="font-extrabold text-xl">Carlos Hub</span></a>
-    <a href="/chat.html" class="ml-2 px-3 py-1 rounded-full text-sm bg-white/10 hover:bg-white/20 whitespace-nowrap">🤖 AI Team</a>
-    <nav class="hidden md:flex gap-1 ml-2 overflow-x-auto">${all.map(x=>`<a href="#${esc(x.slug)}" class="px-3 py-1 rounded-full text-sm ${r===x.slug?"bg-white text-slate-900":"hover:bg-white/10"}"><span style="color:${esc(x.color)}">●</span> ${esc(x.short)}</a>`).join("")}</nav>
+    <nav class="hidden md:flex gap-1 ml-4 overflow-x-auto">${all.map(x=>`<a href="#${esc(x.slug)}" class="px-3 py-1 rounded-full text-sm ${r===x.slug?"bg-white text-slate-900":"hover:bg-white/10"}"><span style="color:${esc(x.color)}">●</span> ${esc(x.short)}</a>`).join("")}</nav>
     <button id="logout" class="ml-auto text-sm text-slate-300 hover:text-white">Log out</button></div></header>
    <main class="max-w-6xl mx-auto px-4 py-6">${inner}</main>`;
 }
