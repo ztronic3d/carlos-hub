@@ -4,19 +4,47 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex,nofollow">
-<title>Carlos Hub</title>
+<title>Zara's Hub</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:#f1f5f9;color:#0f172a;font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+:root{--bed:#E8EBEF;--panel:#FFFFFF;--ink:#1E2A3A;--muted:#5B6676;--rule:#CFD5DD;--filament:#F2B705;--filament-ink:#5C4500;--ok:#1F7A4D;--late:#B3261E}
+body{margin:0;background:var(--bed);color:var(--ink);font:17px/1.55 "Atkinson Hyperlegible",ui-sans-serif,system-ui,sans-serif;overflow-x:clip;
+ background-image:radial-gradient(circle,rgba(30,42,58,.09) 1px,transparent 1.2px);background-size:22px 22px}
 *{box-sizing:border-box;min-width:0}
-textarea,input,select{font-size:16px}
-:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+textarea,input,select{font:inherit;font-size:16px;color:var(--ink)}
+:focus-visible{outline:3px solid var(--filament);outline-offset:2px;border-radius:6px}
 .btn{min-height:44px}
+.disp{font-family:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;font-optical-sizing:auto;letter-spacing:-.02em}
+.hero{font-family:"Bricolage Grotesque",sans-serif;font-weight:700;font-size:clamp(2rem,5.2vw,3.6rem);line-height:1.04;letter-spacing:-.035em;max-width:22ch}
+.hero .soft{color:var(--muted);font-weight:500}
+.hero .dot{display:inline-block;width:.5em;height:.5em;border-radius:50%;vertical-align:.12em;margin-right:.12em}
+.panel{background:var(--panel);border:1.5px solid var(--rule);border-radius:18px}
+.tile{background:var(--panel);border:1.5px solid var(--rule);border-radius:16px;display:block;position:relative;overflow:hidden;transition:border-color .15s}
+.tile:hover{border-color:var(--ink)}
+.tile .layer{position:absolute;inset:0 auto 0 0;width:7px}
+.note{background:var(--panel);border:1.5px solid var(--rule);border-radius:8px}
+.lane{background:rgba(255,255,255,.55);border:1.5px dashed var(--rule);border-radius:14px}
+.field{width:100%;border:1.5px solid var(--rule);border-radius:10px;padding:.55rem .75rem;background:#fff}
+.field:focus{border-color:var(--ink);outline:none}
+.b-ink{background:var(--ink);color:#fff;border-radius:10px;font-weight:700}
+.b-ink:hover{background:#2c3d54}
+.b-line{border:1.5px solid var(--ink);border-radius:10px;font-weight:700;background:#fff}
+.b-line:hover{background:var(--bed)}
+.need{background:var(--filament);color:var(--filament-ink);border-radius:999px;font-weight:700}
+.pill{border-radius:999px;font-size:.8rem;font-weight:700;padding:.1rem .6rem;display:inline-block}
+.muted{color:var(--muted)}
+.dark{background:var(--ink);color:#fff;border-radius:18px}
+.dark .field{background:#fff;border-color:transparent}
+.dark .muted{color:#B9C3D0}
+details>summary{cursor:pointer}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<div id="app"><div class="min-h-screen flex items-center justify-center text-slate-500">Loading…</div></div>
+<div id="app"><div class="min-h-screen flex items-center justify-center muted">Loading your hub…</div></div>
 
 <script type="module">
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
@@ -24,7 +52,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 const C = window.HUB_CONFIG || {};
 const app = document.getElementById("app");
 if (!C.supabaseUrl || C.supabaseUrl.includes("YOUR-PROJECT")) {
-  app.innerHTML = `<div class="p-8 max-w-lg mx-auto"><h1 class="text-xl font-bold">Almost there</h1><p class="mt-2">Put your Supabase URL and publishable key in <code>config.js</code>, then redeploy.</p></div>`;
+  app.innerHTML = `<div class="p-8 max-w-lg mx-auto"><h1 class="disp text-2xl font-bold">Almost there</h1><p class="mt-2">Put your Supabase URL and publishable key in <code>config.js</code>, then redeploy.</p></div>`;
   throw new Error("config missing");
 }
 const sb = createClient(C.supabaseUrl, C.supabaseKey);
@@ -41,7 +69,7 @@ const days = d => d ? Math.round((new Date(d+"T00:00:00")-today0())/864e5) : nul
 const safeUrl = u => /^https:\/\//.test(u||"") ? u : "#";
 const isOpen = i => !i.approve && !String(i.answer||"").trim() && /^(open|)$/i.test(String(i.status||"").trim());
 
-let D = {projects:[],deadlines:[],items:[],tasks:[],log:[]};
+let D = {projects:[],deadlines:[],items:[],tasks:[],log:[],agents:[]};
 
 async function load(){
   const [p,d,i,t,l] = await Promise.all([
@@ -53,7 +81,8 @@ async function load(){
   ]);
   const err = [p,d,i,t,l].find(r=>r.error);
   if (err) throw err.error;
-  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data};
+  const a = await sb.from("agents").select("name,good_at,how_reached").order("sort");
+  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.error?[]:a.data};
 }
 
 function view(){
@@ -68,144 +97,162 @@ function view(){
 
 // ---------- pieces ----------
 function chip(date,label){
-  if(!date) return `<span class="text-slate-400">${esc(label||"No deadline set")}</span>`;
+  if(!date) return `<span class="muted text-sm">${esc(label||"No deadline set")}</span>`;
   const t=days(date);
-  const cls=t<0?"bg-slate-200 text-slate-600":t<=3?"bg-red-100 text-red-700":t<=10?"bg-amber-100 text-amber-800":"bg-emerald-100 text-emerald-800";
-  const rel=t<0?Math.abs(t)+"d ago":t===0?"TODAY":t===1?"tomorrow":"in "+t+" days";
-  return `<span class="text-sm inline-flex flex-wrap items-center gap-2"><span class="px-2 py-0.5 rounded-full font-semibold ${cls}">${esc(fmtDate(date))} · ${rel}</span><span>${esc(label)}</span></span>`;
+  const st=t<0?"background:#DCE1E7;color:#5B6676":t<=3?"background:#FBE3E0;color:#B3261E":t<=10?"background:#FFF1C2;color:#5C4500":"background:#DDF1E5;color:#1F7A4D";
+  const rel=t<0?Math.abs(t)+(Math.abs(t)===1?" day ago":" days ago"):t===0?"today":t===1?"tomorrow":"in "+t+" days";
+  return `<span class="text-sm inline-flex flex-wrap items-center gap-2"><span class="pill" style="${st}" title="${esc(fmtDate(date))}">${rel}</span>${label?`<span>${esc(label)}</span>`:""}</span>`;
 }
 
-const card = p => `<a href="#${esc(p.slug)}" class="block bg-white rounded-2xl shadow-sm hover:shadow-md transition overflow-hidden border border-slate-200">
-  <div class="h-2" style="background:${esc(p.color)}"></div>
-  <div class="p-5 space-y-3">
-   <div class="flex items-start justify-between gap-3">
-    <div class="flex items-center gap-3"><span class="text-3xl">${esc(p.emoji)}</span>
-     <div><h2 class="font-bold text-lg leading-tight">${esc(p.name)}</h2>
-     <span class="text-xs font-semibold" style="color:${esc(p.color)}">● ${esc(p.color_name)} team</span></div></div>
-    <div class="text-center shrink-0"><div class="text-2xl font-extrabold ${p.openCount?"text-slate-900":"text-emerald-600"}">${p.openCount}</div><div class="text-[11px] text-slate-500 leading-tight">need<br>you</div></div>
-   </div>
-   <p class="text-sm text-slate-700"><span class="font-semibold">Status: </span>${esc(p.status)}</p>
-   <div class="text-sm"><span class="font-semibold">Next: </span>${p.next?chip(p.next.date,p.next.label):chip(null)}</div>
-   <div class="text-sm text-slate-500">${p.tasks.filter(t=>t.status!=="done").length} agent tasks open</div>
-  </div></a>`;
+const card = p => `<a href="#${esc(p.slug)}" class="tile p-5 pl-7">
+  <span class="layer" style="background:${esc(p.color)}"></span>
+  <div class="flex items-start justify-between gap-3">
+   <h2 class="disp text-xl font-bold leading-tight"><span class="mr-1">${esc(p.emoji)}</span>${esc(p.name)}</h2>
+   ${p.openCount?`<span class="need px-2.5 py-0.5 text-sm shrink-0" title="Things waiting on you">${p.openCount} for you</span>`:`<span class="pill shrink-0" style="background:#DDF1E5;color:#1F7A4D">All clear</span>`}
+  </div>
+  <p class="mt-2 text-[15px] muted">${esc(p.status)}</p>
+  <div class="mt-3">${p.next?chip(p.next.date,p.next.label):chip(null)}</div>
+  ${p.tasks.filter(t=>t.status!=="done").length?`<p class="mt-2 text-sm muted">${p.tasks.filter(t=>t.status!=="done").length} open AI ${p.tasks.filter(t=>t.status!=="done").length===1?"task":"tasks"}</p>`:""}
+ </a>`;
 
 function itemRow(i,color){
-  return `<li class="bg-white rounded-xl border border-slate-200 p-4"><div class="flex items-start gap-3">
-   <span class="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold" style="background:${esc(color)}">${i.num}</span>
-   <div class="space-y-2 min-w-0 flex-1">
-    <p class="text-sm">${esc(i.question)}</p>
-    <p class="text-xs text-slate-500">Asked by: ${esc(i.asked_by)}</p>
-    ${i.notes?`<p class="text-xs font-semibold text-amber-700">📅 ${esc(i.notes)}</p>`:""}
-    ${i.answer?`<p class="text-xs text-emerald-700">Your answer: ${esc(i.answer)}</p>`:""}
-    <div class="flex flex-wrap items-center gap-2">
-     <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100">${i.approve?"Approved":esc(i.status||"Open")}</span>
-     <button data-act="approve" data-id="${i.id}" class="text-xs font-semibold px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-50">${i.approve?"Undo approve":"Approve / done"}</button>
-     <button data-act="answer" data-id="${i.id}" class="text-xs font-semibold px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-50">${i.answer?"Edit answer":"Answer"}</button>
-    </div>
-    <form data-answer="${i.id}" class="hidden space-y-2"><textarea id="ans-${i.id}" rows="2" class="w-full border rounded-lg px-3 py-2">${esc(i.answer)}</textarea>
-     <button class="btn bg-slate-900 text-white rounded-lg px-4 py-2 text-sm font-semibold">Save answer</button></form>
-   </div></div></li>`;
+  return `<li class="note p-4" style="border-left:5px solid ${esc(color)}">
+   <p>${esc(i.question)}</p>
+   <p class="text-sm muted mt-1">Asked by ${esc(i.asked_by)}${i.notes?`. ${esc(i.notes)}`:""}</p>
+   ${i.answer?`<p class="text-sm mt-1" style="color:var(--ok)">You said: ${esc(i.answer)}</p>`:""}
+   <div class="flex flex-wrap items-center gap-2 mt-3">
+    ${i.approve?`<span class="pill" style="background:#DDF1E5;color:#1F7A4D">Done</span>`:i.status&&!/^open$/i.test(i.status)?`<span class="pill" style="background:#DCE1E7;color:#5B6676">${esc(i.status)}</span>`:""}
+    <button data-act="approve" data-id="${i.id}" class="btn b-line px-4 text-sm">${i.approve?"Mark not done":"Mark done"}</button>
+    <button data-act="answer" data-id="${i.id}" class="btn b-line px-4 text-sm">${i.answer?"Edit answer":"Answer"}</button>
+   </div>
+   <form data-answer="${i.id}" class="hidden mt-3 space-y-2"><label class="sr-only" for="ans-${i.id}">Your answer</label><textarea id="ans-${i.id}" rows="2" class="field">${esc(i.answer)}</textarea>
+    <button class="btn b-ink px-4 text-sm">Save answer</button></form>
+  </li>`;
 }
 
 function waiting(p){
   const open=p.items.filter(isOpen), rest=p.items.filter(i=>!isOpen(i));
   return `<div class="space-y-3">
-   ${open.length?`<ul class="space-y-2">${open.map(i=>itemRow(i,p.color)).join("")}</ul>`:`<p class="text-sm text-emerald-700">Nothing waiting on you here. 🎉</p>`}
-   ${rest.length?`<details class="text-sm"><summary class="cursor-pointer text-slate-500">Answered / info only (${rest.length})</summary><ul class="space-y-2 mt-2">${rest.map(i=>itemRow(i,p.color)).join("")}</ul></details>`:""}
-   <form data-additem="${esc(p.slug)}" class="flex flex-wrap gap-2"><input id="add-${esc(p.slug)}" placeholder="Add something you need to do…" class="flex-1 border rounded-lg px-3 py-2 bg-white"><button class="btn bg-white border border-slate-300 rounded-lg px-4 font-semibold text-sm">Add</button></form>
+   ${open.length?`<ul class="space-y-3">${open.map(i=>itemRow(i,p.color)).join("")}</ul>`:`<p class="panel p-4">Nothing is waiting on you here. Add something below when it comes up.</p>`}
+   ${rest.length?`<details><summary class="text-sm muted font-bold">Done and info-only (${rest.length})</summary><ul class="space-y-3 mt-3">${rest.map(i=>itemRow(i,p.color)).join("")}</ul></details>`:""}
+   <form data-additem="${esc(p.slug)}" class="flex flex-wrap gap-2"><label class="sr-only" for="add-${esc(p.slug)}">New to-do</label><input id="add-${esc(p.slug)}" placeholder="Add something you need to do" class="field flex-1"><button class="btn b-line px-5 text-sm">Add to-do</button></form>
   </div>`;
 }
 
 function taskRow(t){
   const p=D.projects.find(x=>x.slug===t.project);
-  return `<li class="bg-white rounded-xl border border-slate-200 p-3 text-sm space-y-1">
-   <div class="flex flex-wrap items-center gap-2">
-    <span class="font-semibold">${esc(t.title)}</span>
-    ${p?`<span class="text-xs px-2 py-0.5 rounded-full text-white" style="background:${esc(p.color)}">${esc(p.short)}</span>`:""}
-   </div>
-   ${t.details?`<p class="text-slate-600 whitespace-pre-wrap">${esc(t.details)}</p>`:""}
-   ${t.result?`<p class="text-emerald-700 whitespace-pre-wrap">Result: ${esc(t.result)}</p>`:""}
-   <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-    <span>${esc(t.created_by)} → <b class="text-slate-800">${esc(t.assigned_to)}</b></span>
+  return `<li class="note p-3 text-[15px]">
+   <p class="font-bold leading-snug">${esc(t.title)}</p>
+   ${t.details?`<p class="muted mt-1 whitespace-pre-wrap text-sm">${esc(t.details)}</p>`:""}
+   ${t.result?`<p class="mt-1 whitespace-pre-wrap text-sm" style="color:var(--ok)">Result: ${esc(t.result)}</p>`:""}
+   <div class="flex flex-wrap items-center gap-2 mt-2 text-sm">
+    <span class="pill" style="background:var(--ink);color:#fff">${esc(t.assigned_to)}</span>
+    ${p?`<span class="pill" style="background:${esc(p.color)}1f;color:${esc(p.color)}">${esc(p.short)}</span>`:""}
     ${t.due?chip(t.due,""):""}
-    <span>· ${esc(fmtStamp(t.updated_at))}</span>
-    <select data-task="${t.id}" aria-label="Status" class="ml-auto border rounded-lg px-2 py-1 text-sm">${STATUSES.map(([v,l])=>`<option value="${v}" ${t.status===v?"selected":""}>${l}</option>`).join("")}</select>
+   </div>
+   <div class="flex flex-wrap items-center gap-2 mt-2 text-xs muted">
+    <span>From ${esc(t.created_by)}, updated ${esc(fmtStamp(t.updated_at))}</span>
+    <label class="sr-only" for="st-t${t.id}">Status</label>
+    <select id="st-t${t.id}" data-task="${t.id}" class="ml-auto field !w-auto !py-1 text-sm">${STATUSES.map(([v,l])=>`<option value="${v}" ${t.status===v?"selected":""}>${l}</option>`).join("")}</select>
    </div></li>`;
 }
 
 function board(tasks){
   const cols=STATUSES.filter(([v])=>v!=="done");
   const done=tasks.filter(t=>t.status==="done");
-  return `<section class="space-y-3"><h2 class="font-bold text-lg">🤝 Agent task board</h2>
-   <div class="grid md:grid-cols-2 xl:grid-cols-4 gap-3">${cols.map(([v,l])=>{const list=tasks.filter(t=>t.status===v);
-     return `<div class="bg-slate-200/60 rounded-2xl p-3"><h3 class="font-semibold text-sm mb-2">${l} (${list.length})</h3>
-      ${list.length?`<ul class="space-y-2">${list.map(taskRow).join("")}</ul>`:`<p class="text-xs text-slate-500">Empty</p>`}</div>`}).join("")}</div>
-   ${done.length?`<details class="text-sm"><summary class="cursor-pointer text-slate-500">Done (${done.length})</summary><ul class="space-y-2 mt-2">${done.slice(0,30).map(taskRow).join("")}</ul></details>`:""}
+  return `<section class="space-y-3" aria-labelledby="board-h">
+   <h2 id="board-h" class="disp text-2xl font-bold">What your AIs are working on</h2>
+   ${tasks.some(t=>t.status!=="done")?"":`<p class="panel p-4">No open AI jobs here. Use "Give a job to an AI" to add one.</p>`}
+   <div class="${tasks.some(t=>t.status!=="done")?"":"hidden "}grid md:grid-cols-2 xl:grid-cols-4 gap-3">${cols.map(([v,l])=>{const list=tasks.filter(t=>t.status===v);
+     return `<div class="lane p-3" ${v==="needs_approval"&&list.length?'style="border-color:var(--filament);border-style:solid"':""}>
+      <h3 class="font-bold mb-2 flex items-center gap-2">${l} <span class="muted font-normal">${list.length}</span></h3>
+      ${list.length?`<ul class="space-y-2">${list.map(taskRow).join("")}</ul>`:`<p class="text-sm muted">Empty</p>`}</div>`}).join("")}</div>
+   ${done.length?`<details><summary class="text-sm muted font-bold">Finished (${done.length})</summary><ul class="grid md:grid-cols-2 gap-2 mt-3">${done.slice(0,30).map(taskRow).join("")}</ul></details>`:""}
   </section>`;
 }
 
 function handoff(slug){
-  return `<form data-handoff="${esc(slug||"")}" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
-   <div class="flex items-center gap-2"><span class="text-2xl">💬</span><h3 class="font-bold text-lg">Hand off a task</h3></div>
-   <input id="ho-title-${esc(slug||"hub")}" required maxlength="200" placeholder="What needs doing?" class="w-full border rounded-lg px-3 py-2">
-   <textarea id="ho-det-${esc(slug||"hub")}" rows="2" maxlength="4000" placeholder="Details (optional)" class="w-full border rounded-lg px-3 py-2"></textarea>
-   <div class="flex flex-wrap gap-2">
-    <label class="text-sm">To <select id="ho-to-${esc(slug||"hub")}" class="border rounded-lg px-2 py-2">${AGENTS.filter(a=>a!=="Carlos").map(a=>`<option>${a}</option>`).join("")}</select></label>
-    ${slug?"":`<label class="text-sm">Project <select id="ho-p-hub" class="border rounded-lg px-2 py-2"><option value="">None</option>${D.projects.map(p=>`<option value="${esc(p.slug)}">${esc(p.short)}</option>`).join("")}</select></label>`}
-    <label class="text-sm">Due <input id="ho-due-${esc(slug||"hub")}" type="date" class="border rounded-lg px-2 py-1.5"></label>
+  const k=esc(slug||"hub");
+  return `<form data-handoff="${esc(slug||"")}" class="dark p-5 space-y-3">
+   <h3 class="disp text-xl font-bold">Give a job to an AI</h3>
+   <label class="block text-sm font-bold">What needs doing<input id="ho-title-${k}" required maxlength="200" placeholder="Example: Draft 3 captions for my next talk" class="field mt-1"></label>
+   <label class="block text-sm font-bold">Details <span class="muted font-normal">(optional)</span><textarea id="ho-det-${k}" rows="2" maxlength="4000" class="field mt-1"></textarea></label>
+   <div class="flex flex-wrap gap-3">
+    <label class="text-sm font-bold flex flex-col">Who<select id="ho-to-${k}" class="field mt-1 !w-auto">${AGENTS.filter(a=>a!=="Zara").map(a=>`<option>${a}</option>`).join("")}</select></label>
+    ${slug?"":`<label class="text-sm font-bold flex flex-col">Project<select id="ho-p-hub" class="field mt-1 !w-auto"><option value="">None</option>${D.projects.map(p=>`<option value="${esc(p.slug)}">${esc(p.short)}</option>`).join("")}</select></label>`}
+    <label class="text-sm font-bold flex flex-col">Due<input id="ho-due-${k}" type="date" class="field mt-1 !w-auto"></label>
    </div>
-   <button class="btn bg-slate-900 text-white rounded-lg px-5 py-2 font-semibold">Add to board</button>
-   <p class="text-xs text-slate-500">Agents pick it up the next time they check the board.</p>
+   <button class="btn px-5 rounded-[10px] font-bold" style="background:var(--filament);color:var(--filament-ink)">Add to the board</button>
+   <p class="text-sm muted">It shows up on the board right away. Claude picks it up when you tell it "check my hub". For the other AIs, copy the job over yourself.</p>
   </form>`;
 }
 
 function logList(){
-  return `<div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h3 class="font-bold text-lg mb-2">Recent agent activity</h3>
-   ${D.log.length?`<ul class="space-y-2">${D.log.slice(0,10).map(l=>`<li class="text-sm border-l-4 border-slate-300 pl-3"><div class="text-xs text-slate-500">${esc(fmtStamp(l.created_at))} · ${esc(l.actor)}</div>${esc(l.note)}</li>`).join("")}</ul>`:`<p class="text-sm text-slate-400">No activity yet.</p>`}</div>`;
+  return `<section class="panel p-5"><h3 class="disp text-xl font-bold mb-3">Recent activity</h3>
+   ${D.log.length?`<ul class="space-y-3">${D.log.slice(0,8).map(l=>`<li class="text-[15px]"><span class="font-bold">${esc(l.actor)}</span> ${esc(l.note)}<div class="text-xs muted">${esc(fmtStamp(l.created_at))}</div></li>`).join("")}</ul>`:`<p class="muted">Nothing yet. Activity shows up here when you or an AI changes a task.</p>`}</section>`;
+}
+
+function team(){
+  if(!D.agents.length) return "";
+  return `<section class="panel p-5 space-y-3" aria-labelledby="team-h">
+   <div class="flex flex-wrap items-baseline gap-x-3"><h3 id="team-h" class="disp text-xl font-bold">Your AI team</h3>
+    <a href="https://upsy.ai" target="_blank" rel="noopener noreferrer" class="text-sm font-bold underline">Open Upsy, their shared memory</a></div>
+   <ul class="space-y-2">${D.agents.filter(a=>!["Zara","Carlos"].includes(a.name)).map(a=>`<li class="text-[15px]"><span class="font-bold">${esc(a.name)}</span> <span>${esc(a.good_at)}</span>${a.how_reached?`<div class="text-sm muted">${esc(a.how_reached)}</div>`:""}</li>`).join("")}</ul>
+   <p class="text-sm muted">Upsy holds what Claude and Muse remember. This page can't read Upsy itself. It shows your task board, and Upsy keeps the AIs in sync.</p>
+  </section>`;
+}
+
+function heroLine(all){
+  const total=all.reduce((s,p)=>s+p.openCount,0);
+  const now=new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",timeZone:TZ});
+  const up=D.deadlines.filter(d=>days(d.date)>=0).sort((a,b)=>a.date.localeCompare(b.date));
+  const n=up[0], np=n&&(D.projects.find(x=>x.slug===n.project)||{});
+  const when=n?(days(n.date)===0?"today":days(n.date)===1?"tomorrow":`in ${days(n.date)} days`):"";
+  return `<h1 class="hero"><span class="soft">${esc(now)}.</span><br>
+   ${n?`<span class="dot" style="background:${esc(np.color)}"></span>${esc(np.short)}: ${esc(n.label)} ${when}.`:"No deadlines coming up."}
+   <span class="soft">${total?`${total} ${total===1?"thing needs":"things need"} you.`:"Nothing needs you right now."}</span></h1>`;
 }
 
 function home(all){
-  const total=all.reduce((s,p)=>s+p.openCount,0);
-  const up=D.deadlines.filter(d=>days(d.date)>=0).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,3);
-  return `<div class="space-y-6">
-   <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-    <div class="bg-white rounded-2xl p-4 border border-slate-200"><div class="text-3xl font-extrabold">${total}</div><div class="text-sm text-slate-500">items need you</div></div>
-    <div class="bg-white rounded-2xl p-4 border border-slate-200"><div class="text-3xl font-extrabold">${D.tasks.filter(t=>t.status!=="done").length}</div><div class="text-sm text-slate-500">agent tasks open</div></div>
-    <div class="bg-white rounded-2xl p-4 border border-slate-200 col-span-2"><div class="text-sm text-slate-500 mb-1">Coming up</div>
-     ${up.length?`<ul class="space-y-1">${up.map(d=>{const p=D.projects.find(x=>x.slug===d.project)||{};return `<li class="text-sm"><span class="font-semibold" style="color:${esc(p.color)}">${esc(p.short)}:</span> ${chip(d.date,d.label)}</li>`}).join("")}</ul>`:`<span class="text-sm text-slate-400">No dates set</span>`}</div>
-   </div>
-   <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${all.map(card).join("")}</div>
+  const up=D.deadlines.filter(d=>days(d.date)>=0).sort((a,b)=>a.date.localeCompare(b.date)).slice(1,5);
+  return `<div class="space-y-10">
+   <section class="pt-2">${heroLine(all)}
+    ${up.length?`<ul class="mt-5 flex flex-wrap gap-x-6 gap-y-2">${up.map(d=>{const p=D.projects.find(x=>x.slug===d.project)||{};return `<li class="text-[15px]"><span class="font-bold" style="color:${esc(p.color)}">${esc(p.short)}</span> ${chip(d.date,d.label)}</li>`}).join("")}</ul>`:""}
+   </section>
+   <section aria-labelledby="proj-h" class="space-y-3"><h2 id="proj-h" class="disp text-2xl font-bold">Projects</h2>
+    <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${all.map(card).join("")}</div></section>
    ${board(D.tasks)}
-   <div class="grid lg:grid-cols-2 gap-5">${handoff("")}${logList()}</div>
+   <div class="grid lg:grid-cols-3 gap-5 items-start">${handoff("")}${team()}${logList()}</div>
   </div>`;
 }
 
 function projectPage(p){
-  return `<div class="space-y-5">
-   <a href="#" class="text-sm text-slate-600 hover:underline">← All projects</a>
-   <div class="rounded-2xl text-white p-6 shadow" style="background:linear-gradient(135deg,${esc(p.color)},${esc(p.color)}cc)">
-    <div class="flex items-center gap-3"><span class="text-4xl">${esc(p.emoji)}</span>
-     <div><h1 class="text-2xl md:text-3xl font-extrabold">${esc(p.name)}</h1><p class="opacity-90 text-sm">${esc(p.color_name)} team</p></div></div>
-    <p class="mt-3 text-white/95">${esc(p.summary)}</p>
-    <div class="mt-4 grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
-     <div class="bg-white/15 rounded-xl p-3"><div class="opacity-80">Status</div><div class="font-semibold">${esc(p.status)}</div><button data-act="status" data-slug="${esc(p.slug)}" class="mt-2 text-xs underline">Update status</button></div>
-     <div class="bg-white/15 rounded-xl p-3"><div class="opacity-80">Needs you</div><div class="font-extrabold text-2xl">${p.openCount}</div></div>
-     <div class="bg-white/15 rounded-xl p-3 col-span-2 md:col-span-1"><div class="opacity-80">Next deadline</div><div class="font-semibold">${p.next?esc(fmtDate(p.next.date)+": "+p.next.label):"No deadline set"}</div></div>
+  return `<div class="space-y-8">
+   <a href="#" class="text-sm font-bold underline">All projects</a>
+   <section class="space-y-3" style="border-left:10px solid ${esc(p.color)};padding-left:1.25rem">
+    <h1 class="hero" style="max-width:none">${esc(p.emoji)} ${esc(p.name)}</h1>
+    <p class="text-lg max-w-[62ch]">${esc(p.summary)}</p>
+    <div class="flex flex-wrap items-center gap-3">
+     ${p.openCount?`<span class="need px-3 py-1">${p.openCount} for you</span>`:`<span class="pill" style="background:#DDF1E5;color:#1F7A4D">All clear</span>`}
+     ${p.next?chip(p.next.date,p.next.label):chip(null)}
     </div>
-    <form data-status="${esc(p.slug)}" class="hidden mt-3 flex flex-wrap gap-2"><input id="st-${esc(p.slug)}" value="${esc(p.status)}" class="flex-1 rounded-lg px-3 py-2 text-slate-900"><button class="btn bg-white text-slate-900 rounded-lg px-4 font-semibold text-sm">Save</button></form>
-   </div>
-   <div class="grid lg:grid-cols-3 gap-5">
-    <div class="lg:col-span-2 space-y-5">
-     <section><h2 class="font-bold text-lg mb-2">Waiting on you</h2>${waiting(p)}</section>
+    <div class="panel p-4 max-w-[62ch]"><p class="text-sm muted font-bold">Where it stands</p><p>${esc(p.status)}</p>
+     <button data-act="status" data-slug="${esc(p.slug)}" class="text-sm font-bold underline mt-1">Update status</button>
+     <form data-status="${esc(p.slug)}" class="hidden mt-3 flex flex-wrap gap-2"><label class="sr-only" for="st-${esc(p.slug)}">New status</label><input id="st-${esc(p.slug)}" value="${esc(p.status)}" class="field flex-1"><button class="btn b-ink px-4 text-sm">Save status</button></form>
+    </div>
+   </section>
+   <div class="grid lg:grid-cols-3 gap-6 items-start">
+    <div class="lg:col-span-2 space-y-8">
+     <section class="space-y-3"><h2 class="disp text-2xl font-bold">Waiting on you</h2>${waiting(p)}</section>
      ${board(p.tasks)}
     </div>
     <div class="space-y-5">
-     <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h3 class="font-bold text-lg mb-2">📅 Deadlines</h3>
-      ${p.deadlines.length?`<ul class="space-y-2">${p.deadlines.map(d=>`<li>${chip(d.date,d.label)}</li>`).join("")}</ul>`:`<p class="text-sm text-slate-400">No deadlines set.</p>`}</section>
-     ${(p.links||[]).length?`<section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h3 class="font-bold text-lg mb-2">🔗 Key links</h3>
-      <ul class="space-y-2">${p.links.map(l=>`<li><a class="text-sm font-medium hover:underline" style="color:${esc(p.color)}" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a></li>`).join("")}</ul></section>`:""}
-     ${(p.notes||[]).length?`<section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h3 class="font-bold text-lg mb-2">📝 Notes</h3>
-      <ul class="list-disc pl-5 space-y-1 text-sm text-slate-700">${p.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul></section>`:""}
+     <section class="panel p-5"><h3 class="disp text-xl font-bold mb-3">Deadlines</h3>
+      ${p.deadlines.length?`<ul class="space-y-2">${p.deadlines.map(d=>`<li>${chip(d.date,d.label)}</li>`).join("")}</ul>`:`<p class="muted">No deadlines set.</p>`}</section>
+     ${(p.links||[]).length?`<section class="panel p-5"><h3 class="disp text-xl font-bold mb-3">Links</h3>
+      <ul class="space-y-2">${p.links.map(l=>`<li><a class="font-bold underline" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a></li>`).join("")}</ul></section>`:""}
+     ${(p.notes||[]).length?`<section class="panel p-5"><h3 class="disp text-xl font-bold mb-3">Notes</h3>
+      <ul class="list-disc pl-5 space-y-2 text-[15px]">${p.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul></section>`:""}
      ${handoff(p.slug)}
     </div>
    </div></div>`;
@@ -213,32 +260,37 @@ function projectPage(p){
 
 function shell(inner,all){
   const r=location.hash.slice(1);
-  return `<header class="bg-slate-900 text-white"><div class="max-w-6xl mx-auto px-4 py-4 flex items-center gap-3">
-    <a href="#" class="flex items-center gap-2"><span class="text-2xl">🧭</span><span class="font-extrabold text-xl">Carlos Hub</span></a>
-    <nav class="hidden md:flex gap-1 ml-4 overflow-x-auto">${all.map(x=>`<a href="#${esc(x.slug)}" class="px-3 py-1 rounded-full text-sm ${r===x.slug?"bg-white text-slate-900":"hover:bg-white/10"}"><span style="color:${esc(x.color)}">●</span> ${esc(x.short)}</a>`).join("")}</nav>
-    <button id="logout" class="ml-auto text-sm text-slate-300 hover:text-white">Log out</button></div></header>
-   <main class="max-w-6xl mx-auto px-4 py-6">${inner}</main>`;
+  return `<a href="#main" class="sr-only focus:not-sr-only">Skip to content</a>
+   <header class="border-b-[1.5px]" style="border-color:var(--rule);background:rgba(232,235,239,.92)"><div class="max-w-6xl mx-auto px-4 py-3 flex items-center gap-4">
+    <a href="#" class="disp text-xl font-extrabold whitespace-nowrap">Zara's Hub</a>
+    <nav class="hidden md:flex gap-1 overflow-x-auto" aria-label="Projects">${all.map(x=>`<a href="#${esc(x.slug)}" class="px-3 py-1 rounded-full text-sm font-bold whitespace-nowrap ${r===x.slug?"text-white":""}" style="${r===x.slug?`background:${esc(x.color)}`:""}">${esc(x.short)}</a>`).join("")}</nav>
+    <button id="logout" class="ml-auto text-sm font-bold underline">Log out</button></div></header>
+   <main id="main" class="max-w-6xl mx-auto px-4 py-8">${inner}</main>`;
 }
 
 function render(){
   const all=view(), r=location.hash.slice(1), p=all.find(x=>x.slug===r);
   const keep={}, act=document.activeElement?.id;
   app.querySelectorAll("textarea[id],input[id],select[id]").forEach(x=>keep[x.id]=x.value);
-  app.innerHTML=shell(r&&p?projectPage(p):r?`<p class="p-6">Project not found. <a class="underline" href="#">Back to hub</a></p>`:home(all),all);
+  app.innerHTML=shell(r&&p?projectPage(p):r?`<div class="panel p-6"><p>That project isn't in your hub. <a class="underline font-bold" href="#">Go back to all projects</a></p></div>`:home(all),all);
   app.querySelectorAll("textarea[id],input[id],select[id]").forEach(x=>{if(x.id in keep)x.value=keep[x.id]});
   if(act) document.getElementById(act)?.focus();
 }
 
 function loginScreen(msg=""){
-  app.innerHTML=`<div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 to-slate-700">
-   <form id="login" class="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm space-y-4">
-    <div class="text-center"><div class="text-4xl">🧭</div><h1 class="text-2xl font-bold mt-1">Carlos Hub</h1><p class="text-slate-500 text-sm">All your projects in one place</p></div>
-    <label class="block text-sm font-medium">Email<input id="email" type="email" autocomplete="username" required class="mt-1 w-full border rounded-lg px-3 py-2"></label>
-    <label class="block text-sm font-medium">Password<input id="password" type="password" autocomplete="current-password" required class="mt-1 w-full border rounded-lg px-3 py-2"></label>
-    ${msg?`<p class="${/created/i.test(msg)?"text-green-700":"text-red-600"} text-sm">${esc(msg)}</p>`:""}
-    <button class="btn w-full bg-slate-900 text-white rounded-lg py-2.5 font-semibold">Log in</button>
-    <button type="button" id="signup" class="w-full text-sm text-slate-600 underline">First time? Create my login with this email and password</button>
-   </form></div>`;
+  app.innerHTML=`<div class="min-h-screen grid md:grid-cols-2">
+   <div class="hidden md:flex flex-col justify-end p-10" style="background:var(--ink);color:#fff">
+    <p class="hero" style="color:#fff">Every project, every deadline, every AI job, in one place.</p>
+   </div>
+   <div class="flex items-center justify-center p-6">
+   <form id="login" class="w-full max-w-sm space-y-4">
+    <h1 class="disp text-4xl font-extrabold">Zara's Hub</h1>
+    <label class="block text-sm font-bold">Email<input id="email" type="email" autocomplete="username" required class="field mt-1"></label>
+    <label class="block text-sm font-bold">Password<input id="password" type="password" autocomplete="current-password" required class="field mt-1"></label>
+    ${msg?`<p role="status" class="text-sm font-bold" style="color:${/created/i.test(msg)?"var(--ok)":"var(--late)"}">${esc(msg)}</p>`:""}
+    <button class="btn w-full b-ink py-2.5">Log in</button>
+    <button type="button" id="signup" class="w-full text-sm muted underline">First time? Create my login with this email and password</button>
+   </form></div></div>`;
 }
 
 // ---------- events ----------
@@ -265,11 +317,11 @@ app.addEventListener("submit", async e=>{
     const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
     r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:"You"}); if(!r.error) f.querySelector("input").value=""; }
   else if(f.dataset.handoff!==undefined){ const k=f.dataset.handoff||"hub";
-    const row={title:f.querySelector(`#ho-title-${k}`).value.trim(),details:f.querySelector(`#ho-det-${k}`).value.trim(),assigned_to:f.querySelector(`#ho-to-${k}`).value,created_by:"Carlos",
+    const row={title:f.querySelector(`#ho-title-${k}`).value.trim(),details:f.querySelector(`#ho-det-${k}`).value.trim(),assigned_to:f.querySelector(`#ho-to-${k}`).value,created_by:"Zara",
       project:f.dataset.handoff||f.querySelector("#ho-p-hub").value||null,due:f.querySelector(`#ho-due-${k}`).value||null};
     if(!row.title) return;
     r=await sb.from("tasks").insert(row).select().single();
-    if(!r.error){ await sb.from("task_log").insert({task_id:r.data.id,actor:"Carlos",note:`Handed "${row.title}" to ${row.assigned_to}`}); f.reset(); f.querySelectorAll("input,textarea").forEach(x=>x.value=""); }
+    if(!r.error){ await sb.from("task_log").insert({task_id:r.data.id,actor:"Zara",note:`Handed "${row.title}" to ${row.assigned_to}`}); f.reset(); f.querySelectorAll("input,textarea").forEach(x=>x.value=""); }
   }
   if(r?.error) alertBar(r.error.message); else refresh();
 });
@@ -285,15 +337,15 @@ app.addEventListener("change", async e=>{
   const s=e.target.closest("select[data-task]"); if(!s) return;
   const t=D.tasks.find(x=>String(x.id)===s.dataset.task);
   const r=await sb.from("tasks").update({status:s.value}).eq("id",t.id);
-  if(!r.error) await sb.from("task_log").insert({task_id:t.id,actor:"Carlos",note:`Moved "${t.title}" to ${STATUSES.find(x=>x[0]===s.value)[1]}`});
+  if(!r.error) await sb.from("task_log").insert({task_id:t.id,actor:"Zara",note:`Moved "${t.title}" to ${STATUSES.find(x=>x[0]===s.value)[1]}`});
   if(r.error) alertBar(r.error.message); else refresh();
 });
 addEventListener("hashchange",()=>{render();scrollTo(0,0)});
 
-function alertBar(m){ const d=document.createElement("div"); d.className="fixed bottom-4 left-4 right-4 md:left-auto md:w-96 bg-red-600 text-white rounded-xl p-3 text-sm shadow-lg"; d.textContent="Could not save: "+m; document.body.append(d); setTimeout(()=>d.remove(),6000); }
+function alertBar(m){ const d=document.createElement("div"); d.className="fixed bottom-4 left-4 right-4 md:left-auto md:w-96 text-white rounded-xl p-3 text-sm"; d.style.background="var(--late)"; d.setAttribute("role","alert"); d.textContent="Didn't save: "+m; document.body.append(d); setTimeout(()=>d.remove(),6000); }
 
 let timer;
-async function refresh(){ try{ await load(); render(); }catch(err){ app.innerHTML=`<div class="p-8 max-w-lg mx-auto"><h1 class="text-xl font-bold">Could not load the hub</h1><p class="mt-2 text-slate-600">${esc(err.message)}</p><p class="mt-2 text-sm text-slate-500">If you just signed up, check that your email is in the app_owners table.</p><button id="logout" class="mt-4 underline">Log out</button></div>`; } }
+async function refresh(){ try{ await load(); render(); }catch(err){ app.innerHTML=`<div class="p-8 max-w-lg mx-auto"><h1 class="disp text-2xl font-bold">Your hub didn't load</h1><p class="mt-2 muted">${esc(err.message)}</p><p class="mt-2 text-sm muted">Check your internet, then refresh. If it keeps happening, log out and back in.</p><button id="logout" class="mt-4 underline">Log out</button></div>`; } }
 let live;
 sb.auth.onAuthStateChange((ev,session)=>{
   if(!session){ live?.unsubscribe(); live=null; loginScreen(); return; }
