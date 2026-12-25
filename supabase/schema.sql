@@ -139,3 +139,28 @@ revoke execute on function public.block_non_owner_signup() from public, anon, au
 drop trigger if exists only_owner_signup on auth.users;
 create trigger only_owner_signup before insert on auth.users
   for each row execute function public.block_non_owner_signup();
+
+-- ---------- LifeOS hub (Dec 25, 2026): additive, the old hub ignores it ----------
+create table if not exists hub_profile (
+  id smallint primary key default 1 check (id = 1),
+  data jsonb not null default '{}'::jsonb,   -- Stat Check answers, habits, side quests, brain dump, stats, booked first moves
+  updated_at timestamptz default now()
+);
+alter table hub_profile enable row level security;
+drop policy if exists owner_all on hub_profile;
+create policy owner_all on hub_profile for all to authenticated using (is_owner()) with check (is_owner());
+drop trigger if exists t_profile on hub_profile;
+create trigger t_profile before update on hub_profile for each row execute function touch();
+insert into hub_profile (id, data) values (1, '{}'::jsonb) on conflict (id) do nothing;
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and tablename='hub_profile') then
+    alter publication supabase_realtime add table hub_profile;
+  end if;
+end $$;
+-- private bucket for side quest files: only the hub owner can read or write
+insert into storage.buckets (id, name, public, file_size_limit) values ('side-quests','side-quests', false, 52428800)
+  on conflict (id) do nothing;
+drop policy if exists side_quests_owner on storage.objects;
+create policy side_quests_owner on storage.objects for all to authenticated
+  using (bucket_id = 'side-quests' and public.is_owner())
+  with check (bucket_id = 'side-quests' and public.is_owner());
