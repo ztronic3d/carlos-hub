@@ -4,302 +4,603 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex,nofollow">
-<title>Carlos Hub</title>
-<script src="https://cdn.tailwindcss.com"></script>
+<title>Zara's Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="config.js"></script>
 <style>
-body{margin:0;background:#f1f5f9;color:#0f172a;font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+:root{--cream:#F4EDE6;--paper:#FBF7F3;--blush:#EFE2DA;--rule:#DCCBC1;--line:#CDB9AE;--ink:#2A1A1C;--soft:#4A3437;--muted:#6B5457;--wine:#8E2A31;--wine2:#5E1419;--ox:#3B1216;--onox:#F4E9E4;--onox2:#D9BFB9;--gold:#E7C766;--goldink:#3A2A08;--butter:#F3E3B5}
 *{box-sizing:border-box;min-width:0}
-textarea,input,select{font-size:16px}
-:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
-.btn{min-height:44px}
+body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+body.easy{font-family:"Atkinson Hyperlegible",Verdana,sans-serif;font-size:18px;line-height:1.65;letter-spacing:.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--wine)}a:hover{color:var(--wine2)}
+:focus-visible{outline:3px solid #C99A2E;outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:24px 20px 72px}
+.serif{font-family:Fraunces,Georgia,serif}
+.it{font-style:italic;color:var(--wine)}
+h1.page{font-family:Fraunces,Georgia,serif;font-weight:400;font-size:clamp(34px,5vw,46px);line-height:1.05;margin:0 0 6px;color:var(--ox)}
+.sub{margin:0 0 20px;color:var(--soft);font-size:15px}
+.tab{border:1px solid var(--line);background:var(--paper);color:#3A2326;border-radius:999px;padding:9px 15px;font-size:14px;font-weight:600;min-height:44px}
+.tab.on{background:var(--ox);color:#F7ECE7;border-color:var(--ox)}
+.card{background:var(--paper);border:1px solid var(--rule);border-radius:18px;padding:22px}
+.dark{background:var(--ox);color:var(--onox);border-radius:18px;padding:22px}
+.dark.deep{background:var(--wine2)}
+.lbl{font-size:13px;font-weight:700;color:var(--muted);margin:0 0 10px}
+.dark .lbl{color:var(--onox2)}
+.grid{display:grid;gap:18px}
+.g2{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.g2e{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media (max-width:860px){.g2,.g2e,.g3,.g4{grid-template-columns:minmax(0,1fr)}}
+.stack{display:flex;flex-direction:column;gap:18px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chk{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid rgba(120,80,80,.18)}
+.dark .chk{border-color:rgba(255,255,255,.14)}
+.chk input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--wine);flex:none}
+.dark .chk input{accent-color:var(--gold)}
+.done{text-decoration:line-through;opacity:.65}
+.small{font-size:12px;color:var(--muted)}
+.dark .small{color:var(--onox2)}
+.btn{background:var(--wine);color:#fff;border:0;border-radius:999px;padding:11px 18px;font-weight:700;min-height:44px}
+.btn.gold{background:var(--gold);color:var(--goldink)}
+.ghost{background:transparent;border:1px solid currentColor;border-radius:999px;padding:9px 15px;font-weight:600;min-height:44px}
+.ghost.sm{padding:5px 12px;min-height:34px;font-size:12px}
+.field{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;color:var(--ink);min-height:44px;width:100%}
+.dark .field{background:#4C1C21;color:var(--onox);border-color:#7A3C42}
+.dark .field::placeholder{color:#C9AAA5}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;margin-bottom:12px}
+.pill{display:inline-block;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.p-need{background:var(--ox);color:var(--onox)}.p-clear{background:#E3EBDD;color:#24401A}.p-soon{background:var(--wine);color:#fff}.p-past{background:#E6D8CF;color:var(--soft)}.p-later{background:var(--blush);color:var(--ox)}
+.chip{border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;min-height:44px;border:1px solid var(--line);background:var(--paper)}
+.chip[aria-pressed="true"]{background:var(--wine);color:#fff;border-color:var(--wine)}
+.dots{display:flex;gap:6px;flex-wrap:wrap}.dots span{width:26px;height:8px;border-radius:999px;background:rgba(255,255,255,.22)}.dots span.on{background:var(--gold)}
+.card .dots span{background:var(--rule)}.card .dots span.on{background:var(--wine)}
+.bar{height:10px;border-radius:999px;background:var(--blush)}.bar>div{height:10px;border-radius:999px;background:var(--wine)}
+.dark .bar{background:rgba(255,255,255,.18)}.dark .bar>div{background:var(--gold)}
+.tile{text-align:left;background:var(--paper);border:1px solid var(--rule);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:8px;min-height:170px;width:100%}
+.lane{background:var(--blush);border-radius:16px;padding:14px;min-height:160px}
+.task{background:var(--paper);border-radius:12px;padding:12px;margin-bottom:8px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(92px,1fr));gap:6px;min-width:680px}
+.day{min-height:96px;background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:4px}
+.ev{font-size:11px;line-height:1.3;border-radius:6px;padding:3px 6px;background:var(--wine);color:#fff}.ev.gold{background:var(--butter);color:var(--goldink)}
+.hgrid{display:grid;grid-template-columns:minmax(170px,2fr) repeat(7,minmax(44px,1fr)) minmax(80px,1fr);gap:6px;align-items:center;min-width:640px}
+.hb{width:38px;height:38px;border-radius:10px;justify-self:center;border:1px solid var(--line);background:#fff}.hb[aria-pressed="true"]{background:var(--wine);border-color:var(--wine)}
+.scroll{overflow-x:auto}
+details{font-size:13px;line-height:1.5;margin-top:10px}summary{cursor:pointer;font-weight:700;min-height:24px}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ox);color:var(--onox);border-radius:999px;padding:14px 22px;font-weight:700;box-shadow:0 10px 30px rgba(59,18,22,.35);z-index:20;max-width:92vw;text-align:center;animation:pop .35s ease-out}
+.toast.err{background:#9B1C1C}
+@keyframes pop{from{transform:translate(-50%,24px) scale(.9);opacity:0}to{transform:translate(-50%,0) scale(1);opacity:1}}
+@keyframes wig{0%,100%{transform:rotate(0)}30%{transform:rotate(-12deg)}60%{transform:rotate(10deg)}}
+.wave{display:inline-block;animation:wig 1.6s ease-in-out 2;transform-origin:70% 80%}
+@media (prefers-reduced-motion:reduce){.wave,.toast{animation:none}}
+body.calm .wave,body.calm .toast{animation:none}
+.sq{display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--rule)}
+.sq img{width:72px;height:96px;object-fit:cover;border-radius:10px;flex:none;background:var(--blush)}
+.linkcard{display:flex;gap:10px;align-items:center;background:var(--blush);border-radius:12px;padding:8px 10px;margin-top:8px;text-decoration:none;color:var(--ink);font-size:14px}
+.linkcard img{width:44px;height:58px;object-fit:cover;border-radius:8px}
+.sr{display:flex;align-items:center;gap:6px}
+.banner{background:var(--butter);color:var(--goldink);border-radius:14px;padding:14px 18px;margin-bottom:22px;font-size:15px}
+.login{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+@media (max-width:860px){.login{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
-<div id="app"><div class="min-h-screen flex items-center justify-center text-slate-500">Loading…</div></div>
+<div id="app"><div class="wrap">Loading…</div></div>
 
 <script type="module">
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-
-const C = window.HUB_CONFIG || {};
 const app = document.getElementById("app");
-if (!C.supabaseUrl || C.supabaseUrl.includes("YOUR-PROJECT")) {
-  app.innerHTML = `<div class="p-8 max-w-lg mx-auto"><h1 class="text-xl font-bold">Almost there</h1><p class="mt-2">Put your Supabase URL and publishable key in <code>config.js</code>, then redeploy.</p></div>`;
-  throw new Error("config missing");
-}
+const C = window.HUB_CONFIG || {};
+if (!C.supabaseUrl || !C.supabaseKey) { app.innerHTML = `<div class="wrap"><h1 class="page">Almost there</h1><p>Put your Supabase URL and publishable key in <code>config.js</code>, then redeploy.</p></div>`; throw new Error("config missing"); }
 const sb = createClient(C.supabaseUrl, C.supabaseKey);
 
-// ---------- helpers ----------
+/* ---------------- helpers ---------------- */
 const TZ = "America/New_York";
-const AGENTS = ["Carlos","Zara","Claude","Claude Code","Muse","ChatGPT","Grok"];
-const STATUSES = [["todo","To do"],["doing","Doing"],["needs_approval","Needs your OK"],["blocked","Blocked"],["done","Done"]];
+const ME = "Zara";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fmtDate = d => d ? new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:TZ}) : "";
-const fmtStamp = t => new Date(t).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:TZ})+" ET";
-const today0 = () => new Date(new Date().toLocaleString("en-US",{timeZone:TZ})).setHours(0,0,0,0);
-const days = d => d ? Math.round((new Date(d+"T00:00:00")-today0())/864e5) : null;
-const safeUrl = u => /^https:\/\//.test(u||"") ? u : "#";
+const safeUrl = u => /^https?:\/\//i.test(u||"") ? u : "#";
+const nowNY = () => new Date(new Date().toLocaleString("en-US",{timeZone:TZ}));
+const pad = n => String(n).padStart(2,"0");
+const isoOf = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const todayIso = () => isoOf(nowNY());
+const days = iso => Math.round((new Date(iso+"T12:00:00") - new Date(todayIso()+"T12:00:00"))/864e5);
+const short = iso => new Date(iso+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric"});
+const when = iso => { const n=days(iso); return n<0 ? short(iso)+" · passed" : n===0 ? "today" : n===1 ? "tomorrow" : n<=7 ? short(iso)+" · in "+n+" days" : short(iso); };
+const pillFor = iso => { const n=days(iso); return n<0?"p-past":n<=7?"p-soon":"p-later"; };
 const isOpen = i => !i.approve && !String(i.answer||"").trim() && /^(open|)$/i.test(String(i.status||"").trim());
+const isDoneItem = i => /^done$/i.test(String(i.status||"").trim()) || !!String(i.answer||"").trim() || i.approve;
+const uid = () => Math.random().toString(36).slice(2,10);
+const SCI = t => `<details><summary>🧠 The science behind it</summary><p style="margin:8px 0 0">${t}</p></details>`;
+const greeting = () => { const h=nowNY().getHours(); return h<12?"Good morning":h<18?"Good afternoon":"Good evening"; };
 
-let D = {projects:[],deadlines:[],items:[],tasks:[],log:[]};
+const STATUSES = [["todo","To do"],["doing","Doing"],["needs_approval","Needs your OK"],["blocked","Blocked"],["done","Done"]];
+const VALS = ["🦁 Courage","🧩 Curiosity","🔒 Discipline","🏡 Family","🌱 Growth","🤝🏽 Honesty","🌍 Impact","😂 Joy","💛 Kindness","🎤 Leadership","🎨 Creativity","🗽 Independence"];
+const BL = [["🤷🏽 I don't know where to start","Write down only the first 2-minute action. Nothing else counts yet."],["😰 Scared it won't be good enough","Make a rough version on purpose. You can fix a bad draft, not a blank page."],["🥱 It's boring","Put on music, start a 25-minute focus timer, and plan a reward for after."],["😴 Too tired","Turn on Low-energy day and do only your non-negotiables. That still counts."],["🤯 Too much on","Pick the frog and hide the rest. Muse can move the others to tomorrow."],["📅 The deadline feels far away","Set a mini deadline this week on your Calendar."],["⏳ Other people eat my time","Book your first move like a meeting and protect it."],["📱 Doomscrolling","Phone in another room for one focus timer."],["🔥 Start strong, then fade","Shrink today's goal. One miss is fine, two in a row isn't."]];
+const STATS = [["💸 Money","Income, spending, saving"],["🧘🏽 Wellbeing","Sleep, mood, stress"],["🔁 Habits","The small things on repeat"]];
+const FIT = {"Claude":"planning, writing and checking","Claude Code":"code and this hub","ChatGPT":"brainstorming and images","Grok":"live trends and news","Muse":"reminders, calendar and briefs","Zara":"things only you can do","Carlos":"money, signing and approvals"};
+
+/* ---------------- state ---------------- */
+let D = {projects:[],deadlines:[],items:[],tasks:[],log:[],agents:[]};
+const DEFAULT_P = () => ({name:"Zara",vals:[],drain:"",fy3:"",fyMsg:"",dumpLines:"",q:["college","content",""],why:["Pays for the next four years","Gets my story in front of bookers",""],pb:[{o:"",t:""},{o:"",t:""},{o:"",t:""}],bl:[],nn:["Open my hub","Drink water","Phone away by 11pm"],signed:"",stats:[5,5,5],
+  habits:[{id:"h1",name:"Open my hub"},{id:"h2",name:"Read or write 20 minutes"},{id:"h3",name:"Move my body"},{id:"h4",name:"Phone away by 11pm"}],ticks:{},side:[],dump:[],booked:[],fm:{text:"",date:"",time:"",place:"",quest:""}});
+let P = DEFAULT_P();
+let profileOK = true;                       // false until the hub_profile table exists: then saves stay in this browser
+const UI = Object.assign({tab:"home",proj:"",low:false,easy:false,calm:false,month:0,toast:"",toastErr:false}, JSON.parse(localStorage.getItem("zh-ui")||"{}"));
+let timer = {left:1500,run:false,iv:null};
+const saveUI = () => localStorage.setItem("zh-ui", JSON.stringify({tab:UI.tab,proj:UI.proj,low:UI.low,easy:UI.easy,calm:UI.calm}));
 
 async function load(){
-  const [p,d,i,t,l] = await Promise.all([
+  const [p,d,i,t,l,a,h] = await Promise.all([
     sb.from("projects").select("*").order("sort"),
-    sb.from("deadlines").select("*"),
+    sb.from("deadlines").select("*").order("date"),
     sb.from("items").select("*").order("num"),
     sb.from("tasks").select("*").order("updated_at",{ascending:false}).limit(300),
-    sb.from("task_log").select("*").order("created_at",{ascending:false}).limit(100)
+    sb.from("task_log").select("*").order("created_at",{ascending:false}).limit(60),
+    sb.from("agents").select("*").order("sort"),
+    sb.from("hub_profile").select("data").eq("id",1).maybeSingle()
   ]);
-  const err = [p,d,i,t,l].find(r=>r.error);
-  if (err) throw err.error;
-  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data};
+  const err = [p,d,i,t,l,a].find(r=>r.error); if (err) throw err.error;
+  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data};
+  if (h.error) { profileOK = false; P = {...DEFAULT_P(), ...JSON.parse(localStorage.getItem("zh-profile")||"{}")}; }
+  else { profileOK = true; P = {...DEFAULT_P(), ...(h.data?.data||{})}; }
+  if (!UI.proj && D.projects[0]) UI.proj = D.projects[0].slug;
 }
+let saveT;
+function saveP(){
+  clearTimeout(saveT);
+  saveT = setTimeout(async ()=>{
+    if (!profileOK) { localStorage.setItem("zh-profile", JSON.stringify(P)); return; }
+    const r = await sb.from("hub_profile").upsert({id:1,data:P});
+    if (r.error) toast("Could not save: "+r.error.message, true);
+  }, 500);
+}
+function toast(msg, err=false){ UI.toast=msg; UI.toastErr=err; paintToast(); clearTimeout(toast.t); toast.t=setTimeout(()=>{UI.toast="";paintToast();}, err?6000:2600); }
+function paintToast(){ document.querySelector(".toast")?.remove(); if(!UI.toast) return; const d=document.createElement("div"); d.className="toast"+(UI.toastErr?" err":""); d.setAttribute("role","status"); d.textContent=UI.toast; document.body.append(d); }
 
-function view(){
-  return D.projects.map(p=>{
-    const items = D.items.filter(i=>i.project===p.slug);
-    const dl = D.deadlines.filter(x=>x.project===p.slug).sort((a,b)=>a.date.localeCompare(b.date));
-    const next = dl.find(x=>days(x.date)>=0);
-    const tasks = D.tasks.filter(t=>t.project===p.slug);
-    return {...p, items, deadlines:dl, next, tasks, openCount: items.filter(isOpen).length + tasks.filter(t=>t.status==="needs_approval").length};
+/* ---------------- derived ---------------- */
+function model(){
+  const proj = slug => D.projects.find(p=>p.slug===slug);
+  const itemsOf = slug => D.items.filter(i=>i.project===slug && !/^info$/i.test(i.status||""));
+  const open = D.items.filter(isOpen);
+  const projects = D.projects.map(p=>{
+    const need = open.filter(i=>i.project===p.slug).length;
+    const next = D.deadlines.filter(x=>x.project===p.slug && days(x.date)>=0)[0];
+    return {...p, need, next};
   });
+  const quests = P.q.map((slug,i)=>{ if(!slug||!proj(slug)) return null; const its=itemsOf(slug); return {slug, i, name:proj(slug).name, short:proj(slug).short, why:P.why[i], its, done:its.filter(isDoneItem).length, next:its.find(isOpen)}; }).filter(Boolean);
+  const top = quests.map(q=>q.next).filter(Boolean).slice(0,3);
+  if (top.length<3) for (const i of open) { if (top.length>=3) break; if (!top.includes(i)) top.push(i); }
+  const cleared = D.projects.filter(p=>{const its=itemsOf(p.slug); return its.length && its.every(isDoneItem);}).length;
+  const ticks = Object.values(P.ticks).reduce((a,o)=>a+Object.values(o).filter(Boolean).length,0);
+  const xp = D.items.filter(i=>/^done$/i.test(i.status||"")).length*10 + ticks*5 + P.side.filter(s=>s.done).length*15 + P.booked.length*20 + cleared*100 + D.tasks.filter(t=>t.status==="done").length*10;
+  const level = Math.floor(xp/100)+1;
+  const dumpArr = P.dumpLines.split("\n").map(x=>x.trim()).filter(Boolean);
+  const lv = [!!P.name.trim()&&P.vals.length>0, !!P.drain.trim(), !!P.fy3.trim(), dumpArr.length>0, P.q.every(Boolean), P.pb.some(b=>b.t.trim()), P.bl.length>0&&!!(P.nn[0]||"").trim(), P.booked.length>0, !!P.signed.trim()];
+  return {proj, itemsOf, open, projects, quests, top, xp, level, into:xp%100, dumpArr, lv, lvDone:lv.filter(Boolean).length};
 }
 
-// ---------- pieces ----------
-function chip(date,label){
-  if(!date) return `<span class="text-slate-400">${esc(label||"No deadline set")}</span>`;
-  const t=days(date);
-  const cls=t<0?"bg-slate-200 text-slate-600":t<=3?"bg-red-100 text-red-700":t<=10?"bg-amber-100 text-amber-800":"bg-emerald-100 text-emerald-800";
-  const rel=t<0?Math.abs(t)+"d ago":t===0?"TODAY":t===1?"tomorrow":"in "+t+" days";
-  return `<span class="text-sm inline-flex flex-wrap items-center gap-2"><span class="px-2 py-0.5 rounded-full font-semibold ${cls}">${esc(fmtDate(date))} · ${rel}</span><span>${esc(label)}</span></span>`;
-}
+/* ---------------- views ---------------- */
+const TABS = [["check","🎮 Stat Check"],["home","Home"],["today","Today"],["cal","Calendar"],["habits","Habits"],["stats","Stats"],["side","Side quests"],["ai","AI team"]];
 
-const card = p => `<a href="#${esc(p.slug)}" class="block bg-white rounded-2xl shadow-sm hover:shadow-md transition overflow-hidden border border-slate-200">
-  <div class="h-2" style="background:${esc(p.color)}"></div>
-  <div class="p-5 space-y-3">
-   <div class="flex items-start justify-between gap-3">
-    <div class="flex items-center gap-3"><span class="text-3xl">${esc(p.emoji)}</span>
-     <div><h2 class="font-bold text-lg leading-tight">${esc(p.name)}</h2>
-     <span class="text-xs font-semibold" style="color:${esc(p.color)}">● ${esc(p.color_name)} team</span></div></div>
-    <div class="text-center shrink-0"><div class="text-2xl font-extrabold ${p.openCount?"text-slate-900":"text-emerald-600"}">${p.openCount}</div><div class="text-[11px] text-slate-500 leading-tight">need<br>you</div></div>
-   </div>
-   <p class="text-sm text-slate-700"><span class="font-semibold">Status: </span>${esc(p.status)}</p>
-   <div class="text-sm"><span class="font-semibold">Next: </span>${p.next?chip(p.next.date,p.next.label):chip(null)}</div>
-   <div class="text-sm text-slate-500">${p.tasks.filter(t=>t.status!=="done").length} agent tasks open</div>
-  </div></a>`;
-
-function itemRow(i,color){
-  return `<li class="bg-white rounded-xl border border-slate-200 p-4"><div class="flex items-start gap-3">
-   <span class="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold" style="background:${esc(color)}">${i.num}</span>
-   <div class="space-y-2 min-w-0 flex-1">
-    <p class="text-sm">${esc(i.question)}</p>
-    <p class="text-xs text-slate-500">Asked by: ${esc(i.asked_by)}</p>
-    ${i.notes?`<p class="text-xs font-semibold text-amber-700">📅 ${esc(i.notes)}</p>`:""}
-    ${i.answer?`<p class="text-xs text-emerald-700">Your answer: ${esc(i.answer)}</p>`:""}
-    <div class="flex flex-wrap items-center gap-2">
-     <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100">${i.approve?"Approved":esc(i.status||"Open")}</span>
-     <button data-act="approve" data-id="${i.id}" class="text-xs font-semibold px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-50">${i.approve?"Undo approve":"Approve / done"}</button>
-     <button data-act="answer" data-id="${i.id}" class="text-xs font-semibold px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-50">${i.answer?"Edit answer":"Answer"}</button>
+function shell(M, body){
+  return `<div class="wrap">
+  <header class="row" style="justify-content:space-between;border-bottom:1px solid var(--rule);padding-bottom:16px;gap:14px">
+    <div class="row" style="align-items:baseline;gap:12px"><span class="serif" style="font-size:26px;font-weight:600;color:var(--ox)">Zara's <span class="it">Hub</span></span><span class="small" style="font-size:14px">every project, every deadline, every AI job</span></div>
+    <div class="row">
+      <span class="pill p-need" style="padding:10px 14px;font-size:14px">⭐ Level ${M.level} · ${M.xp} XP</span>
+      <button class="tab ${UI.easy?"on":""}" data-act="easy" aria-pressed="${UI.easy}">Aa Easy reading</button>
+      <button class="tab ${UI.calm?"on":""}" data-act="calm" aria-pressed="${UI.calm}">🌿 Calm</button>
+      <button class="tab ${UI.low?"on":""}" data-act="low" aria-pressed="${UI.low}">${UI.low?"🔋 Low-energy day: on":"🔋 Low-energy day?"}</button>
+      <button class="tab" data-act="logout">Log out</button>
     </div>
-    <form data-answer="${i.id}" class="hidden space-y-2"><textarea id="ans-${i.id}" rows="2" class="w-full border rounded-lg px-3 py-2">${esc(i.answer)}</textarea>
-     <button class="btn bg-slate-900 text-white rounded-lg px-4 py-2 text-sm font-semibold">Save answer</button></form>
-   </div></div></li>`;
-}
-
-function waiting(p){
-  const open=p.items.filter(isOpen), rest=p.items.filter(i=>!isOpen(i));
-  return `<div class="space-y-3">
-   ${open.length?`<ul class="space-y-2">${open.map(i=>itemRow(i,p.color)).join("")}</ul>`:`<p class="text-sm text-emerald-700">Nothing waiting on you here. 🎉</p>`}
-   ${rest.length?`<details class="text-sm"><summary class="cursor-pointer text-slate-500">Answered / info only (${rest.length})</summary><ul class="space-y-2 mt-2">${rest.map(i=>itemRow(i,p.color)).join("")}</ul></details>`:""}
-   <form data-additem="${esc(p.slug)}" class="flex flex-wrap gap-2"><input id="add-${esc(p.slug)}" placeholder="Add something you need to do…" class="flex-1 border rounded-lg px-3 py-2 bg-white"><button class="btn bg-white border border-slate-300 rounded-lg px-4 font-semibold text-sm">Add</button></form>
+  </header>
+  <nav aria-label="Hub sections" class="row" style="margin:16px 0 8px">${TABS.map(([k,l])=>`<button class="tab ${UI.tab===k?"on":""}" data-tab="${k}" ${UI.tab===k?'aria-current="page"':""}>${l}</button>`).join("")}</nav>
+  <nav aria-label="Project HQs" class="row" style="gap:6px;margin:0 0 24px"><span class="small" style="font-weight:700;font-size:13px;margin-right:4px">Your HQs</span>${D.projects.map(p=>`<button class="tab ${UI.tab==="proj"&&UI.proj===p.slug?"on":""}" data-hq="${esc(p.slug)}">${esc(p.short)}</button>`).join("")}</nav>
+  ${UI.low?`<div class="banner" role="status">🔋 Low-energy day. Today is just your frog, one easy win and your non-negotiables: ${esc(P.nn.filter(x=>x.trim()).join(", ").toLowerCase()||"whatever you can manage")}. Doing only these still counts as a win. Nothing else is lost, it just waits.</div>`:""}
+  ${!profileOK?`<div class="banner" role="status">Your Stat Check, habits and side quests are saving in this browser only until the database update is approved. Your projects and AI board save as normal.</div>`:""}
+  ${body}
   </div>`;
 }
 
-function taskRow(t){
-  const p=D.projects.find(x=>x.slug===t.project);
-  return `<li class="bg-white rounded-xl border border-slate-200 p-3 text-sm space-y-1">
-   <div class="flex flex-wrap items-center gap-2">
-    <span class="font-semibold">${esc(t.title)}</span>
-    ${p?`<span class="text-xs px-2 py-0.5 rounded-full text-white" style="background:${esc(p.color)}">${esc(p.short)}</span>`:""}
-   </div>
-   ${t.details?`<p class="text-slate-600 whitespace-pre-wrap">${esc(t.details)}</p>`:""}
-   ${t.result?`<p class="text-emerald-700 whitespace-pre-wrap">Result: ${esc(t.result)}</p>`:""}
-   <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-    <span>${esc(t.created_by)} → <b class="text-slate-800">${esc(t.assigned_to)}</b></span>
-    ${t.due?chip(t.due,""):""}
-    <span>· ${esc(fmtStamp(t.updated_at))}</span>
-    <select data-task="${t.id}" aria-label="Status" class="ml-auto border rounded-lg px-2 py-1 text-sm">${STATUSES.map(([v,l])=>`<option value="${v}" ${t.status===v?"selected":""}>${l}</option>`).join("")}</select>
-   </div></li>`;
-}
+const dotsOf = its => `<div class="dots" aria-hidden="true">${its.map(i=>`<span class="${isDoneItem(i)?"on":""}"></span>`).join("")}</div>`;
+const itemCheck = (i, sub) => `<label class="chk"><input type="checkbox" data-item="${i.id}" ${isDoneItem(i)?"checked":""}><span class="${isDoneItem(i)?"done":""}">${esc(i.question)}${sub?`<br><span class="small">${sub}</span>`:""}</span></label>`;
 
-function board(tasks){
-  const cols=STATUSES.filter(([v])=>v!=="done");
-  const done=tasks.filter(t=>t.status==="done");
-  return `<section class="space-y-3"><h2 class="font-bold text-lg">🤝 Agent task board</h2>
-   <div class="grid md:grid-cols-2 xl:grid-cols-4 gap-3">${cols.map(([v,l])=>{const list=tasks.filter(t=>t.status===v);
-     return `<div class="bg-slate-200/60 rounded-2xl p-3"><h3 class="font-semibold text-sm mb-2">${l} (${list.length})</h3>
-      ${list.length?`<ul class="space-y-2">${list.map(taskRow).join("")}</ul>`:`<p class="text-xs text-slate-500">Empty</p>`}</div>`}).join("")}</div>
-   ${done.length?`<details class="text-sm"><summary class="cursor-pointer text-slate-500">Done (${done.length})</summary><ul class="space-y-2 mt-2">${done.slice(0,30).map(taskRow).join("")}</ul></details>`:""}
-  </section>`;
-}
-
-function handoff(slug){
-  return `<form data-handoff="${esc(slug||"")}" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
-   <div class="flex items-center gap-2"><span class="text-2xl">💬</span><h3 class="font-bold text-lg">Hand off a task</h3></div>
-   <input id="ho-title-${esc(slug||"hub")}" required maxlength="200" placeholder="What needs doing?" class="w-full border rounded-lg px-3 py-2">
-   <textarea id="ho-det-${esc(slug||"hub")}" rows="2" maxlength="4000" placeholder="Details (optional)" class="w-full border rounded-lg px-3 py-2"></textarea>
-   <div class="flex flex-wrap gap-2">
-    <label class="text-sm">To <select id="ho-to-${esc(slug||"hub")}" class="border rounded-lg px-2 py-2">${AGENTS.filter(a=>a!=="Carlos").map(a=>`<option>${a}</option>`).join("")}</select></label>
-    ${slug?"":`<label class="text-sm">Project <select id="ho-p-hub" class="border rounded-lg px-2 py-2"><option value="">None</option>${D.projects.map(p=>`<option value="${esc(p.slug)}">${esc(p.short)}</option>`).join("")}</select></label>`}
-    <label class="text-sm">Due <input id="ho-due-${esc(slug||"hub")}" type="date" class="border rounded-lg px-2 py-1.5"></label>
-   </div>
-   <button class="btn bg-slate-900 text-white rounded-lg px-5 py-2 font-semibold">Add to board</button>
-   <p class="text-xs text-slate-500">Agents pick it up the next time they check the board.</p>
-  </form>`;
-}
-
-function logList(){
-  return `<div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h3 class="font-bold text-lg mb-2">Recent agent activity</h3>
-   ${D.log.length?`<ul class="space-y-2">${D.log.slice(0,10).map(l=>`<li class="text-sm border-l-4 border-slate-300 pl-3"><div class="text-xs text-slate-500">${esc(fmtStamp(l.created_at))} · ${esc(l.actor)}</div>${esc(l.note)}</li>`).join("")}</ul>`:`<p class="text-sm text-slate-400">No activity yet.</p>`}</div>`;
-}
-
-function home(all){
-  const total=all.reduce((s,p)=>s+p.openCount,0);
-  const up=D.deadlines.filter(d=>days(d.date)>=0).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,3);
-  return `<div class="space-y-6">
-   <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-    <div class="bg-white rounded-2xl p-4 border border-slate-200"><div class="text-3xl font-extrabold">${total}</div><div class="text-sm text-slate-500">items need you</div></div>
-    <div class="bg-white rounded-2xl p-4 border border-slate-200"><div class="text-3xl font-extrabold">${D.tasks.filter(t=>t.status!=="done").length}</div><div class="text-sm text-slate-500">agent tasks open</div></div>
-    <div class="bg-white rounded-2xl p-4 border border-slate-200 col-span-2"><div class="text-sm text-slate-500 mb-1">Coming up</div>
-     ${up.length?`<ul class="space-y-1">${up.map(d=>{const p=D.projects.find(x=>x.slug===d.project)||{};return `<li class="text-sm"><span class="font-semibold" style="color:${esc(p.color)}">${esc(p.short)}:</span> ${chip(d.date,d.label)}</li>`}).join("")}</ul>`:`<span class="text-sm text-slate-400">No dates set</span>`}</div>
-   </div>
-   <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${all.map(card).join("")}</div>
-   ${board(D.tasks)}
-   <div class="grid lg:grid-cols-2 gap-5">${handoff("")}${logList()}</div>
-  </div>`;
-}
-
-function projectPage(p){
-  return `<div class="space-y-5">
-   <a href="#" class="text-sm text-slate-600 hover:underline">← All projects</a>
-   <div class="rounded-2xl text-white p-6 shadow" style="background:linear-gradient(135deg,${esc(p.color)},${esc(p.color)}cc)">
-    <div class="flex items-center gap-3"><span class="text-4xl">${esc(p.emoji)}</span>
-     <div><h1 class="text-2xl md:text-3xl font-extrabold">${esc(p.name)}</h1><p class="opacity-90 text-sm">${esc(p.color_name)} team</p></div></div>
-    <p class="mt-3 text-white/95">${esc(p.summary)}</p>
-    <div class="mt-4 grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
-     <div class="bg-white/15 rounded-xl p-3"><div class="opacity-80">Status</div><div class="font-semibold">${esc(p.status)}</div><button data-act="status" data-slug="${esc(p.slug)}" class="mt-2 text-xs underline">Update status</button></div>
-     <div class="bg-white/15 rounded-xl p-3"><div class="opacity-80">Needs you</div><div class="font-extrabold text-2xl">${p.openCount}</div></div>
-     <div class="bg-white/15 rounded-xl p-3 col-span-2 md:col-span-1"><div class="opacity-80">Next deadline</div><div class="font-semibold">${p.next?esc(fmtDate(p.next.date)+": "+p.next.label):"No deadline set"}</div></div>
+function home(M){
+  const fy = P.fy3.trim();
+  return `
+  <div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:22px">
+    <h1 class="page" style="font-size:clamp(38px,6vw,54px)">${greeting()}, <span class="it">${esc(P.name||ME)}</span> <span class="wave" aria-hidden="true">👋🏽</span></h1>
+    <p class="sub" style="margin:0">${nowNY().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})} · ${M.open.length} things need you</p>
+  </div>
+  <div class="grid g2">
+    <section class="dark" aria-labelledby="mq"><h2 id="mq" class="lbl">🎯 Main quests: your Big 3</h2>
+      ${M.quests.map(q=>`<div style="padding:14px 0;border-bottom:1px solid rgba(255,255,255,.14)">
+        <div class="row" style="justify-content:space-between"><button data-hq="${esc(q.slug)}" class="serif" style="background:none;border:0;padding:0;color:inherit;font-size:21px;text-align:left">${esc(q.name)}</button><span style="font-size:13px;color:var(--gold);font-weight:700">${q.done} of ${q.its.length} done</span></div>
+        <p style="margin:6px 0 10px;font-size:14px;color:var(--onox2)">${esc(q.why||"Add why it matters in your Stat Check")}</p>
+        ${dotsOf(q.its)}
+        <p style="margin:10px 0 0;font-size:13px">Next step: ${esc(q.next?q.next.question:"nothing open. Add the next step in its HQ.")}</p></div>`).join("")}
+      ${!P.q[2]?`<div style="padding:14px 0"><h3 class="serif it" style="margin:0 0 6px;font-size:20px;font-weight:400;color:var(--gold)">Your third quest is open.</h3>
+        <label class="f" style="color:var(--onox2);font-size:13px">Pick what takes the spot<select class="field" data-pick3><option value="">Choose an HQ</option>${D.projects.filter(p=>p.slug!=="eyespy"&&!P.q.includes(p.slug)).map(p=>`<option value="${esc(p.slug)}">${esc(p.name)}</option>`).join("")}</select></label></div>`:""}
+      <p class="small" style="margin:10px 0 0">Dots fill as you tick off what each quest needs from you.</p>
+    </section>
+    <div class="stack">
+      <section class="card"><h2 class="lbl">🎮 Your stat sheet</h2>
+        <p class="serif" style="margin:0 0 4px;font-size:26px;color:var(--ox)">Player one: <em>${esc(P.name||ME)}</em></p>
+        <p class="small" style="margin:0 0 8px;font-size:13px">Level ${M.level} · ${100-M.into} XP to level ${M.level+1}</p>
+        <div class="bar" aria-hidden="true" style="margin-bottom:14px"><div style="width:${M.into}%"></div></div>
+        <div class="grid g3" style="gap:8px">${STATS.map((s,i)=>`<button data-tab="stats" style="background:var(--blush);border:0;border-radius:12px;padding:10px;text-align:left;min-height:44px"><span class="small" style="display:block;font-weight:700">${s[0].split(" ")[1]}</span><span class="serif" style="font-size:24px">${P.stats[i]}</span></button>`).join("")}</div>
+      </section>
+      <section class="card"><h2 class="lbl">🔮 Future you, end of ${nowNY().getFullYear()+1}</h2>
+        <p class="serif" style="margin:0 0 10px;font-size:24px;line-height:1.2;color:var(--ox)">${esc(fy||"[Your 3 words for future you]")}</p>
+        ${P.fyMsg.trim()?`<p style="margin:0 0 10px;font-size:14px;font-style:italic;color:var(--soft)">"${esc(P.fyMsg)}"</p>`:""}
+        <div class="row">${(P.vals.length?P.vals:["Pick your values in the Stat Check"]).map(v=>`<span class="pill p-later" style="font-size:13px;padding:6px 12px">${esc(v)}</span>`).join("")}</div>
+        ${M.lvDone<3?`<button class="btn" style="margin-top:12px" data-tab="check">Do your Stat Check</button>`:""}
+        ${P.signed.trim()?`<p class="serif it" style="margin:12px 0 0">Signed, ${esc(P.signed)}</p>`:""}
+      </section>
+      <section class="dark deep"><h2 class="lbl">🐸 Eat the frog first</h2>
+        <p class="serif" style="margin:0 0 14px;font-size:22px;line-height:1.25">${esc(M.top[0]?M.top[0].question:"Nothing open. Enjoy it.")}</p>
+        <button class="btn gold" data-tab="today">Open Today</button></section>
     </div>
-    <form data-status="${esc(p.slug)}" class="hidden mt-3 flex flex-wrap gap-2"><input id="st-${esc(p.slug)}" value="${esc(p.status)}" class="flex-1 rounded-lg px-3 py-2 text-slate-900"><button class="btn bg-white text-slate-900 rounded-lg px-4 font-semibold text-sm">Save</button></form>
-   </div>
-   <div class="grid lg:grid-cols-3 gap-5">
-    <div class="lg:col-span-2 space-y-5">
-     <section><h2 class="font-bold text-lg mb-2">Waiting on you</h2>${waiting(p)}</section>
-     ${board(p.tasks)}
-    </div>
-    <div class="space-y-5">
-     <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h3 class="font-bold text-lg mb-2">📅 Deadlines</h3>
-      ${p.deadlines.length?`<ul class="space-y-2">${p.deadlines.map(d=>`<li>${chip(d.date,d.label)}</li>`).join("")}</ul>`:`<p class="text-sm text-slate-400">No deadlines set.</p>`}</section>
-     ${(p.links||[]).length?`<section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h3 class="font-bold text-lg mb-2">🔗 Key links</h3>
-      <ul class="space-y-2">${p.links.map(l=>`<li><a class="text-sm font-medium hover:underline" style="color:${esc(p.color)}" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a></li>`).join("")}</ul></section>`:""}
-     ${(p.notes||[]).length?`<section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h3 class="font-bold text-lg mb-2">📝 Notes</h3>
-      <ul class="list-disc pl-5 space-y-1 text-sm text-slate-700">${p.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul></section>`:""}
-     ${handoff(p.slug)}
-    </div>
-   </div></div>`;
+  </div>
+  <h2 class="serif" style="font-size:28px;font-weight:400;margin:34px 0 14px;color:var(--ox)">All projects</h2>
+  <div class="grid g4">${M.projects.map(p=>`<button class="tile" data-hq="${esc(p.slug)}">
+    <span class="row" style="justify-content:space-between;width:100%"><span class="serif" style="font-size:19px;color:var(--ox)">${esc(p.emoji||"")} ${esc(p.short)}</span><span class="pill ${p.need?"p-need":"p-clear"}">${p.need?p.need+" need you":"all clear"}</span></span>
+    <span style="font-size:13px;line-height:1.45;color:#5A4447">${esc(p.status)}</span>
+    <span style="margin-top:auto;font-size:12px;font-weight:700;color:var(--wine)">${p.next?"Next: "+esc(p.next.label)+" · "+when(p.next.date):"No deadline set"}</span></button>`).join("")}</div>`;
 }
 
-function shell(inner,all){
-  const r=location.hash.slice(1);
-  return `<header class="bg-slate-900 text-white"><div class="max-w-6xl mx-auto px-4 py-4 flex items-center gap-3">
-    <a href="#" class="flex items-center gap-2"><span class="text-2xl">🧭</span><span class="font-extrabold text-xl">Carlos Hub</span></a>
-    <nav class="hidden md:flex gap-1 ml-4 overflow-x-auto">${all.map(x=>`<a href="#${esc(x.slug)}" class="px-3 py-1 rounded-full text-sm ${r===x.slug?"bg-white text-slate-900":"hover:bg-white/10"}"><span style="color:${esc(x.color)}">●</span> ${esc(x.short)}</a>`).join("")}</nav>
-    <button id="logout" class="ml-auto text-sm text-slate-300 hover:text-white">Log out</button></div></header>
-   <main class="max-w-6xl mx-auto px-4 py-6">${inner}</main>`;
+function today(M){
+  const top = UI.low ? M.top.slice(0,2) : M.top;
+  const tips = BL.filter(b=>P.bl.includes(b[0]));
+  const ifs = P.pb.map((b,i)=>b.o.trim()&&b.t.trim()?{o:b.o.trim(),t:b.t.trim(),q:(M.proj(P.q[i])||{}).short}:null).filter(Boolean);
+  const fm = P.fm;
+  return `<h1 class="page">Today</h1><p class="sub">Open it, eat the frog, close it. That's the whole game today.</p>
+  <div class="grid g2"><div class="stack">
+    <section class="card"><h2 class="lbl">☀️ Your brief</h2>
+      <p style="margin:0 0 14px;font-size:16px;line-height:1.5"><strong>${M.open.length} things are waiting on you.</strong> ${(()=>{const nx=D.deadlines.find(x=>days(x.date)>=0);return nx?`Closest deadline: ${esc(nx.label)} (${when(nx.date)}).`:"No deadlines coming up.";})()} ${D.tasks.filter(t=>t.status==="needs_approval").length?`${D.tasks.filter(t=>t.status==="needs_approval").length} AI job(s) need your OK.`:""}</p>
+      <h3 class="lbl">Top 3, frog first 🐸</h3>
+      ${top.map((i,n)=>itemCheck(i,(n===0?"🐸 Frog · ":"")+esc((M.proj(i.project)||{}).short||""))).join("")||'<p>Nothing open. Enjoy it.</p>'}
+    </section>
+    ${UI.low?"":`<section class="card"><h2 class="lbl">👀 Everything else that needs you</h2>
+      ${M.open.filter(i=>!top.includes(i)).slice(0,8).map(i=>itemCheck(i,esc((M.proj(i.project)||{}).short)+" · asked by "+esc(i.asked_by))).join("")||"<p>All clear.</p>"}</section>
+    <section class="card"><h2 class="lbl">🧠 If-then plans</h2>
+      ${(ifs.length?ifs:[{o:"school runs late",t:"I do only the frog and let Muse move the rest to tomorrow."}]).map(x=>`<p style="margin:0 0 8px;font-size:14px;line-height:1.5"><strong>If</strong> ${esc(x.o)}${x.q?` (${esc(x.q)})`:""}, <strong>then</strong> ${esc(x.t)}</p>`).join("")}
+      <p style="margin:0;font-size:14px;line-height:1.5"><strong>If</strong> an AI wants to send, post, spend or submit, <strong>then</strong> it goes to Needs your OK first.</p>
+      ${SCI("Deciding now what you will do when the usual problem shows up makes you much more likely to follow through in the moment (Gollwitzer and Sheeran, 2006).")}</section>`}
+  </div><div class="stack">
+    <section class="dark"><h2 class="lbl">⏱️ Focus timer</h2>
+      <p class="serif" id="clock" aria-live="polite" style="margin:0 0 14px;font-size:64px;line-height:1">${Math.floor(timer.left/60)}:${pad(timer.left%60)}</p>
+      <div class="row"><button class="btn gold" data-act="timer">${timer.run?"Pause":"Start"}</button><button class="ghost" data-act="timer-reset">25 min</button><button class="ghost" data-act="timer-10">10 min</button></div></section>
+    <section class="dark deep"><h2 class="lbl">🔒 First move: tiny, locked in</h2>
+      <label class="f">Step (10 to 20 minutes)<input class="field" data-fm="text" value="${esc(fm.text)}" placeholder="Open FAFSA and make my account"></label>
+      <div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 120px">Day<input class="field" type="date" data-fm="date" value="${esc(fm.date)}"></label><label class="f" style="flex:1 1 100px">Time<input class="field" type="time" data-fm="time" value="${esc(fm.time)}"></label><label class="f" style="flex:1 1 140px">Where<input class="field" data-fm="place" value="${esc(fm.place)}"></label></div>
+      <button class="btn gold" data-act="book">Put it on my calendar</button>
+      ${P.booked.filter(b=>days(b.date)>=0).slice(0,3).map(b=>`<p class="small" style="margin:10px 0 0">📌 ${esc(b.text)} · ${when(b.date)} ${esc(b.time)} · ${esc(b.place)}</p>`).join("")}
+      ${SCI("A step small enough to win builds the belief that you follow through (Bandura, 1977). A set day, time and place makes it actually happen.")}</section>
+    <section class="card"><h2 class="lbl"><label for="dump">🗂️ Brain dump</label></h2>
+      <form class="row" data-form="dump" style="flex-wrap:nowrap"><input id="dump" class="field" name="t" placeholder="Random thought, idea, worry…"><button class="btn">Add</button></form>
+      ${P.dump.slice(0,8).map((d,i)=>`<div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin-top:8px;border-bottom:1px solid var(--rule);padding-bottom:8px"><span style="font-size:14px">${esc(d.text)}</span><span class="row" style="flex-wrap:nowrap"><button class="ghost sm" data-act="dump-side" data-i="${i}">To side quests</button><button class="ghost sm" data-act="dump-del" data-i="${i}" aria-label="Delete">✕</button></span></div>`).join("")}
+      ${SCI("Unfinished tasks keep nagging your brain. Writing each one down with a plan quiets it (Masicampo and Baumeister, 2011).")}</section>
+    ${UI.low?"":`<section class="card"><h2 class="lbl">🫠 When it gets hard</h2>
+      ${tips.length?tips.map(b=>`<p style="margin:0 0 10px;font-size:14px;line-height:1.5"><strong>${esc(b[0])}</strong><br>${esc(b[1])}</p>`).join(""):`<p style="margin:0;font-size:14px">Tick what usually stops you in Level 7 of your <button class="ghost sm" data-tab="check">Stat Check</button> and your tips show up here.</p>`}</section>
+    <section class="card"><h2 class="lbl">🔁 Sunday reset</h2><p style="margin:0 0 6px;font-size:14px">1. What moved forward this week?</p><p style="margin:0 0 6px;font-size:14px">2. Which deadline is closest?</p><p style="margin:0 0 10px;font-size:14px">3. What's the one frog for Monday?</p><button class="ghost sm" data-tab="stats">Rate your stats</button></section>`}
+  </div></div>`;
+}
+
+function hq(M){
+  const p = M.proj(UI.proj) || D.projects[0]; if(!p) return "<p>No projects yet.</p>";
+  const its = D.items.filter(i=>i.project===p.slug).sort((a,b)=>a.num-b.num);
+  const real = its.filter(i=>!/^info$/i.test(i.status||""));
+  const first = real.find(isOpen);
+  const dls = D.deadlines.filter(x=>x.project===p.slug);
+  const tasks = D.tasks.filter(t=>t.project===p.slug && t.status!=="done");
+  return `<h1 class="page">${esc(p.name)} <span class="it">HQ</span></h1>
+  <p class="sub" style="max-width:760px;font-size:16px;line-height:1.55">${esc(p.summary)}</p>
+  <div class="row" style="gap:12px;margin-bottom:22px"><div class="card" style="padding:0;border:0;background:none">${dotsOf(real)}</div><strong style="color:var(--wine);font-size:14px">${real.filter(isDoneItem).length} of ${real.length} done</strong><span style="font-size:14px">First move: ${esc(first?first.question:"nothing waiting. Add the next step below.")}</span></div>
+  <div class="grid g2">
+    <section class="dark"><h2 class="lbl">👀 Waiting on you</h2>
+      ${its.map(i=>`<div style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,.14)">${/^info$/i.test(i.status||"")?`<p style="margin:0;font-size:14px;color:var(--onox2)">ℹ️ ${esc(i.question)}</p>`:`${itemCheck(i,"asked by "+esc(i.asked_by)+(i.notes?" · "+esc(i.notes):""))}
+        <input class="field" style="margin-top:6px" aria-label="Your answer" placeholder="Type your answer (saves when you leave the box)" data-answer="${i.id}" value="${esc(i.answer||"")}">`}</div>`).join("")||"<p>Nothing needs you here.</p>"}
+      <form class="row" data-form="additem" data-slug="${esc(p.slug)}" style="margin-top:14px;flex-wrap:nowrap"><input class="field" name="t" aria-label="Add something that needs you" placeholder="Add something that needs you"><button class="btn gold">Add</button></form>
+    </section>
+    <div class="stack">
+      <section class="card"><h2 class="lbl">Status</h2><input class="field" data-status="${esc(p.slug)}" aria-label="Project status" value="${esc(p.status)}"><p class="small" style="margin:6px 0 0">Edit it and click away to save.</p></section>
+      <section class="card"><h2 class="lbl">📅 Deadlines</h2>${dls.map(d=>`<p class="row" style="justify-content:space-between;margin:0 0 8px;font-size:14px;flex-wrap:nowrap"><span>${esc(d.label)}</span><span class="pill ${pillFor(d.date)}">${when(d.date)}</span></p>`).join("")||'<p style="margin:0;font-size:14px">No deadlines yet.</p>'}</section>
+      <section class="card"><h2 class="lbl">🤖 AI jobs for this HQ</h2>${tasks.map(t=>`<p style="margin:0 0 8px;font-size:14px"><strong>${esc(t.assigned_to)}</strong>: ${esc(t.title)} <span class="pill p-later">${(STATUSES.find(s=>s[0]===t.status)||[0,t.status])[1]}</span></p>`).join("")||'<p style="margin:0;font-size:14px">None open.</p>'}<button class="ghost sm" data-tab="ai">Hand off a job</button></section>
+      <section class="card"><h2 class="lbl">Notes and links</h2>${(p.notes||[]).map(n=>`<p style="margin:0 0 8px;font-size:14px;line-height:1.45">${esc(n)}</p>`).join("")}${(p.links||[]).map(l=>`<p style="margin:8px 0 0;font-size:14px;font-weight:700"><a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.label)}</a></p>`).join("")}</section>
+    </div>
+  </div>
+  ${p.slug==="content"?`<section class="card" style="margin-top:18px"><h2 class="lbl">🗓️ 4-week posting plan</h2><div class="grid g4" style="gap:10px">${[1,2,3,4].map(w=>`<div style="border:1px dashed var(--line);border-radius:12px;padding:14px;font-size:13px;color:var(--muted)">Week ${w} · waiting on Claude's calendar job</div>`).join("")}</div><p class="small" style="margin:12px 0 0">ChatGPT drafts 10 ideas, then Claude fills these weeks. Nothing goes public without your OK.</p></section>`:""}`;
+}
+
+function cal(M){
+  const base = nowNY(); const d0 = new Date(base.getFullYear(), base.getMonth()+UI.month, 1);
+  const y=d0.getFullYear(), m=d0.getMonth(), lead=(d0.getDay()+6)%7, dim=new Date(y,m+1,0).getDate();
+  const ev={}; D.deadlines.forEach(x=>(ev[x.date]=ev[x.date]||[]).push(`<span class="ev">${esc((M.proj(x.project)||{}).short)}: ${esc(x.label)}</span>`));
+  P.booked.forEach(b=>(ev[b.date]=ev[b.date]||[]).push(`<span class="ev gold">${esc(b.time)} ${esc(b.text)}</span>`));
+  const cells=[]; for(let i=0;i<lead;i++) cells.push('<div aria-hidden="true"></div>');
+  for(let n=1;n<=dim;n++){ const iso=y+"-"+pad(m+1)+"-"+pad(n); const t=iso===todayIso(); cells.push(`<div class="day"><span style="font-size:13px;font-weight:700;${t?"background:var(--ox);color:var(--onox);border-radius:999px;padding:2px 8px;align-self:flex-start":"color:var(--soft)"}">${n}</span>${(ev[iso]||[]).join("")}</div>`); }
+  return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:18px"><h1 class="page">${d0.toLocaleDateString("en-US",{month:"long"})} <span class="it">${y}</span></h1>
+    <div class="row"><button class="tab" data-act="m-prev">Previous</button><button class="tab" data-act="m-today">This month</button><button class="tab" data-act="m-next">Next</button></div></div>
+  <div class="scroll"><div class="cal">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(w=>`<div class="small" style="font-weight:700;padding:4px 8px">${w}</div>`).join("")}${cells.join("")}</div></div>
+  <p class="small" style="margin:14px 0 0;font-size:13px">Wine = project deadlines. Gold = first moves you booked on Today.</p>`;
+}
+
+function weekDates(){ const t=nowNY(); const mon=new Date(t); mon.setDate(t.getDate()-((t.getDay()+6)%7)); return [...Array(7)].map((_,i)=>{const d=new Date(mon); d.setDate(mon.getDate()+i); return d;}); }
+function habits(){
+  const wk = weekDates(); const W=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+  return `<h1 class="page">Habits</h1><p class="sub">This week, ${short(isoOf(wk[0]))} to ${short(isoOf(wk[6]))}. Missed a day? Still counts. One miss doesn't undo a habit, so just pick it up tomorrow.</p>
+  <section class="card scroll"><div class="hgrid"><span></span>${wk.map((d,i)=>`<span class="small" style="font-weight:700;text-align:center">${W[i]}<br>${d.getDate()}</span>`).join("")}<span class="small" style="font-weight:700;text-align:right">This week</span>
+  ${P.habits.map(h=>{const t=P.ticks[h.id]||{}; const n=wk.filter(d=>t[isoOf(d)]).length; return `<span class="row" style="flex-wrap:nowrap;gap:6px"><span style="font-weight:600">${esc(h.name)}</span><button class="ghost sm" data-act="habit-del" data-id="${h.id}" aria-label="Remove ${esc(h.name)}">✕</button></span>${wk.map((d,i)=>{const iso=isoOf(d);return `<button class="hb" data-habit="${h.id}" data-d="${iso}" aria-pressed="${!!t[iso]}" aria-label="${esc(h.name)}, ${W[i]}"></button>`;}).join("")}<span style="font-weight:700;color:var(--wine);text-align:right">${n} of 7</span>`;}).join("")}
+  </div>
+  <form class="row" data-form="habit" style="margin-top:18px;max-width:520px;flex-wrap:nowrap"><input class="field" name="t" aria-label="New habit" placeholder="Add a habit"><button class="btn">Add</button></form>
+  ${SCI("Missing one day barely changes how fast a habit forms. What matters is coming back the next day (Lally and others, 2010).")}</section>`;
+}
+
+function stats(){
+  return `<h1 class="page">Your <span class="it">stats</span></h1><p class="sub">Be honest, future you can tell. Rate each from 1 (struggling) to 10 (thriving) every Sunday and watch the bars move.</p>
+  <div class="grid g3">${STATS.map((s,i)=>`<section class="dark"><h2 class="serif" style="margin:0 0 4px;font-size:24px;font-weight:400">${s[0]}</h2><p class="small" style="margin:0 0 14px;font-size:13px">${s[1]}</p>
+    <p class="serif" style="margin:0 0 10px;font-size:56px;line-height:1;color:var(--gold)">${P.stats[i]}<span style="font-size:20px;color:var(--onox2)"> / 10</span></p>
+    <div class="bar" aria-hidden="true" style="margin-bottom:14px"><div style="width:${P.stats[i]*10}%"></div></div>
+    <label class="f" style="font-size:13px">Your rating this week<input type="range" min="1" max="10" value="${P.stats[i]}" data-stat="${i}" style="accent-color:var(--gold);min-height:30px"></label></section>`).join("")}</div>
+  <div style="max-width:760px">${SCI("Tracking your progress where you can see it makes you more likely to reach the goal (Harkin and others, 2016).")}</div>`;
+}
+
+function linkCard(l){ return `<a class="linkcard" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${l.thumb?`<img src="${esc(safeUrl(l.thumb))}" alt="">`:""}<span><strong>${esc(l.title||new URL(safeUrl(l.url)==="#"?"https://link":l.url).hostname)}</strong><br><span class="small">${esc(l.site||"")}</span></span></a>`; }
+function brief(s){
+  const hq=(D.projects.find(p=>p.slug===s.project)||{}).name;
+  return [`Side quest from Zara's Hub: ${s.name}`, hq?`HQ: ${hq}`:"", s.notes?`Notes from Zara:\n${s.notes}`:"",
+    (s.links||[]).length?"Links:\n"+s.links.map(l=>"- "+(l.title?l.title+": ":"")+l.url).join("\n"):"",
+    (s.files||[]).length?"Files (Zara attaches these herself): "+s.files.map(f=>f.name).join(", "):"",
+    "What I need: look at this, tell me what it is in 2 lines, then give me 3 concrete next steps I could do this week.",
+    "Rules: don't send, post, spend, sign up or submit anything. Write your result in this task's result and move it to Needs your OK."].filter(Boolean).join("\n\n");
+}
+function side(M){
+  return `<h1 class="page">Side <span class="it">quests</span></h1><p class="sub">Ideas that aren't in your Big 3. Park them here so they stop living in your head rent-free. When a main quest is done, promote one.</p>
+  <div class="grid g2"><section class="card"><h2 class="lbl">🗺️ Your side quests</h2>
+    ${P.side.map(s=>`<div class="sq">${s.links?.find(l=>l.thumb)?`<img src="${esc(safeUrl(s.links.find(l=>l.thumb).thumb))}" alt="">`:""}<div style="flex:1">
+      <label class="row" style="flex-wrap:nowrap;gap:10px;align-items:flex-start"><input type="checkbox" data-side="${s.id}" ${s.done?"checked":""} style="width:20px;height:20px;accent-color:var(--wine);margin-top:3px"><span class="serif ${s.done?"done":""}" style="font-size:19px">${esc(s.name)}</span></label>
+      ${s.project?`<span class="pill p-later" style="margin-top:6px">${esc((M.proj(s.project)||{}).short||s.project)}</span>`:""}
+      ${s.notes?`<p style="margin:6px 0 0;font-size:14px;white-space:pre-line">${esc(s.notes)}</p>`:""}
+      ${(s.links||[]).map(linkCard).join("")}
+      ${(s.files||[]).map(f=>`<button class="ghost sm" style="margin:8px 6px 0 0" data-act="file" data-path="${esc(f.path)}">📎 ${esc(f.name)}</button>`).join("")}
+      ${s.task?`<p class="small" style="margin:8px 0 0">🤖 On the AI board for ${esc(s.task.to)} · ${esc((STATUSES.find(x=>x[0]===(D.tasks.find(t=>t.id===s.task.id)||{}).status)||[0,"removed"])[1])}</p>`:""}
+      <div class="row" style="margin-top:8px"><label class="sr" style="font-size:12px;font-weight:700">Hand to <select class="field" style="min-height:34px;padding:4px 8px;font-size:13px;width:auto" data-sideto="${s.id}">${D.agents.filter(a=>!["Zara","Carlos"].includes(a.name)).map(a=>`<option ${a.name===(s.to||"Claude")?"selected":""}>${esc(a.name)}</option>`).join("")}</select></label>
+        <button class="ghost sm" data-act="side-send" data-id="${s.id}">Send to AI board</button><button class="ghost sm" data-act="side-copy" data-id="${s.id}">Copy brief</button><button class="ghost sm" data-act="side-del" data-id="${s.id}">Remove</button></div>
+    </div></div>`).join("")||'<p style="margin:0">Nothing parked yet. Add one, or send something from your brain dump.</p>'}
+  </section>
+  <section class="dark"><h2 class="lbl">➕ New side quest</h2>
+    <form data-form="side">
+      <label class="f">Name it<input class="field" name="name" required placeholder="Try the 'day in my life' video format"></label>
+      <label class="f">Links, one per line (TikTok, YouTube, websites…)<textarea class="field" name="links" rows="3" placeholder="https://www.tiktok.com/@…/video/…"></textarea></label>
+      <label class="f">Notes<textarea class="field" name="notes" rows="3" placeholder="What caught your eye, what you'd try"></textarea></label>
+      <label class="f">Files or screenshots<input class="field" type="file" name="files" multiple ${profileOK?"":"disabled"}></label>
+      <label class="f">Which HQ is it for? (optional)<select class="field" name="project"><option value="">None yet</option>${D.projects.map(p=>`<option value="${esc(p.slug)}">${esc(p.short)}</option>`).join("")}</select></label>
+      <button class="btn gold">Park it</button>
+      <p class="small" style="margin:10px 0 0">Paste a TikTok link and the hub fills in the video's title and picture. It can't watch the video itself. Files are private to your login.</p>
+    </form></section></div>`;
+}
+
+function ai(){
+  const lanes = STATUSES.map(([k,l])=>({k,l,ts:D.tasks.filter(t=>t.status===k)}));
+  const names = D.agents.map(a=>a.name);
+  return `<h1 class="page">AI team <span class="it">board</span></h1><p class="sub">Hand a job to the AI that's best at it. Anything that sends, posts, spends or submits stops at Needs your OK.</p>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px">${lanes.map(ln=>`<section class="lane"><h2 style="margin:0 0 10px;font-size:14px;color:var(--ox)">${ln.l} <span class="small">(${ln.ts.length})</span></h2>
+    ${ln.ts.map(t=>`<div class="task"><p style="margin:0 0 4px;font-size:14px;font-weight:600;line-height:1.35">${esc(t.title)}</p><p class="small" style="margin:0 0 8px">${esc(t.assigned_to)} · ${esc((D.projects.find(p=>p.slug===t.project)||{}).short||"Whole life")}</p>
+      ${t.result?`<p style="margin:0 0 8px;font-size:12px">${esc(t.result)}</p>`:""}
+      <select class="field" style="min-height:36px;padding:4px 8px;font-size:13px" data-task="${t.id}" aria-label="Move ${esc(t.title)}">${STATUSES.map(([k,l])=>`<option value="${k}" ${k===t.status?"selected":""}>${l}</option>`).join("")}</select></div>`).join("")}</section>`).join("")}</div>
+  <div class="grid g2" style="margin-top:18px">
+    <section class="dark"><h2 class="lbl">🤝 Hand off a job</h2><form data-form="handoff">
+      <label class="f">What needs doing<input class="field" name="title" required placeholder="Draft 3 hooks for my next talk"></label>
+      <label class="f">Details (what "done" looks like)<textarea class="field" name="details" rows="2"></textarea></label>
+      <div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 140px">Give it to<select class="field" name="to" data-fit>${names.map(n=>`<option>${esc(n)}</option>`).join("")}</select></label>
+      <label class="f" style="flex:1 1 140px">HQ<select class="field" name="project"><option value="">Whole life</option>${D.projects.map(p=>`<option value="${esc(p.slug)}">${esc(p.short)}</option>`).join("")}</select></label>
+      <label class="f" style="flex:1 1 140px">Due<input class="field" type="date" name="due"></label></div>
+      <p class="small" id="fit" style="margin:0 0 12px">Best at: ${esc(FIT[names[0]]||"")}</p>
+      <button class="btn gold">Add to the board</button></form></section>
+    <section class="card"><h2 class="lbl">Who's good at what</h2>${D.agents.map(a=>`<p style="margin:0 0 10px;font-size:14px;line-height:1.45"><strong>${esc(a.name)}:</strong> ${esc(a.good_at)}<br><span class="small">${esc(a.how_reached)}</span></p>`).join("")}
+      <p style="margin:12px 0 0;font-size:13px;line-height:1.45;background:var(--blush);border-radius:12px;padding:12px">Upsy holds what Claude and Muse remember. This page can't read Upsy itself. <a href="https://upsy.ai" target="_blank" rel="noopener">Open Upsy</a></p></section>
+  </div>
+  <section class="card" style="margin-top:18px"><h2 class="lbl">📜 Activity log</h2>${D.log.slice(0,15).map(l=>`<p style="margin:0 0 6px;font-size:14px"><strong>${esc(l.actor)}</strong> ${esc(l.note)} <span class="small">${new Date(l.created_at).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:TZ})}</span></p>`).join("")||'<p style="margin:0;font-size:14px">Nothing yet. Every hand-off and move shows up here.</p>'}</section>`;
+}
+
+function check(M){
+  const lvl = (n,title,sub) => `<p style="margin:0 0 4px;font-size:12px;font-weight:700;color:var(--wine)">Level ${n}${M.lv[n-1]?" ✅":""}</p><h2 class="serif" style="margin:0 0 6px;font-size:26px;font-weight:400;color:var(--ox)">${title}</h2><p style="margin:0 0 14px;font-size:14px;color:var(--soft)">${sub}</p>`;
+  const nm = s => (M.proj(s)||{}).short;
+  const mods=["Home and values","Your stats","Future you","Side quests","Main quests","If-then plans","Blocker tips","First move","Commitment"];
+  return `<h1 class="page">Stat <span class="it">Check</span> 🎮</h1><p class="sub" style="margin-bottom:8px">9 quick levels. Your answers build your hub as you type.</p>
+  <div class="bar" aria-hidden="true" style="max-width:760px;margin-bottom:6px"><div style="width:${Math.round(M.lvDone/9*100)}%"></div></div><p class="small" style="font-weight:700;margin:0 0 22px">${M.lvDone} of 9 levels done</p>
+  <div class="grid g2" style="align-items:start"><div class="stack">
+    <section class="card">${lvl(1,"Hi! Let's start with you 👋🏽","Pick up to 5 values: the rules you actually live by.")}
+      <label class="f">What should the hub call you?<input class="field" data-p="name" value="${esc(P.name)}"></label>
+      <div class="row">${VALS.map(v=>`<button class="chip" data-pick="vals" data-v="${esc(v)}" aria-pressed="${P.vals.includes(v)}">${esc(v)}</button>`).join("")}</div></section>
+    <section class="card">${lvl(2,"Real talk: how are things right now? 🤯","No lying, future you can tell. 1 is struggling, 10 is thriving.")}
+      ${STATS.map((s,i)=>`<label style="display:grid;grid-template-columns:140px minmax(0,1fr) 30px;gap:12px;align-items:center;font-weight:600;margin-bottom:8px">${s[0]}<input type="range" min="1" max="10" value="${P.stats[i]}" data-stat="${i}" style="accent-color:var(--wine)"><span class="serif" style="font-size:20px">${P.stats[i]}</span></label>`).join("")}
+      <label class="f">Right now, the thing draining me most is…<input class="field" data-p="drain" value="${esc(P.drain)}"></label></section>
+    <section class="card">${lvl(3,"Meet you, one year from today 🔮","The clearer that person is, the easier today's choices get.")}
+      <label class="f">3 words that describe future you<input class="field" data-p="fy3" value="${esc(P.fy3)}" placeholder="Fearless, booked, free"></label>
+      <label class="f">What does future you want to tell you right now?<input class="field" data-p="fyMsg" value="${esc(P.fyMsg)}"></label>
+      ${SCI("Feeling close to your future self makes the long-term choice easier today (Hershfield and others, 2011).")}</section>
+    <section class="card">${lvl(4,"Empty your head 🧠","Every want, big or small or slightly embarrassing. One per line. Don't rank anything yet.")}
+      <label class="f">Wants, ideas, someday-maybes<textarea class="field" rows="4" data-p="dumpLines">${esc(P.dumpLines)}</textarea></label>
+      <p class="small" style="margin:0">${M.dumpArr.length} things so far. Whatever doesn't make your Big 3 becomes a side quest when you tap Build my hub.</p></section>
+    <section class="card">${lvl(5,"Your Big 3 🎯","Not a list, a choice. If these were the only 3 things you did this year, would you be proud?")}
+      ${[0,1,2].map(i=>`<div class="grid g2e" style="gap:10px;margin-bottom:6px"><label class="f">Main quest ${i+1}<select class="field" data-q="${i}"><option value="">Choose an HQ</option>${D.projects.filter(p=>p.slug!=="eyespy"&&(p.slug===P.q[i]||!P.q.includes(p.slug))).map(p=>`<option value="${esc(p.slug)}" ${p.slug===P.q[i]?"selected":""}>${esc(p.short)}</option>`).join("")}</select></label>
+        <label class="f">Why it matters<input class="field" data-why="${i}" value="${esc(P.why[i]||"")}"></label></div>`).join("")}</section>
+    <section class="card">${lvl(6,"If plan A goes wrong, then what? 🛟","One bad day stays one bad day. Decide now what you'll do when it happens.")}
+      ${[0,1,2].map(i=>`<div class="grid g2e" style="gap:10px;margin-bottom:6px"><label class="f">${esc(nm(P.q[i])||"Quest "+(i+1))}: what could get in the way<input class="field" data-pb="${i}" data-k="o" value="${esc(P.pb[i].o)}"></label><label class="f">If that happens, I will…<input class="field" data-pb="${i}" data-k="t" value="${esc(P.pb[i].t)}"></label></div>`).join("")}
+      ${SCI("If-then plans work because the decision is already made before the hard moment arrives (Gollwitzer and Sheeran, 2006).")}</section>
+    <section class="card">${lvl(7,"When you stall, what's usually going on? 🫠","How you're working right now, not who you are. Tick up to 3.")}
+      <div class="row" style="margin-bottom:14px">${BL.map(b=>`<button class="chip" data-pick="bl" data-v="${esc(b[0])}" aria-pressed="${P.bl.includes(b[0])}">${esc(b[0])}</button>`).join("")}</div>
+      <p style="margin:0 0 8px;font-weight:700;font-size:14px">🔋 Your non-negotiables: the 1 to 3 tiny things you do even on your worst day</p>
+      ${[0,1,2].map(i=>`<input class="field" style="margin-bottom:8px" aria-label="Non-negotiable ${i+1}" data-nn="${i}" value="${esc(P.nn[i]||"")}">`).join("")}
+      ${SCI("Smaller steps take the dread out of starting, which is what procrastination is really about (Sirois and Pychyl, 2013).")}</section>
+    <section class="card">${lvl(8,"Your first tiny step, locked in 🔒","10 to 20 minutes, with a day, time and place. Locking it puts it on your Calendar.")}
+      <label class="f">Tiny step<input class="field" data-fm="text" value="${esc(P.fm.text)}"></label>
+      <div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 120px">Day<input class="field" type="date" data-fm="date" value="${esc(P.fm.date)}"></label><label class="f" style="flex:1 1 100px">Time<input class="field" type="time" data-fm="time" value="${esc(P.fm.time)}"></label><label class="f" style="flex:1 1 140px">Where<input class="field" data-fm="place" value="${esc(P.fm.place)}"></label></div>
+      <button class="btn" data-act="book">Lock it in</button></section>
+    <section class="dark"><p style="margin:0 0 4px;font-size:12px;font-weight:700;color:var(--gold)">Level 9${M.lv[8]?" ✅":""}</p><h2 class="serif" style="margin:0 0 6px;font-size:26px;font-weight:400">Sign it. Start. ✍🏽</h2><p class="small" style="margin:0 0 14px;font-size:14px">One miss doesn't break the plan. Just don't miss two days in a row.</p>
+      <label class="f">Type your name to commit<input class="field serif" style="font-style:italic;font-size:20px" data-p="signed" value="${esc(P.signed)}"></label>
+      <button class="btn gold" data-act="build">Build my hub</button></section>
+  </div>
+  <aside class="dark" aria-label="Your hub, building"><p style="margin:0 0 4px;font-size:13px;font-weight:700;color:var(--gold)">Building… ${M.lvDone}/9</p>
+    <p class="serif" style="margin:0 0 2px;font-size:28px">Player one: <em>${esc(P.name||ME)}</em></p>
+    <p class="small" style="margin:0 0 14px;font-size:13px">${P.fy3.trim()?"Future you: "+esc(P.fy3):"Future you in 3 words: add them in Level 3"}</p>
+    ${mods.map((m,i)=>`<p style="margin:0 0 6px;font-size:14px;${M.lv[i]?"font-weight:700":"color:var(--onox2)"}">${M.lv[i]?"✅":"⬜"} ${m}</p>`).join("")}
+    <p class="small" style="margin:14px 0 6px;font-weight:700;font-size:13px">Main quests</p>${P.q.filter(Boolean).map(s=>`<p style="margin:0 0 4px;font-size:14px">🎯 ${esc(nm(s))}</p>`).join("")}${P.q.every(Boolean)?"":'<p style="margin:0;font-size:14px">🎯 Pick your Big 3</p>'}
+    ${P.signed.trim()?`<p class="serif it" style="margin:14px 0 0;font-size:18px;color:var(--gold)">Signed, ${esc(P.signed)}</p>`:""}
+  </aside></div>`;
 }
 
 function render(){
-  const all=view(), r=location.hash.slice(1), p=all.find(x=>x.slug===r);
-  const keep={}, act=document.activeElement?.id;
-  app.querySelectorAll("textarea[id],input[id],select[id]").forEach(x=>keep[x.id]=x.value);
-  app.innerHTML=shell(r&&p?projectPage(p):r?`<p class="p-6">Project not found. <a class="underline" href="#">Back to hub</a></p>`:home(all),all);
-  app.querySelectorAll("textarea[id],input[id],select[id]").forEach(x=>{if(x.id in keep)x.value=keep[x.id]});
-  if(act) document.getElementById(act)?.focus();
+  document.body.classList.toggle("easy", !!UI.easy); document.body.classList.toggle("calm", !!UI.calm);
+  const M = model(); const v = {home,today,proj:hq,cal,habits,stats,side,ai,check}[UI.tab] || home;
+  const ae = document.activeElement; const key = ae && ae.dataset ? JSON.stringify(ae.dataset) : null;
+  app.innerHTML = shell(M, v(M)); paintToast();
+  if (key) { const el=[...app.querySelectorAll("input,select,textarea,button")].find(x=>JSON.stringify(x.dataset)===key); el?.focus(); }
+}
+function go(tab){ UI.tab=tab; saveUI(); render(); scrollTo(0,0); }
+
+/* ---------------- link previews (free, no keys) ---------------- */
+async function preview(url){
+  const out = {url, title:"", thumb:"", site:""};
+  try { out.site = new URL(url).hostname.replace(/^www\./,""); } catch { return out; }
+  const tries = [];
+  if (/tiktok\.com/i.test(url)) tries.push("https://www.tiktok.com/oembed?url="+encodeURIComponent(url));
+  tries.push("https://noembed.com/embed?url="+encodeURIComponent(url));
+  for (const t of tries) { try { const r = await fetch(t); if (!r.ok) continue; const j = await r.json(); if (j.error) continue;
+    out.title = j.title || ""; out.thumb = j.thumbnail_url || ""; out.site = j.author_name ? (j.provider_name||out.site)+" · "+j.author_name : out.site; if (out.title) return out; } catch {} }
+  return out;
 }
 
-function loginScreen(msg=""){
-  app.innerHTML=`<div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 to-slate-700">
-   <form id="login" class="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm space-y-4">
-    <div class="text-center"><div class="text-4xl">🧭</div><h1 class="text-2xl font-bold mt-1">Carlos Hub</h1><p class="text-slate-500 text-sm">All your projects in one place</p></div>
-    <label class="block text-sm font-medium">Email<input id="email" type="email" autocomplete="username" required class="mt-1 w-full border rounded-lg px-3 py-2"></label>
-    <label class="block text-sm font-medium">Password<input id="password" type="password" autocomplete="current-password" required class="mt-1 w-full border rounded-lg px-3 py-2"></label>
-    ${msg?`<p class="${/created/i.test(msg)?"text-green-700":"text-red-600"} text-sm">${esc(msg)}</p>`:""}
-    <button class="btn w-full bg-slate-900 text-white rounded-lg py-2.5 font-semibold">Log in</button>
-    <button type="button" id="signup" class="w-full text-sm text-slate-600 underline">First time? Create my login with this email and password</button>
-   </form></div>`;
+/* ---------------- events ---------------- */
+async function setItem(id, done){
+  const r = await sb.from("items").update({status:done?"Done":"Open"}).eq("id",id);
+  if (r.error) return toast("Could not save: "+r.error.message, true);
+  const it = D.items.find(i=>i.id==id); if (it) it.status = done?"Done":"Open";
+  if (!done) return render();
+  const its = D.items.filter(i=>i.project===it.project && !/^info$/i.test(i.status||""));
+  const M = model();
+  if (its.every(isDoneItem)) toast(`🎉 Quest cleared: ${(M.proj(it.project)||{}).short}! +100 XP`);
+  else if (M.top[0] && M.top[0].id===it.id) toast("🐸 Frog eaten! +10 XP");
+  else toast("✅ Nice. +10 XP");
+  render();
 }
+async function logTask(task_id, note){ await sb.from("task_log").insert({task_id, actor:ME, note}); }
 
-// ---------- events ----------
 app.addEventListener("click", async e=>{
-  if(e.target.id!=="signup") return;
-  const f=app.querySelector("#login"); if(!f.reportValidity()) return;
-  if(f.password.value.length<10){ loginScreen("Use a password of at least 10 characters."); return; }
-  e.target.disabled=true; e.target.textContent="Creating…";
-  const {data,error}=await sb.auth.signUp({email:f.email.value.trim(),password:f.password.value});
-  if(error) return loginScreen(error.message);
-  if(!data.session) loginScreen("Login created. Check your email for a confirmation link, click it, then log in here.");
+  const t = e.target.closest("[data-tab],[data-hq],[data-act],[data-pick],[data-habit]"); if(!t) return;
+  if (t.dataset.tab) return go(t.dataset.tab);
+  if (t.dataset.hq) { UI.proj=t.dataset.hq; return go("proj"); }
+  if (t.dataset.pick) { const k=t.dataset.pick, v=t.dataset.v, a=P[k], max=k==="vals"?5:3;
+    if (!a.includes(v) && a.length>=max) return toast("Max "+max+". Untick one first.");
+    P[k] = a.includes(v) ? a.filter(x=>x!==v) : a.concat([v]); saveP(); return render(); }
+  if (t.dataset.habit) { const h=t.dataset.habit, d=t.dataset.d; P.ticks[h]=P.ticks[h]||{}; P.ticks[h][d]=!P.ticks[h][d]; if(P.ticks[h][d]) toast("🔁 Habit ticked! +5 XP"); saveP(); return render(); }
+  const a = t.dataset.act;
+  if (a==="logout") { await sb.auth.signOut(); return; }
+  if (a==="easy"||a==="calm"||a==="low") { UI[a]=!UI[a]; saveUI(); return render(); }
+  if (a==="m-prev"||a==="m-next"||a==="m-today") { UI.month = a==="m-today"?0:UI.month+(a==="m-next"?1:-1); return render(); }
+  if (a==="timer") { if (timer.run) { clearInterval(timer.iv); timer.run=false; } else { timer.run=true; timer.iv=setInterval(()=>{ timer.left--; const c=document.getElementById("clock"); if(c) c.textContent=Math.floor(timer.left/60)+":"+pad(timer.left%60); if(timer.left<=0){ clearInterval(timer.iv); timer.run=false; timer.left=1500; toast("⏱️ Focus round done! Take a break."); render(); } },1000); } return render(); }
+  if (a==="timer-reset"||a==="timer-10") { clearInterval(timer.iv); timer.run=false; timer.left=a==="timer-10"?600:1500; return render(); }
+  if (a==="book") { const f=P.fm; if(!f.text.trim()||!f.date) return toast("Add a step and a day first."); P.booked.push({...f}); P.fm={text:"",date:"",time:"",place:"",quest:""}; saveP(); toast("🔒 Locked in. It's on your calendar. +20 XP"); return render(); }
+  if (a==="dump-del") { P.dump.splice(+t.dataset.i,1); saveP(); return render(); }
+  if (a==="dump-side") { const d=P.dump.splice(+t.dataset.i,1)[0]; P.side.unshift({id:uid(),name:d.text,notes:"",links:[],files:[],done:false,project:""}); saveP(); toast("🗺️ Parked in side quests"); return render(); }
+  if (a==="side-del") { P.side=P.side.filter(s=>s.id!==t.dataset.id); saveP(); return render(); }
+  if (a==="side-copy") { const s=P.side.find(x=>x.id===t.dataset.id); try { await navigator.clipboard.writeText(brief(s)); toast("📋 Brief copied. Paste it into "+(s.to||"Claude")+"."); } catch { toast("Could not copy. Select the text in the AI board task instead.", true); } return; }
+  if (a==="side-send") { const s=P.side.find(x=>x.id===t.dataset.id); const to=s.to||"Claude";
+    const r=await sb.from("tasks").insert({title:"Side quest: "+s.name,details:brief(s),assigned_to:to,created_by:ME,project:s.project||null}).select().single();
+    if (r.error) return toast("Could not save: "+r.error.message,true);
+    await logTask(r.data.id, `handed side quest "${s.name}" to ${to}`); s.task={id:r.data.id,to}; saveP(); toast("🤝 Sent to "+to+" on the AI board"); return refresh(); }
+  if (a==="file") { const r=await sb.storage.from("side-quests").createSignedUrl(t.dataset.path,300); if(r.error) return toast("Could not open file: "+r.error.message,true); window.open(r.data.signedUrl,"_blank","noopener"); return; }
+  if (a==="build") { const ex=P.side.map(s=>s.name); const add=model().dumpArr.filter(x=>!ex.includes(x)); add.forEach(n=>P.side.unshift({id:uid(),name:n,notes:"",links:[],files:[],done:false,project:""})); P.dumpLines=""; saveP(); const n=model().lvDone; toast(n>=8?`🎉 Hub built! Let's go, ${P.name||ME}!`:`🏗️ Hub built with ${n} of 9 levels. Finish the rest any time.`); return go("home"); }
 });
-app.addEventListener("submit", async e=>{
-  e.preventDefault(); const f=e.target;
-  if(f.id==="login"){
-    const b=f.querySelector("button"); b.disabled=true; b.textContent="Checking…";
-    const {error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.password.value});
-    if(error) loginScreen(error.message); return;
-  }
-  let r;
-  if(f.dataset.answer){ r=await sb.from("items").update({answer:f.querySelector("textarea").value.trim()}).eq("id",f.dataset.answer); }
-  else if(f.dataset.status){ const v=f.querySelector("input").value.trim(); if(v) r=await sb.from("projects").update({status:v}).eq("slug",f.dataset.status); }
-  else if(f.dataset.additem){ const s=f.dataset.additem, v=f.querySelector("input").value.trim(); if(!v) return;
-    const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
-    r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:"You"}); if(!r.error) f.querySelector("input").value=""; }
-  else if(f.dataset.handoff!==undefined){ const k=f.dataset.handoff||"hub";
-    const row={title:f.querySelector(`#ho-title-${k}`).value.trim(),details:f.querySelector(`#ho-det-${k}`).value.trim(),assigned_to:f.querySelector(`#ho-to-${k}`).value,created_by:"Carlos",
-      project:f.dataset.handoff||f.querySelector("#ho-p-hub").value||null,due:f.querySelector(`#ho-due-${k}`).value||null};
-    if(!row.title) return;
-    r=await sb.from("tasks").insert(row).select().single();
-    if(!r.error){ await sb.from("task_log").insert({task_id:r.data.id,actor:"Carlos",note:`Handed "${row.title}" to ${row.assigned_to}`}); f.reset(); f.querySelectorAll("input,textarea").forEach(x=>x.value=""); }
-  }
-  if(r?.error) alertBar(r.error.message); else refresh();
+
+app.addEventListener("input", e=>{
+  const el=e.target, d=el.dataset;
+  if (d.p!==undefined) { P[d.p]=el.value; saveP(); return; }
+  if (d.why!==undefined) { P.why[+d.why]=el.value; saveP(); return; }
+  if (d.pb!==undefined) { P.pb[+d.pb][d.k]=el.value; saveP(); return; }
+  if (d.nn!==undefined) { P.nn[+d.nn]=el.value; saveP(); return; }
+  if (d.fm!==undefined) { P.fm[d.fm]=el.value; saveP(); return; }
+  if (d.stat!==undefined) { P.stats[+d.stat]=+el.value; saveP(); const s=el.closest("label")?.querySelector(".serif"); if(s) s.textContent=el.value; return; }
 });
-app.addEventListener("click", async e=>{
-  if(e.target.id==="logout"){ await sb.auth.signOut(); return; }
-  const b=e.target.closest("button[data-act]"); if(!b) return;
-  if(b.dataset.act==="answer"){ app.querySelector(`form[data-answer="${b.dataset.id}"]`).classList.toggle("hidden"); return; }
-  if(b.dataset.act==="status"){ app.querySelector(`form[data-status="${b.dataset.slug}"]`).classList.toggle("hidden"); return; }
-  if(b.dataset.act==="approve"){ const i=D.items.find(x=>String(x.id)===b.dataset.id);
-    const r=await sb.from("items").update({approve:!i.approve}).eq("id",i.id); if(r.error) alertBar(r.error.message); else refresh(); }
-});
+
 app.addEventListener("change", async e=>{
-  const s=e.target.closest("select[data-task]"); if(!s) return;
-  const t=D.tasks.find(x=>String(x.id)===s.dataset.task);
-  const r=await sb.from("tasks").update({status:s.value}).eq("id",t.id);
-  if(!r.error) await sb.from("task_log").insert({task_id:t.id,actor:"Carlos",note:`Moved "${t.title}" to ${STATUSES.find(x=>x[0]===s.value)[1]}`});
-  if(r.error) alertBar(r.error.message); else refresh();
+  const el=e.target, d=el.dataset;
+  if (d.item) return setItem(d.item, el.checked);
+  if (d.sideto) { const s=P.side.find(x=>x.id===d.sideto); s.to=el.value; saveP(); return; }
+  if (d.side) { const s=P.side.find(x=>x.id===d.side); s.done=el.checked; if(el.checked) toast("🗺️ Side quest done! +15 XP"); saveP(); return render(); }
+  if (d.q!==undefined) { P.q[+d.q]=el.value; saveP(); return render(); }
+  if (el.matches("[data-pick3]")) { P.q[2]=el.value; saveP(); toast("🎯 New main quest!"); return render(); }
+  if (d.stat!==undefined||d.p!==undefined||d.fm!==undefined) return render();
+  if (d.answer) { const r=await sb.from("items").update({answer:el.value.trim()}).eq("id",d.answer); if(r.error) return toast("Could not save: "+r.error.message,true); D.items.find(i=>i.id==d.answer).answer=el.value.trim(); toast("💬 Answer saved"); return render(); }
+  if (d.status) { const v=el.value.trim(); if(!v) return; const r=await sb.from("projects").update({status:v}).eq("slug",d.status); if(r.error) return toast("Could not save: "+r.error.message,true); D.projects.find(p=>p.slug===d.status).status=v; toast("Status saved"); return; }
+  if (d.task) { const t=D.tasks.find(x=>x.id==d.task); const r=await sb.from("tasks").update({status:el.value}).eq("id",t.id); if(r.error) return toast("Could not save: "+r.error.message,true);
+    await logTask(t.id, `moved "${t.title}" to ${STATUSES.find(s=>s[0]===el.value)[1]}`); if(el.value==="done") toast("🤖 Job done! +10 XP"); return refresh(); }
+  if (el.matches("[data-fit]")) { const p=document.getElementById("fit"); if(p) p.textContent="Best at: "+(FIT[el.value]||""); }
 });
-addEventListener("hashchange",()=>{render();scrollTo(0,0)});
 
-function alertBar(m){ const d=document.createElement("div"); d.className="fixed bottom-4 left-4 right-4 md:left-auto md:w-96 bg-red-600 text-white rounded-xl p-3 text-sm shadow-lg"; d.textContent="Could not save: "+m; document.body.append(d); setTimeout(()=>d.remove(),6000); }
+app.addEventListener("submit", async e=>{
+  e.preventDefault(); const f=e.target, k=f.dataset.form;
+  if (k==="login") return login(f);
+  if (k==="dump") { const v=f.t.value.trim(); if(!v) return; P.dump.unshift({text:v}); saveP(); return render(); }
+  if (k==="habit") { const v=f.t.value.trim(); if(!v) return; P.habits.push({id:uid(),name:v}); saveP(); return render(); }
+  if (k==="additem") { const v=f.t.value.trim(); if(!v) return; const s=f.dataset.slug; const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
+    const r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:ME}); if(r.error) return toast("Could not save: "+r.error.message,true); return refresh(); }
+  if (k==="handoff") { const row={title:f.title.value.trim(),details:f.details.value.trim(),assigned_to:f.to.value,created_by:ME,project:f.project.value||null,due:f.due.value||null}; if(!row.title) return;
+    const r=await sb.from("tasks").insert(row).select().single(); if(r.error) return toast("Could not save: "+r.error.message,true);
+    await logTask(r.data.id, `handed "${row.title}" to ${row.assigned_to}`); toast("🤝 Handed off to "+row.assigned_to); return refresh(); }
+  if (k==="side") {
+    const btn=f.querySelector("button"); btn.disabled=true; btn.textContent="Parking…";
+    const urls=f.links.value.split(/\s+/).map(x=>x.trim()).filter(x=>/^https?:\/\//i.test(x));
+    const links=await Promise.all(urls.map(preview));
+    const id=uid(); const files=[];
+    for (const file of f.files.files||[]) { const path=`${id}/${Date.now()}-${file.name.replace(/[^\w.\-]+/g,"_")}`;
+      const r=await sb.storage.from("side-quests").upload(path,file); if(r.error) toast("Could not upload "+file.name+": "+r.error.message,true); else files.push({path,name:file.name}); }
+    P.side.unshift({id,name:f.name.value.trim()||links[0]?.title||"New side quest",notes:f.notes.value.trim(),links,files,done:false,project:f.project.value});
+    saveP(); toast("🗺️ Side quest parked!"); return render();
+  }
+});
 
-let timer;
-async function refresh(){ try{ await load(); render(); }catch(err){ app.innerHTML=`<div class="p-8 max-w-lg mx-auto"><h1 class="text-xl font-bold">Could not load the hub</h1><p class="mt-2 text-slate-600">${esc(err.message)}</p><p class="mt-2 text-sm text-slate-500">If you just signed up, check that your email is in the app_owners table.</p><button id="logout" class="mt-4 underline">Log out</button></div>`; } }
-let live;
+/* ---------------- login ---------------- */
+function loginScreen(msg=""){
+  app.innerHTML = `<div class="login">
+  <section class="dark" style="border-radius:0;padding:clamp(28px,6vw,72px);display:flex;flex-direction:column;justify-content:center">
+    <p class="serif" style="font-size:22px;margin:0 0 30px">Zara's <em style="color:var(--gold)">Hub</em></p>
+    <h1 class="serif" style="font-weight:400;font-size:clamp(36px,5vw,56px);line-height:1.05;margin:0 0 18px">Every project, every deadline, every AI job, in one place.</h1>
+    <p style="color:var(--onox2);max-width:460px;margin:0">Main quests, today's frog, your habits and your AI team's board. Level up as you go.</p></section>
+  <section style="display:flex;align-items:center;justify-content:center;padding:32px"><form data-form="login" class="card" style="width:100%;max-width:420px">
+    <h2 class="serif" style="font-weight:400;font-size:28px;margin:0 0 16px;color:var(--ox)">Log in</h2>
+    ${msg?`<p role="alert" style="background:var(--butter);color:var(--goldink);border-radius:12px;padding:10px 12px;font-size:14px">${esc(msg)}</p>`:""}
+    <label class="f">Email<input class="field" name="email" type="email" autocomplete="email" required></label>
+    <label class="f">Password<input class="field" name="password" type="password" autocomplete="current-password" required minlength="6"></label>
+    <button class="btn" style="width:100%">Log in</button>
+    <button type="button" id="signup" class="ghost" style="width:100%;margin-top:10px;border-color:var(--line)">First time? Create my login with this email and password</button>
+  </form></section></div>`;
+  app.querySelector("#signup").addEventListener("click", async ev=>{
+    const f=app.querySelector('form[data-form="login"]'); if(!f.reportValidity()) return;
+    if (f.password.value.length<10) return loginScreen("Use a password of at least 10 characters.");
+    ev.target.disabled=true; ev.target.textContent="Creating…";
+    const {data,error}=await sb.auth.signUp({email:f.email.value.trim(),password:f.password.value});
+    if (error) return loginScreen(error.message);
+    if (!data.session) loginScreen("Login created. Check your email for a confirmation link, click it, then log in here.");
+  });
+}
+async function login(f){ const b=f.querySelector("button"); b.disabled=true; b.textContent="Checking…";
+  const {error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.password.value}); if(error) loginScreen(error.message); }
+
+/* ---------------- boot ---------------- */
+let rt, live;
+async function refresh(){ try { await load(); render(); } catch(err) { app.innerHTML=`<div class="wrap"><h1 class="page">Could not load the hub</h1><p>${esc(err.message)}</p><p class="small">If you just signed up, check that your email is in the app_owners table.</p><button class="ghost" data-act="logout">Log out</button></div>`; } }
 sb.auth.onAuthStateChange((ev,session)=>{
-  if(!session){ live?.unsubscribe(); live=null; loginScreen(); return; }
-  if(ev==="INITIAL_SESSION"||ev==="SIGNED_IN"){
+  if (!session) { live?.unsubscribe(); live=null; loginScreen(); return; }
+  if (ev==="INITIAL_SESSION"||ev==="SIGNED_IN") {
     refresh();
-    if(!live) live=sb.channel("hub").on("postgres_changes",{event:"*",schema:"public"},()=>{clearTimeout(timer);timer=setTimeout(refresh,400)}).subscribe();
+    if (!live) live=sb.channel("hub").on("postgres_changes",{event:"*",schema:"public"},()=>{ if(app.contains(document.activeElement)&&document.activeElement.matches("input,textarea,select")) return; clearTimeout(rt); rt=setTimeout(refresh,600); }).subscribe();
   }
 });
 </script>
