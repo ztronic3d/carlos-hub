@@ -7,7 +7,7 @@ import { telegram, twilio } from "./services.ts";
 import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, type Store, type Task, think, type Turn } from "./brain.ts";
 import { type Deps, handle } from "./app.ts";
 
-function fakeStore(tasks: Partial<Task>[] = [], usedToday = 0) {
+function fakeStore(tasks: Partial<Task>[] = [], usedToday = 0, paused = false) {
   const added: NewTask[] = [], turns: Turn[] = [], facts: string[] = [], decided: unknown[] = [];
   const store: Store = {
     openTasks: () => Promise.resolve(tasks.map((t, i) => ({ id: i + 2, title: "Job", status: "todo", assigned_to: "Claude", due: null, ...t }))),
@@ -17,6 +17,7 @@ function fakeStore(tasks: Partial<Task>[] = [], usedToday = 0) {
     recentTurns: () => Promise.resolve(turns.slice(-4)),
     freeAnswersToday: () => Promise.resolve(usedToday),
     callsToday: () => Promise.resolve(turns.filter((t) => t.device === "ringing").length),
+    teamPaused: () => Promise.resolve(paused),
     decide: (id, d, w) => { decided.push([id, d, w]); return Promise.resolve(id === 12 ? "OK the calendar" : null); },
     saveTurn: (t) => { turns.push(t); return Promise.resolve(); },
   };
@@ -46,6 +47,14 @@ Deno.test("simple requests never touch an AI", async () => {
   for (const typed of ["What\u2019s next", "whats next", "Hey what\u2019s next?", "WHAT\u2019S UP NEXT", "Ok jarvis, what\u2019s next"]) assertMatch((await ask(typed)).answer, /waiting on you/, typed);
   assertMatch((await ask("How\u2019s the team")).answer, /Working on/);
   assert(f.turns.every((t) => t.used === "none"));
+});
+
+Deno.test("while the team's runs are off, Jarvis never promises a run", async () => {
+  const f = fakeStore([{ title: "Team job" }], 0, true);
+  const said = [];
+  for (const s of ["Give Claude this: build a page for my talks", "Save this idea: a video about my suit", "How's the team?", "change 12: make it shorter"]) said.push((await think(f.store, noAi, "laptop", s)).answer);
+  for (const answer of said) { assertMatch(answer, /runs are off until you pick projects/); assert(!/next run|starts at|will develop/.test(answer), answer); }
+  assertEquals(f.added.length, 2);
 });
 
 Deno.test("other questions go to the free AI, with memory and tools", async () => {

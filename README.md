@@ -44,9 +44,11 @@ How each agent reaches the board:
 ## TV feed
 `tv_feed()` gives the Roku app counts, job titles and dates, and nothing else. It is read-only and needs its own key. College, laptop and CFO jobs, and jobs with no project, come without a title. Keys are never stored here: `device_keys` holds only a hash of each.
 
-## Jarvis (not live until the steps below are done)
+## Jarvis
 One assistant that Zara's devices all talk to. Code: `supabase/functions/jarvis/` (the brain) and `jarvis-laptop/` ("Hey Jarvis" on Windows).
 - **Low Claude use:** common requests use no AI. Other questions go to Cloudflare's free AI, at most 80 answers a day. Claude gets a job only when Zara names Claude or the team, and it waits for the team's next run.
+- **On the laptop:** a window (`jarvis-laptop/screen/`) that Microsoft Edge shows and only that laptop can open. "Hey Jarvis" and the voice (Kokoro, free, voice "George") run on the laptop. Closing the window stops the microphone. Problems go to `jarvis-log.txt`, never what was said.
+- **Team paused:** while `jarvis_settings` has `team_runs` = `off`, Jarvis says the runs are off instead of promising one. When the runs start again: `delete from jarvis_settings where name = 'team_runs';`
 - **Limits:** Jarvis can't send, post, buy or delete. Only Zara's own words can approve a job, never an AI.
 - **Texts (Telegram, free):** one when a job needs an OK, is stuck, or is finished. Silent from 10 PM to 7 AM. Reply `yes 12`, `no 12` or `change 12: ...`.
 - **Calls (off):** need a paid Twilio number. Without the `TWILIO_` settings nothing ever calls.

@@ -1,4 +1,4 @@
-# Puts Jarvis on this Windows laptop. Everything stays in this folder, plus one shortcut that starts it when you sign in.
+# Puts Jarvis on this Windows laptop. Everything stays in this folder, plus two shortcuts: one on the desktop, one that starts it when you sign in.
 #   Set up:     powershell -ExecutionPolicy Bypass -File setup.ps1            (on the HP, add: -Device hp)
 #               Prints this laptop's key hash for the hub database. The key itself never leaves this laptop.
 #   Remove it:  powershell -ExecutionPolicy Bypass -File setup.ps1 -Remove
@@ -10,13 +10,19 @@ $KeyFile  = Join-Path $PSScriptRoot 'jarvis-key.txt'      # never copy it into G
 $Venv     = Join-Path $PSScriptRoot 'venv'
 $Models   = Join-Path $PSScriptRoot 'models'
 $Python   = Join-Path $Venv 'Scripts\python.exe'
-$Shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Jarvis.lnk'
+$App      = Join-Path $PSScriptRoot 'jarvis.py'
+$Links    = 'Startup', 'Desktop' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) 'Jarvis.lnk' }
+
+# Close Jarvis if it is running
+Get-CimInstance Win32_Process -Filter "Name = 'python.exe' OR Name = 'pythonw.exe'" |
+    Where-Object { $_.CommandLine -and $_.CommandLine.Contains($App) } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
 if ($Remove) {
-    foreach ($item in $Shortcut, $Venv, $Models, $KeyFile) {
+    foreach ($item in $Links + $Venv, $Models, $KeyFile, (Join-Path $PSScriptRoot 'window')) {
         if (Test-Path $item) { Remove-Item $item -Recurse -Force }
     }
-    Write-Output "Removed. Close the Jarvis window if it is open. To switch off the old key, delete '$Device' from device_keys."
+    Write-Output "Removed. To switch off the old key, delete '$Device' from device_keys."
     return
 }
 
@@ -66,6 +72,24 @@ foreach ($name in $files.Keys) {
     }
 }
 
+# Jarvis's voice: Kokoro (free, Apache license), about 320 MB to download once
+$voice = Join-Path $Models 'kokoro-en-v0_19'
+if (-not (Test-Path (Join-Path $voice 'model.onnx'))) {
+    Write-Output "Downloading Jarvis's voice (320 MB, a few minutes)..."
+    $pack = Join-Path $Models 'voice.tar.bz2'
+    Invoke-WebRequest -Uri 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2' -OutFile $pack -UseBasicParsing
+    if ((Get-FileHash $pack -Algorithm SHA256).Hash -ne '912804855a04745fa77a30be545b3f9a5d15c4d66db00b88cbcd4921df605ac7') {
+        Remove-Item $pack
+        throw 'The voice is not the file we expected, so it was deleted. Run this again.'
+    }
+    & $Python -c "import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter='data')" $pack $Models
+    if ($LASTEXITCODE -ne 0) { throw 'Could not unpack the voice.' }
+    Remove-Item $pack
+}
+Write-Output 'Testing the voice...'
+& $Python $App --check
+if ($LASTEXITCODE -ne 0) { Write-Output 'The voice did not work yet. Jarvis still answers on screen. Send this whole window to Claude.' }
+
 if (-not (Test-Path $KeyFile)) {
     $bytes = New-Object byte[] 32
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -78,12 +102,15 @@ $key = (Get-Content $KeyFile -Raw).Trim()
 $sha = [Security.Cryptography.SHA256]::Create()
 $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($key)) | ForEach-Object { $_.ToString('x2') })
 
-$link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
-$link.TargetPath = $Python
-$link.Arguments = "`"$(Join-Path $PSScriptRoot 'jarvis.py')`""
-$link.WorkingDirectory = $PSScriptRoot
-$link.WindowStyle = 7                          # starts minimized; close that window to stop Jarvis
-$link.Save()
+foreach ($path in $Links) {
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
+    $link.TargetPath = Join-Path $Venv 'Scripts\pythonw.exe'      # no black window
+    $link.Arguments = "`"$App`""
+    $link.WorkingDirectory = $PSScriptRoot
+    $link.IconLocation = Join-Path $PSScriptRoot 'screen\jarvis.ico'
+    $link.Save()
+}
 
-Write-Output "Done. Jarvis starts when you sign in. To start it now, open: $Shortcut"
+Start-Process $Links[1]
+Write-Output 'Done. Jarvis is opening now. Next time, use the Jarvis icon on your desktop. It also starts when you sign in.'
 Write-Output "Key hash for the hub database, stored as '$Device': $hash"

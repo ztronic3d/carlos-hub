@@ -27,6 +27,7 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
       const dayAgo = new Date(Date.now() - 24 * 3600_000).toISOString();
       return (await must(db.from("jarvis_turns").select("id", { count: "exact", head: true }).eq("device", "ringing").gte("created_at", dayAgo))).count ?? 0;
     },
+    teamPaused: async () => (await must(db.from("jarvis_settings").select("value").eq("name", "team_runs").maybeSingle())).data?.value === "off",
     decide: async (id, decision, words) => {
       const { data: t } = await must(db.from("tasks").select("title,details,result").eq("id", id).eq("status", "needs_approval").maybeSingle());
       if (!t) return null;

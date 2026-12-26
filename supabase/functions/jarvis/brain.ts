@@ -18,6 +18,7 @@ export interface Store {
   freeAnswersToday(): Promise<number>;
   saveTurn(turn: Turn): Promise<void>;
   callsToday(): Promise<number>;
+  teamPaused(): Promise<boolean>; // the team's runs are switched off until Zara picks projects
   // Records Zara's answer on a job, only if it is still waiting for them. False if it isn't.
   decide(id: number, decision: "yes" | "no" | "change", words: string): Promise<string | null>;
 }
@@ -43,6 +44,8 @@ export async function whatsNext(store: Store): Promise<string> {
   return `${mine.length === 1 ? "One thing is" : `${mine.length} things are`} waiting on you. ${top}`;
 }
 
+const PAUSED = "The team's runs are off until you pick projects.";
+
 export async function teamStatus(store: Store): Promise<string> {
   const jobs = (await store.openTasks()).filter((t) => !needsZara(t)).sort(byDue);
   const doing = jobs.filter((t) => t.status === "doing"), stuck = jobs.filter((t) => t.status === "blocked");
@@ -50,7 +53,9 @@ export async function teamStatus(store: Store): Promise<string> {
   const parts = [];
   if (doing.length) parts.push(`Working on: ${doing.slice(0, 3).map((t) => t.title).join("; ")}.`);
   if (stuck.length) parts.push(`Stuck: ${stuck.slice(0, 3).map((t) => t.title).join("; ")}.`);
-  parts.push(queued ? `${queued} ${queued === 1 ? "job is" : "jobs are"} waiting for the next run.` : "No jobs are waiting.");
+  const paused = await store.teamPaused();
+  parts.push(queued ? `${queued} ${queued === 1 ? "job is" : "jobs are"} waiting${paused ? "" : " for the next run"}.` : "No jobs are waiting.");
+  if (paused) parts.push(PAUSED);
   return parts.join(" ");
 }
 
@@ -67,11 +72,11 @@ export async function addTask(store: Store, text: string, by: string): Promise<s
 const FOR_THE_TEAM = "\n\nFinish in needs_approval. Prepare anything that sends, posts, spends, deletes or submits, but don't do it.";
 export async function saveIdea(store: Store, text: string, by: string): Promise<string> {
   await store.addTask({ title: "Idea: " + title(text), details: `${text}\n\nDevelop the idea, don't build it yet.${FOR_THE_TEAM}`, assigned_to: "Claude", created_by: by });
-  return "Idea saved. The team will develop it, not build it.";
+  return await store.teamPaused() ? `Idea saved. ${PAUSED}` : "Idea saved. The team will develop it, not build it.";
 }
 export async function giveClaude(store: Store, text: string, by: string): Promise<string> {
   await store.addTask({ title: title(text), details: text + FOR_THE_TEAM, assigned_to: "Claude", created_by: by });
-  return "Handed to Claude. It starts at the team's next run.";
+  return await store.teamPaused() ? `Saved for Claude, but it won't start yet. ${PAUSED}` : "Handed to Claude. It starts at the team's next run.";
 }
 
 // A plain yes or no counts as one. "Yes, but not today" is a change, and the whole sentence is kept.
@@ -85,7 +90,8 @@ export async function answerJob(store: Store, id: number, words: string, decisio
   const job = await store.decide(id, decision, words.trim().slice(0, 1000));
   if (!job) return "That job isn't waiting on you any more.";
   if (decision === "yes") return `Approved: ${job}. Nothing gets sent, posted or bought from that.`;
-  return decision === "no" ? `Dropped: ${job}.` : `Got it. I saved your change on ${job} for the team's next run.`;
+  if (decision === "no") return `Dropped: ${job}.`;
+  return `Got it. I saved your change on ${job}` + (await store.teamPaused() ? `. ${PAUSED}` : " for the team's next run.");
 }
 
 // The same abilities, for the free AI and for Muse.
