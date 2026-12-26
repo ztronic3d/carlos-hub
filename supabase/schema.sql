@@ -1,4 +1,4 @@
--- Carlos Hub: database setup.
+-- Zara's Hub: database setup.
 -- Run this whole file in Supabase (safe to run again after updates): Dashboard > SQL Editor > New query > paste > Run.
 -- Then add your login email to app_owners (last lines of this file).
 
@@ -37,7 +37,7 @@ create table if not exists deadlines (
   label text not null
 );
 
--- things waiting on Carlos (the "need you" count)
+-- things waiting on Zara (the "need you" count)
 create table if not exists items (
   id bigint generated always as identity primary key,
   project text references projects(slug) on delete cascade,
@@ -59,8 +59,8 @@ create table if not exists tasks (
   project text references projects(slug) on delete set null,
   title text not null,
   details text default '',
-  assigned_to text not null default 'Claude',   -- Carlos | Zara | Claude | Claude Code | Muse | ChatGPT | Grok
-  created_by text not null default 'Carlos',
+  assigned_to text not null default 'Claude',   -- Zara | Claude | Claude Code | Muse | ChatGPT | Grok
+  created_by text not null default 'Zara',
   status text not null default 'todo' check (status in ('todo','doing','blocked','needs_approval','done')),
   result text default '',                       -- what changed, where it's saved, what's next
   due date,
