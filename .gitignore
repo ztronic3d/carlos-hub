@@ -1,3 +1,4 @@
 supabase/seed.sql
 .env*
 .vercel
+lab/lab-key.txt

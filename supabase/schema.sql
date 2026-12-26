@@ -164,3 +164,81 @@ drop policy if exists side_quests_owner on storage.objects;
 create policy side_quests_owner on storage.objects for all to authenticated
   using (bucket_id = 'side-quests' and public.is_owner())
   with check (bucket_id = 'side-quests' and public.is_owner());
+
+-- ---------- lab status: the HP laptop sends its own status here, so nothing on it is opened to the internet ----------
+-- Keys for devices that can't log in. Only a sha256 of each key is kept, and nobody can read this from the app.
+create table if not exists device_keys (
+  name text primary key check (name in ('lab','tv')),
+  key_hash text not null
+);
+alter table device_keys enable row level security;   -- no policies on purpose
+
+create or replace function device_ok(device text, device_key text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.device_keys where name = device and key_hash = encode(sha256(convert_to(device_key, 'UTF8')), 'hex'));
+$$;
+revoke execute on function device_ok(text, text) from public, anon, authenticated;
+
+create table if not exists lab_status (
+  id smallint primary key default 1 check (id = 1),
+  report jsonb not null default '{}'::jsonb,
+  reported_at timestamptz
+);
+alter table lab_status enable row level security;
+drop policy if exists owner_read on lab_status;
+create policy owner_read on lab_status for select to authenticated using (is_owner());
+insert into lab_status (id) values (1) on conflict (id) do nothing;
+
+-- The only way in: replaces the one status row, and only with the HP's key. It can't read or change anything else.
+create or replace function report_lab(lab_key text, lab_report jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if jsonb_typeof(lab_report) is distinct from 'object' or octet_length(lab_report::text) > 4000 then
+    raise exception 'Bad report';
+  end if;
+  if not public.device_ok('lab', lab_key) then raise exception 'Wrong key'; end if;
+  update public.lab_status set report = lab_report, reported_at = now() where id = 1;
+end $$;
+revoke execute on function report_lab(text, jsonb) from public, authenticated;
+grant execute on function report_lab(text, jsonb) to anon;
+
+-- ---------- TV feed: read-only, for the Roku app ----------
+-- Others may see the TV, so it gets counts, job titles and dates only: never results, details or questions.
+-- College, laptop and CFO jobs, and jobs with no project, come without a title.
+create or replace function tv_feed(device_key text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare today date := (now() at time zone 'America/New_York')::date;
+begin
+  if not public.device_ok('tv', device_key) then raise exception 'Wrong key'; end if;
+  return (
+    with jobs as (
+      select t.id, t.project, t.assigned_to, t.due, p.short,
+        case when t.status = 'doing' and t.updated_at < now() - interval '2 hours' then 'todo' else t.status end as state,
+        case when p.slug is null or p.slug in ('college','laptop') or t.title ~* '^\s*cfo\s*:' then null
+          else left(regexp_replace(t.title, '^\s*(marketing|networking|building|troubleshooting|quality checks)\s*:\s*', '', 'i'), 90) end as title
+      from public.tasks t left join public.projects p on p.slug = t.project
+      where t.id <> 1                                           -- task 1 is a standing note to the AIs
+    ), needs as (
+      select project from jobs where state = 'needs_approval' or (assigned_to = 'Zara' and state in ('todo','doing','blocked'))
+      union all
+      select project from public.items
+        where not coalesce(approve, false) and btrim(coalesce(answer, '')) = '' and lower(btrim(coalesce(status, ''))) in ('open','')
+    ), ai as (select * from jobs where assigned_to <> 'Zara')
+    select jsonb_build_object(
+      'generated_at', now(), 'today', today, 'needs_you', (select count(*) from needs),
+      'projects', (select coalesce(jsonb_agg(jsonb_build_object('name', p.short,
+          'needs', (select count(*) from needs n where n.project = p.slug),
+          'working', (select count(*) from ai where ai.project = p.slug and state = 'doing'),
+          'stuck', (select count(*) from ai where ai.project = p.slug and state = 'blocked'),
+          'queued', (select count(*) from ai where ai.project = p.slug and state = 'todo')) order by p.sort, p.slug), '[]') from public.projects p),
+      'working', (select coalesce(jsonb_agg(jsonb_build_object('title', title, 'project', short, 'who', assigned_to) order by id), '[]') from ai where state = 'doing'),
+      'next', (select coalesce(jsonb_agg(jsonb_build_object('title', title, 'project', short, 'due', due) order by due nulls last, id), '[]')
+          from (select * from ai where state = 'todo' order by due nulls last, id limit 5) x),
+      'deadlines', (select coalesce(jsonb_agg(jsonb_build_object('title', label, 'project', short, 'date', date) order by date, id), '[]')
+          from (select d.id, d.date, p.short, case when p.slug is null or p.slug in ('college','laptop') then null else left(d.label, 90) end as label
+            from public.deadlines d left join public.projects p on p.slug = d.project where d.date >= today order by d.date, d.id limit 3) x),
+      'lab', (select jsonb_build_object('reported_at', reported_at, 'apps', report -> 'apps') from public.lab_status where id = 1 and reported_at is not null)
+    ));
+end $$;
+revoke execute on function tv_feed(text) from public, authenticated;
+grant execute on function tv_feed(text) to anon;
