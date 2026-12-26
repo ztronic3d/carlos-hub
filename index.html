@@ -84,6 +84,9 @@ body.calm .wave,body.calm .toast{animation:none}
 .linkcard img{width:44px;height:58px;object-fit:cover;border-radius:8px}
 .sr{display:flex;align-items:center;gap:6px}
 .banner{background:var(--butter);color:var(--goldink);border-radius:14px;padding:14px 18px;margin-bottom:22px;font-size:15px}
+.ask{padding:16px 0;border-bottom:1px solid var(--rule)}.ask:last-child{border-bottom:0;padding-bottom:0}
+.ask p,.job p{overflow-wrap:anywhere}
+.job{padding:10px 0;border-bottom:1px solid var(--rule)}.job:last-child{border-bottom:0}
 .login{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
 @media (max-width:860px){.login{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -123,6 +126,15 @@ const BL = [["🤷🏽 I don't know where to start","Write down only the first 2
 const STATS = [["💸 Money","Income, spending, saving"],["🧘🏽 Wellbeing","Sleep, mood, stress"],["🔁 Habits","The small things on repeat"]];
 const FIT = {"Claude":"planning, writing and checking","Claude Code":"code and this hub","ChatGPT":"brainstorming and images","Grok":"live trends and news","Muse":"reminders, calendar and briefs","Zara":"approvals, money, signing and things only you can do"};
 
+// A task's department is the word before the colon in its title ("CFO: one-page money plan"), so any AI can set it.
+const DEPTS = ["Marketing","Networking","CFO","Building","Troubleshooting","Quality checks"];
+const STANDING_NOTE = 1;                     // task 1 is a note to every AI, not a job
+const splitTitle = t => { const m=/^([^:]{2,20}):\s+(.+)$/s.exec(t.title); const d=m&&DEPTS.find(x=>x.toLowerCase()===m[1].trim().toLowerCase()); return d?{dept:d,name:m[2]}:{dept:"",name:t.title}; };
+const deptOf = t => splitTitle(t).dept || (t.assigned_to==="Claude Code"?"Building":t.project==="content"?"Marketing":"General");
+const jobName = t => { const n=splitTitle(t).name; return n[0].toUpperCase()+n.slice(1); };
+const linkify = s => String(s??"").split(/(https?:\/\/[^\s<>"']+)/).map((x,i)=>{ if(i%2===0) return esc(x); const u=x.replace(/[.,;:!?)\]]+$/,""); return `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>${esc(x.slice(u.length))}`; }).join("");
+const dayOf = ts => new Date(ts).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:TZ});
+
 /* ---------------- state ---------------- */
 let D = {projects:[],deadlines:[],items:[],tasks:[],log:[],agents:[]};
 const DEFAULT_P = () => ({name:"Zara",vals:[],drain:"",fy3:"",fyMsg:"",dumpLines:"",q:["college","content",""],why:["Pays for the next four years","Gets my story in front of bookers",""],pb:[{o:"",t:""},{o:"",t:""},{o:"",t:""}],bl:[],nn:["Open my hub","Drink water","Phone away by 11pm"],signed:"",stats:[5,5,5],
@@ -130,6 +142,7 @@ const DEFAULT_P = () => ({name:"Zara",vals:[],drain:"",fy3:"",fyMsg:"",dumpLines
 let P = DEFAULT_P();
 let profileOK = true;                       // false until the hub_profile table exists: then saves stay in this browser
 const UI = Object.assign({tab:"home",proj:"",low:false,easy:false,calm:false,month:0,toast:"",toastErr:false}, JSON.parse(localStorage.getItem("zh-ui")||"{}"));
+let J = {dept:"", all:false, change:"", drafts:{}, undo:null};   // Jarvis page: filters, half-typed replies, last decision
 let timer = {left:1500,run:false,iv:null};
 const saveUI = () => localStorage.setItem("zh-ui", JSON.stringify({tab:UI.tab,proj:UI.proj,low:UI.low,easy:UI.easy,calm:UI.calm}));
 
@@ -185,11 +198,14 @@ function model(){
   const level = Math.floor(xp/100)+1;
   const dumpArr = P.dumpLines.split("\n").map(x=>x.trim()).filter(Boolean);
   const lv = [!!P.name.trim()&&P.vals.length>0, !!P.drain.trim(), !!P.fy3.trim(), dumpArr.length>0, P.q.every(Boolean), P.pb.some(b=>b.t.trim()), P.bl.length>0&&!!(P.nn[0]||"").trim(), P.booked.length>0, !!P.signed.trim()];
-  return {proj, itemsOf, open, projects, quests, top, xp, level, into:xp%100, dumpArr, lv, lvDone:lv.filter(Boolean).length};
+  const approvals = D.tasks.filter(t=>t.status==="needs_approval");
+  const mine = D.tasks.filter(t=>t.assigned_to===ME && ["todo","doing","blocked"].includes(t.status));
+  const waiting = approvals.length + mine.length + open.length;
+  return {approvals, mine, waiting, proj, itemsOf, open, projects, quests, top, xp, level, into:xp%100, dumpArr, lv, lvDone:lv.filter(Boolean).length};
 }
 
 /* ---------------- views ---------------- */
-const TABS = [["check","🎮 Stat Check"],["home","Home"],["today","Today"],["cal","Calendar"],["habits","Habits"],["stats","Stats"],["side","Side quests"],["ai","AI team"]];
+const TABS = [["check","🎮 Stat Check"],["home","Home"],["jarvis","🤖 Jarvis"],["today","Today"],["cal","Calendar"],["habits","Habits"],["stats","Stats"],["side","Side quests"],["ai","AI team"]];
 
 function shell(M, body){
   return `<div class="wrap">
@@ -219,8 +235,9 @@ function home(M){
   return `
   <div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:22px">
     <h1 class="page" style="font-size:clamp(38px,6vw,54px)">${greeting()}, <span class="it">${esc(P.name||ME)}</span> <span class="wave" aria-hidden="true">👋🏽</span></h1>
-    <p class="sub" style="margin:0">${nowNY().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})} · ${M.open.length} things need you</p>
+    <p class="sub" style="margin:0">${nowNY().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})} · ${M.waiting} things need you</p>
   </div>
+  ${M.waiting?`<div class="banner row" style="justify-content:space-between"><span><strong>${M.approvals.length?`${M.approvals.length} finished AI ${M.approvals.length===1?"job needs":"jobs need"} your OK.`:`${M.waiting} things are waiting on you.`}</strong> Approve or change everything in one place.</span><button class="btn" data-tab="jarvis">Open Jarvis</button></div>`:""}
   <div class="grid g2">
     <section class="dark" aria-labelledby="mq"><h2 id="mq" class="lbl">🎯 Main quests: your Big 3</h2>
       ${M.quests.map(q=>`<div style="padding:14px 0;border-bottom:1px solid rgba(255,255,255,.14)">
@@ -256,6 +273,60 @@ function home(M){
     <span class="row" style="justify-content:space-between;width:100%"><span class="serif" style="font-size:19px;color:var(--ox)">${esc(p.emoji||"")} ${esc(p.short)}</span><span class="pill ${p.need?"p-need":"p-clear"}">${p.need?p.need+" need you":"all clear"}</span></span>
     <span style="font-size:13px;line-height:1.45;color:#5A4447">${esc(p.status)}</span>
     <span style="margin-top:auto;font-size:12px;font-weight:700;color:var(--wine)">${p.next?"Next: "+esc(p.next.label)+" · "+when(p.next.date):"No deadline set"}</span></button>`).join("")}</div>`;
+}
+
+function jarvis(M){
+  const tag = x => `<span class="pill p-later">${esc((M.proj(x.project)||{}).short||"Whole life")}</span>`;
+  const box = (key,label,ph,btn) => `<label class="f" style="margin:10px 0 8px">${label}<textarea class="field" rows="2" data-draft="${key}" placeholder="${ph}">${esc(J.drafts[key]||"")}</textarea></label><button class="btn" data-act="reply" data-k="${key}">${btn}</button>`;
+  const btns = (key,main,change) => `<div class="row" style="margin-top:10px">${main}<button class="ghost" data-act="change" data-k="${key}" aria-expanded="${J.change===key}">${change}</button></div>`;
+  const approvals = M.approvals.map(t=>{ const k="task-"+t.id; return `<div class="ask">
+    <div class="row">${tag(t)}<span class="pill p-need">${esc(deptOf(t))}</span><span class="small">from ${esc(t.assigned_to)}</span></div>
+    <p style="margin:8px 0 6px;font-weight:700">${esc(jobName(t))}</p>
+    <p style="margin:0;font-size:14px;white-space:pre-line">${linkify(t.result||"No result was written. Ask for one with Change.")}</p>
+    ${t.details?`<details><summary>What was asked</summary><p style="margin:8px 0 0;white-space:pre-line">${linkify(t.details)}</p></details>`:""}
+    ${btns(k,`<button class="btn" data-act="approve" data-k="${k}">Approve</button>`,"Change")}
+    ${J.change===k?`${box(k,"What should change?","Make the captions shorter","Send it back")} <button class="ghost" data-act="drop" data-k="${k}">No, drop this job</button>`:""}</div>`; });
+  const asks = M.open.map(i=>{ const k="item-"+i.id, ok=/^approve\b/i.test(i.question), q=/\?|^(decide|pick|choose|name|find out)\b/i.test(i.question); return `<div class="ask">
+    <div class="row">${tag(i)}<span class="small">asked by ${esc(i.asked_by)}${i.notes?" · "+esc(i.notes):""}</span></div>
+    <p style="margin:8px 0 0;font-weight:700">${esc(i.question)}</p>
+    ${q&&!ok?`<div class="row" style="margin-top:10px"><button class="btn" data-act="change" data-k="${k}" aria-expanded="${J.change===k}">Answer</button><button class="ghost" data-act="did" data-k="${k}">Already done</button></div>`
+      :btns(k,ok?`<button class="btn" data-act="approve" data-k="${k}">Approve</button>`:`<button class="btn" data-act="did" data-k="${k}">Done</button>`,ok?"Change":"Add a note")}
+    ${J.change===k?box(k,ok?"What should change?":q?"Your answer":"Your note (saving it closes this one)","Type it here","Save"):""}</div>`; });
+  const mine = M.mine.map(t=>`<div class="ask"><div class="row">${tag(t)}<span class="small">from ${esc(t.created_by)}${t.due?" · due "+when(t.due):""}</span></div>
+    <p style="margin:8px 0 0;font-weight:700">${esc(jobName(t))}</p>${t.details?`<p style="margin:6px 0 0;font-size:14px;white-space:pre-line">${linkify(t.details)}</p>`:""}
+    <div class="row" style="margin-top:10px"><button class="btn" data-act="did" data-k="task-${t.id}">Done</button></div></div>`);
+  const rest = [...mine,...asks], shown = J.all?rest:rest.slice(0,UI.low?2:5);
+
+  const jobs = D.tasks.filter(t=>t.id!==STANDING_NOTE && t.assigned_to!==ME);
+  const used = [...DEPTS,"General"].filter(d=>jobs.some(t=>deptOf(t)===d));
+  const picked = used.includes(J.dept)?J.dept:"";
+  const vis = jobs.filter(t=>!picked||deptOf(t)===picked);
+  const byDue = (a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||a.id-b.id;
+  const line = (t,extra,full) => `<div class="job"><p style="margin:0;font-size:14px;font-weight:600">${esc(jobName(t))}</p><p class="small" style="margin:2px 0 0">${esc(deptOf(t))} · ${esc(t.assigned_to)}${extra?" · "+extra:""}</p>${full&&t.result?`<p style="margin:4px 0 0;font-size:13px;white-space:pre-line">${linkify(t.result)}</p>`:""}</div>`;
+  const part = (title,html) => html?`<h4 class="lbl" style="margin:14px 0 0">${title}</h4>${html}`:"";
+  const groups = [...D.projects.map(p=>[p.slug,`${p.emoji||""} ${p.short}`]),[null,"Whole life"]].map(([slug,name])=>{
+    const ts=vis.filter(t=>(t.project||null)===slug); if(!ts.length) return "";
+    const dropped=t=>/^Dropped:/.test(t.result||"");
+    const by=(...st)=>ts.filter(t=>st.includes(t.status));
+    const next=[...by("doing"),...by("todo").sort(byDue)];
+    return `<section class="card"><h3 class="serif" style="margin:0;font-size:21px;font-weight:600;color:var(--ox)">${esc(name)}</h3>
+      ${part("✅ Finished",by("done").filter(t=>!dropped(t)).slice(0,5).map(t=>line(t,dayOf(t.updated_at),true)).join(""))}
+      ${part("👀 Waiting for your OK",by("needs_approval").map(t=>line(t)).join(""))}
+      ${part("🚧 Stuck",by("blocked").map(t=>line(t,"",true)).join(""))}
+      ${part("➡️ What's next",next.map(t=>line(t,[t.status==="doing"?"working on it":"",t.due?"due "+when(t.due):""].filter(Boolean).join(" · "))).join(""))}
+      ${part("✖️ Dropped",by("done").filter(dropped).slice(0,3).map(t=>line(t,dayOf(t.updated_at))).join(""))}</section>`;
+  }).join("");
+  return `<h1 class="page">Your <span class="it">Jarvis</span></h1><p class="sub">Say yes, change it, or answer. Then see what your AIs have done.</p>
+  ${J.undo?`<div class="banner row" role="status" style="justify-content:space-between"><span>${esc(J.undo.msg)}</span><button class="ghost sm" data-act="undo">Undo</button></div>`:""}
+  <section class="card" aria-labelledby="ok-h"><h2 id="ok-h" class="serif" style="margin:0 0 4px;font-size:26px;font-weight:400;color:var(--ox)">Needs your OK <span class="small" style="font-size:16px">(${M.waiting})</span></h2>
+    ${M.waiting?"":'<p style="margin:0">Nothing is waiting on you.</p>'}
+    ${approvals.length?`<h3 class="lbl" style="margin:14px 0 0">Finished jobs to check</h3><p class="small" style="margin:2px 0 0;font-size:13px">Approve accepts the work and closes the job. It doesn't send, post or buy anything.</p>${approvals.join("")}`:""}
+    ${rest.length?`<h3 class="lbl" style="margin:18px 0 0">Questions and things only you can do</h3>${shown.join("")}`:""}
+    ${rest.length>shown.length||J.all?`<button class="ghost" style="margin-top:14px" data-act="show-all">${J.all?"Show fewer":`Show all ${rest.length}`}</button>`:""}
+  </section>
+  <h2 class="serif" style="font-size:28px;font-weight:400;margin:34px 0 10px;color:var(--ox)">What your AIs did</h2>
+  ${used.length>1?`<div class="row" role="group" aria-label="Department" style="margin-bottom:16px">${["",...used].map(d=>`<button class="chip" data-act="dept" data-k="${esc(d)}" aria-pressed="${picked===d}">${esc(d||"All departments")}</button>`).join("")}</div>`:""}
+  <div class="grid g2e" style="align-items:start">${groups||'<p style="margin:0">No AI jobs yet. Hand one off on the AI team page.</p>'}</div>`;
 }
 
 function today(M){
@@ -395,8 +466,8 @@ function ai(){
   const names = D.agents.map(a=>a.name);
   return `<h1 class="page">AI team <span class="it">board</span></h1><p class="sub">Hand a job to the AI that's best at it. Anything that sends, posts, spends or submits stops at Needs your OK.</p>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px">${lanes.map(ln=>`<section class="lane"><h2 style="margin:0 0 10px;font-size:14px;color:var(--ox)">${ln.l} <span class="small">(${ln.ts.length})</span></h2>
-    ${ln.ts.map(t=>`<div class="task"><p style="margin:0 0 4px;font-size:14px;font-weight:600;line-height:1.35">${esc(t.title)}</p><p class="small" style="margin:0 0 8px">${esc(t.assigned_to)} · ${esc((D.projects.find(p=>p.slug===t.project)||{}).short||"Whole life")}</p>
-      ${t.result?`<p style="margin:0 0 8px;font-size:12px">${esc(t.result)}</p>`:""}
+    ${ln.ts.map(t=>`<div class="task"><p style="margin:0 0 4px;font-size:14px;font-weight:600;line-height:1.35">${esc(t.title)}</p><p class="small" style="margin:0 0 8px">${esc(t.assigned_to)} · ${esc((D.projects.find(p=>p.slug===t.project)||{}).short||"Whole life")} · ${esc(deptOf(t))}</p>
+      ${t.result?`<p style="margin:0 0 8px;font-size:12px;overflow-wrap:anywhere">${linkify(t.result)}</p>`:""}
       <select class="field" style="min-height:36px;padding:4px 8px;font-size:13px" data-task="${t.id}" aria-label="Move ${esc(t.title)}">${STATUSES.map(([k,l])=>`<option value="${k}" ${k===t.status?"selected":""}>${l}</option>`).join("")}</select></div>`).join("")}</section>`).join("")}</div>
   <div class="grid g2" style="margin-top:18px">
     <section class="dark"><h2 class="lbl">🤝 Hand off a job</h2><form data-form="handoff">
@@ -404,6 +475,7 @@ function ai(){
       <label class="f">Details (what "done" looks like)<textarea class="field" name="details" rows="2"></textarea></label>
       <div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 140px">Give it to<select class="field" name="to" data-fit>${names.map(n=>`<option>${esc(n)}</option>`).join("")}</select></label>
       <label class="f" style="flex:1 1 140px">HQ<select class="field" name="project"><option value="">Whole life</option>${D.projects.map(p=>`<option value="${esc(p.slug)}">${esc(p.short)}</option>`).join("")}</select></label>
+      <label class="f" style="flex:1 1 140px">Department<select class="field" name="dept"><option value="">General</option>${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select></label>
       <label class="f" style="flex:1 1 140px">Due<input class="field" type="date" name="due"></label></div>
       <p class="small" id="fit" style="margin:0 0 12px">Best at: ${esc(FIT[names[0]]||"")}</p>
       <button class="btn gold">Add to the board</button></form></section>
@@ -463,12 +535,12 @@ function check(M){
 
 function render(){
   document.body.classList.toggle("easy", !!UI.easy); document.body.classList.toggle("calm", !!UI.calm);
-  const M = model(); const v = {home,today,proj:hq,cal,habits,stats,side,ai,check}[UI.tab] || home;
+  const M = model(); const v = {home,jarvis,today,proj:hq,cal,habits,stats,side,ai,check}[UI.tab] || home;
   const ae = document.activeElement; const key = ae && ae.dataset ? JSON.stringify(ae.dataset) : null;
   app.innerHTML = shell(M, v(M)); paintToast();
   if (key) { const el=[...app.querySelectorAll("input,select,textarea,button")].find(x=>JSON.stringify(x.dataset)===key); el?.focus(); }
 }
-function go(tab){ UI.tab=tab; saveUI(); render(); scrollTo(0,0); }
+function go(tab){ UI.tab=tab; J.undo=null; saveUI(); render(); scrollTo(0,0); }
 
 /* ---------------- link previews (free, no keys) ---------------- */
 async function preview(url){
@@ -497,6 +569,52 @@ async function setItem(id, done){
 }
 async function logTask(task_id, note){ await sb.from("task_log").insert({task_id, actor:ME, note}); }
 
+/* Zara's decisions on the Jarvis page. The write only lands if the row is still what is on screen,
+   so an approval can never apply to work an AI changed in the meantime. */
+let deciding = false;
+async function decide(key, kind){
+  if (deciding) return;
+  const [type,id] = key.split("-"), isTask = type==="task", table = isTask?"tasks":"items";
+  const row = D[table].find(x=>x.id==id); if (!row) return;
+  const note = (J.drafts[key]||"").trim(), title = isTask?jobName(row):row.question, on = short(todayIso());
+  if (kind==="reply" && !note) return toast(isTask?"Type what should change first.":"Type your answer first.", true);
+  let patch, log, msg;
+  if (isTask) {
+    if (kind==="approve") { patch={status:"done"}; log=`approved "${title}"`; msg=`Approved: ${title}`; }
+    if (kind==="did") { patch={status:"done"}; log=`finished "${title}"`; msg=`Done: ${title}`; }
+    if (kind==="drop") { patch={status:"done",result:`Dropped: Zara said no (${on}).${note?" "+note:""}${row.result?"\n"+row.result:""}`}; log=`said no to "${title}"`; msg=`Dropped: ${title}`; }
+    if (kind==="reply") { patch={status:"todo",details:`${row.details?row.details+"\n\n":""}Change asked by Zara (${on}): ${note}`}; log=`asked for a change to "${title}": ${note}`;
+      msg = row.assigned_to==="Claude" ? "Sent back. Claude picks it up at its next daily check." : `Sent back to ${row.assigned_to}. It may need you to pass it on: see the AI team page.`; }
+  } else {
+    if (kind==="approve") { patch={approve:true}; msg=`Approved: ${title}`; }
+    if (kind==="did") { patch={status:"Done"}; msg=`Done: ${title}`; }
+    if (kind==="reply") { patch={answer:note}; msg=`Saved: ${title}`; }
+  }
+  if (!patch) return;
+  deciding = true;
+  try {
+    const r = await sb.from(table).update(patch).eq("id",row.id).eq("updated_at",row.updated_at).select();
+    if (r.error) return toast("Could not save: "+r.error.message, true);
+    if (!r.data.length) { toast("This changed since you opened it. Look again before you decide.", true); return await refresh(); }
+    if (isTask) await logTask(row.id, log);
+    const before = Object.fromEntries(Object.keys(patch).map(k=>[k,row[k]]));
+    J.undo = {table, id:row.id, before, at:r.data[0].updated_at, title, msg, key, note}; J.change=""; delete J.drafts[key];
+    await refresh(); toast(msg);
+  } finally { deciding = false; }
+}
+async function undoDecision(){
+  const u = J.undo; if (!u || deciding) return;
+  deciding = true;
+  try {
+    const r = await sb.from(u.table).update(u.before).eq("id",u.id).eq("updated_at",u.at).select();
+    if (r.error) return toast("Could not undo: "+r.error.message, true);
+    J.undo = null;
+    if (!r.data.length) toast("Too late to undo here: it has changed since.", true);
+    else { if (u.note) J.drafts[u.key]=u.note; if (u.table==="tasks") await logTask(u.id, `undid the last decision on "${u.title}"`); toast("Undone. It's back on your list."); }
+    await refresh();
+  } finally { deciding = false; }
+}
+
 app.addEventListener("click", async e=>{
   const t = e.target.closest("[data-tab],[data-hq],[data-act],[data-pick],[data-habit]"); if(!t) return;
   if (t.dataset.tab) return go(t.dataset.tab);
@@ -506,6 +624,11 @@ app.addEventListener("click", async e=>{
     P[k] = a.includes(v) ? a.filter(x=>x!==v) : a.concat([v]); saveP(); return render(); }
   if (t.dataset.habit) { const h=t.dataset.habit, d=t.dataset.d; P.ticks[h]=P.ticks[h]||{}; P.ticks[h][d]=!P.ticks[h][d]; if(P.ticks[h][d]) toast("🔁 Habit ticked! +5 XP"); saveP(); return render(); }
   const a = t.dataset.act;
+  if (a==="approve"||a==="did"||a==="drop"||a==="reply") return decide(t.dataset.k, a);
+  if (a==="undo") return undoDecision();
+  if (a==="change") { const k=t.dataset.k; J.change=J.change===k?"":k; render(); return document.querySelector(`[data-draft="${k}"]`)?.focus(); }
+  if (a==="show-all") { J.all=!J.all; return render(); }
+  if (a==="dept") { J.dept=t.dataset.k; return render(); }
   if (a==="logout") { await sb.auth.signOut(); return; }
   if (a==="easy"||a==="calm"||a==="low") { UI[a]=!UI[a]; saveUI(); return render(); }
   if (a==="m-prev"||a==="m-next"||a==="m-today") { UI.month = a==="m-today"?0:UI.month+(a==="m-next"?1:-1); return render(); }
@@ -526,6 +649,7 @@ app.addEventListener("click", async e=>{
 
 app.addEventListener("input", e=>{
   const el=e.target, d=el.dataset;
+  if (d.draft) { J.drafts[d.draft]=el.value; return; }
   if (d.p!==undefined) { P[d.p]=el.value; saveP(); return; }
   if (d.why!==undefined) { P.why[+d.why]=el.value; saveP(); return; }
   if (d.pb!==undefined) { P.pb[+d.pb][d.k]=el.value; saveP(); return; }
@@ -556,7 +680,7 @@ app.addEventListener("submit", async e=>{
   if (k==="habit") { const v=f.t.value.trim(); if(!v) return; P.habits.push({id:uid(),name:v}); saveP(); return render(); }
   if (k==="additem") { const v=f.t.value.trim(); if(!v) return; const s=f.dataset.slug; const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
     const r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:ME}); if(r.error) return toast("Could not save: "+r.error.message,true); return refresh(); }
-  if (k==="handoff") { const row={title:f.title.value.trim(),details:f.details.value.trim(),assigned_to:f.to.value,created_by:ME,project:f.project.value||null,due:f.due.value||null}; if(!row.title) return;
+  if (k==="handoff") { const name=f.title.value.trim(); if(!name) return; const row={title:(f.dept.value?f.dept.value+": ":"")+name,details:f.details.value.trim(),assigned_to:f.to.value,created_by:ME,project:f.project.value||null,due:f.due.value||null};
     const r=await sb.from("tasks").insert(row).select().single(); if(r.error) return toast("Could not save: "+r.error.message,true);
     await logTask(r.data.id, `handed "${row.title}" to ${row.assigned_to}`); toast("🤝 Handed off to "+row.assigned_to); return refresh(); }
   if (k==="side") {

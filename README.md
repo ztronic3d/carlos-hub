@@ -26,6 +26,10 @@ The `tasks` table is the single source of truth. Every agent follows the same 5 
 4. Anything that **sends, posts, spends, signs up or submits** goes to `needs_approval` for Zara. No agent does those on its own.
 5. Log each change as one line in `task_log`.
 
+Two more things keep the Jarvis page readable:
+- **Department:** start the title with `Marketing:`, `Networking:`, `CFO:`, `Building:`, `Troubleshooting:` or `Quality checks:`. Without one, the page shows a best guess or "General".
+- **Zara's decision:** Approve sets a task to `done`. Change sets it back to `todo` and adds "Change asked by Zara" to the end of `details`, so read `details` again before redoing the work. A result that starts with "Dropped: Zara said no" is closed: don't redo it. Approve accepts the work only. It is not permission to send, post, spend or submit.
+
 How each agent reaches the board:
 - **Claude (claude.ai) and Claude Code**: the official Supabase connector / MCP server (`supabase.com/docs/guides/getting-started/mcp`). Scope it to this one project; read-only if you want to be safe at first.
 - **ChatGPT**: custom MCP connector (developer mode) pointed at the Supabase MCP server, or paste task lists in by hand.
