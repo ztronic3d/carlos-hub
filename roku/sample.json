@@ -1,0 +1,6 @@
+{"needs_you":4,
+ "projects":[{"name":"Project A","needs":0,"working":1,"stuck":0,"queued":2},{"name":"Project B","needs":2,"working":0,"stuck":0,"queued":1},{"name":"Project C","needs":0,"working":0,"stuck":1,"queued":0},{"name":"Project D","needs":2,"working":1,"stuck":0,"queued":0},{"name":"Project E","needs":0,"working":0,"stuck":0,"queued":0}],
+ "working":[{"title":"Write the first draft","project":"Project A","who":"Claude"}],
+ "next":[{"title":"Check the website","project":"Project B","due":null},{"title":null,"project":"Project D","due":null}],
+ "deadlines":[{"title":"Send the plan","project":"Project B","date":"2027-01-11"}],
+ "lab":{"reported_at":"2026-12-26T02:00:00+00:00","apps":[{"name":"Uptime Kuma","up":true},{"name":"Jellyfin","up":true}]}}
