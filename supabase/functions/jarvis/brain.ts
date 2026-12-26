@@ -117,9 +117,10 @@ export async function runTool(store: Store, name: string, args: Record<string, u
 }
 
 async function fixedCommand(store: Store, said: string): Promise<Answer | null> {
-  const text = said.trim().replace(/^(hey |ok |okay )?jarvis[,.!]?\s*/i, "").replace(/^(hey|hi|hello|yo|ok|okay|so)\b[\s,.!]*/i, "").replace(/^(please|can you|could you)\s+/i, "");
+  const text = said.trim().replace(/^(hey,? |ok,? |okay,? )?jarvis\b[\s,.!?]*/i, "").replace(/^(hey|hi|hello|yo|ok|okay|so)\b[\s,.!]*/i, "").replace(/^(please|can you|could you)\s+/i, "");
   const free = (answer: string, open?: string): Answer => ({ answer, used: "none", open });
   let m;
+  if (!text) return free("Yes?"); // only the name: the laptop hears the question mark and keeps listening
   if (/^(what'?s|what is|show me what'?s) (next|up next|waiting( on me)?|on my (list|plate))\b|^what needs me\b|^what do i (need|have) to (do|approve)( next| today)?\W*$/i.test(text)) return free(await whatsNext(store));
   if (/^(what'?s|what is|how'?s|how is) (the|my) (ai )?team\b/i.test(text)) return free(await teamStatus(store));
   if ((m = text.match(/^(?:give|tell|ask|have) (?:claude|cloud|the team|my team)(?: this| to)?[\s:,]+(.{8,})$/is))) return free(await giveClaude(store, m[1], "Zara"));

@@ -41,6 +41,7 @@ Deno.test("simple requests never touch an AI", async () => {
   assertEquals(f.added.map((t) => [t.title, t.assigned_to]), [["Buy a tripod", "Zara"], ["Call the library", "Zara"], ["Idea: A video about my suit", "Claude"], ["Build a page for my speaking talks", "Claude"]]);
   assertEquals(f.facts, ["my talks are 20 minutes long"]);
   assertEquals((await ask("open my hub")).open, "hub");
+  for (const name of ["Hey Jarvis", "Hey, Jarvis.", "Jarvis?"]) assertEquals((await ask(name)).answer, "Yes?");
   // the way phones type it
   for (const typed of ["What\u2019s next", "whats next", "Hey what\u2019s next?", "WHAT\u2019S UP NEXT", "Ok jarvis, what\u2019s next"]) assertMatch((await ask(typed)).answer, /waiting on you/, typed);
   assertMatch((await ask("How\u2019s the team")).answer, /Working on/);
