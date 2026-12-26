@@ -146,7 +146,12 @@ async function load(){
   const err = [p,d,i,t,l,a].find(r=>r.error); if (err) throw err.error;
   D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data};
   if (h.error) { profileOK = false; P = {...DEFAULT_P(), ...JSON.parse(localStorage.getItem("zh-profile")||"{}")}; }
-  else { profileOK = true; P = {...DEFAULT_P(), ...(h.data?.data||{})}; }
+  else {
+    profileOK = true; const remote = h.data?.data || {}; const local = JSON.parse(localStorage.getItem("zh-profile")||"null");
+    // First load after the database update: carry over answers saved on this device, once
+    if (local && !Object.keys(remote).length) { P = {...DEFAULT_P(), ...local}; setTimeout(saveP, 0); }
+    else P = {...DEFAULT_P(), ...remote};
+  }
   if (!UI.proj && D.projects[0]) UI.proj = D.projects[0].slug;
 }
 let saveT;
