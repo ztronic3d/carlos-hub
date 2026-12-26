@@ -41,6 +41,9 @@ Deno.test("simple requests never touch an AI", async () => {
   assertEquals(f.added.map((t) => [t.title, t.assigned_to]), [["Buy a tripod", "Zara"], ["Call the library", "Zara"], ["Idea: A video about my suit", "Claude"], ["Build a page for my speaking talks", "Claude"]]);
   assertEquals(f.facts, ["my talks are 20 minutes long"]);
   assertEquals((await ask("open my hub")).open, "hub");
+  // the way phones type it
+  for (const typed of ["What\u2019s next", "whats next", "Hey what\u2019s next?", "WHAT\u2019S UP NEXT", "Ok jarvis, what\u2019s next"]) assertMatch((await ask(typed)).answer, /waiting on you/, typed);
+  assertMatch((await ask("How\u2019s the team")).answer, /Working on/);
   assert(f.turns.every((t) => t.used === "none"));
 });
 
@@ -157,8 +160,9 @@ Deno.test("Zara's yes, no or change is read strictly and saved", async () => {
   const f = fakeStore();
   assertMatch((await think(f.store, noAi, "telegram", "yes 12")).answer, /^Approved: OK the calendar\. Nothing gets sent/);
   assertMatch((await think(f.store, noAi, "telegram", "Change 12: move Monday to Tuesday")).answer, /saved your change/);
+  assertMatch((await think(f.store, noAi, "telegram", "change 12 \u2014 move Monday to Tuesday")).answer, /saved your change/);
   assertMatch((await think(f.store, noAi, "telegram", "no 99")).answer, /isn't waiting/);
-  assertEquals(f.decided, [[12, "yes", "yes"], [12, "change", "move Monday to Tuesday"], [99, "no", "no"]]);
+  assertEquals(f.decided, [[12, "yes", "yes"], [12, "change", "move Monday to Tuesday"], [12, "change", "move Monday to Tuesday"], [99, "no", "no"]]);
 });
 
 Deno.test("calls: only big things, never at night or in school hours, and a daily limit", async () => {

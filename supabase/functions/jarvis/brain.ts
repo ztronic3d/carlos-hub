@@ -117,17 +117,17 @@ export async function runTool(store: Store, name: string, args: Record<string, u
 }
 
 async function fixedCommand(store: Store, said: string): Promise<Answer | null> {
-  const text = said.trim().replace(/^(hey |ok |okay )?jarvis[,.!]?\s*/i, "").replace(/^(please|can you|could you)\s+/i, "");
+  const text = said.trim().replace(/^(hey |ok |okay )?jarvis[,.!]?\s*/i, "").replace(/^(hey|hi|hello|yo|ok|okay|so)\b[\s,.!]*/i, "").replace(/^(please|can you|could you)\s+/i, "");
   const free = (answer: string, open?: string): Answer => ({ answer, used: "none", open });
   let m;
-  if (/^(what'?s|what is) (next|up next|waiting( on me)?|on my (list|plate))\b|^what needs me\b|^what do i (need|have) to (do|approve)( next| today)?\W*$/i.test(text)) return free(await whatsNext(store));
+  if (/^(what'?s|what is|show me what'?s) (next|up next|waiting( on me)?|on my (list|plate))\b|^what needs me\b|^what do i (need|have) to (do|approve)( next| today)?\W*$/i.test(text)) return free(await whatsNext(store));
   if (/^(what'?s|what is|how'?s|how is) (the|my) (ai )?team\b/i.test(text)) return free(await teamStatus(store));
   if ((m = text.match(/^(?:give|tell|ask|have) (?:claude|cloud|the team|my team)(?: this| to)?[\s:,]+(.{8,})$/is))) return free(await giveClaude(store, m[1], "Zara"));
   if ((m = text.match(/^(?:add|put)(?: a)?(?: new)? (?:task|to-?do)(?: to)?[\s:,]+(.{3,})$/is) ?? text.match(/^(?:add|put) (.{3,}?) (?:to|on) my (?:to-?do )?list\W*$/is))) return free(await addTask(store, m[1], "Zara"));
   if ((m = text.match(/^(?:save (?:an|this) idea|(?:i have an|new) idea)[\s:,.]+(.{5,})$/is))) return free(await saveIdea(store, m[1], "Zara"));
   if ((m = text.match(/^remember(?: that)?[\s:,]+(.{5,})$/is))) { await store.remember(m[1].trim().slice(0, 500)); return free("I'll remember that."); }
   if ((m = text.match(/^(yes|no|approve|drop)(?: (?:number|job|#))? ?#?(\d+)\W*$/i))) return free(await answerJob(store, +m[2], /^(yes|approve)$/i.test(m[1]) ? "yes" : "no"));
-  if ((m = text.match(/^change(?: (?:number|job))? ?#?(\d+)[\s:,]+(.{3,})$/is))) return free(await answerJob(store, +m[1], m[2], "change"));
+  if ((m = text.match(/^change(?: (?:number|job))? ?#?(\d+)[\s:,\u2013\u2014-]+(.{3,})$/is))) return free(await answerJob(store, +m[1], m[2], "change"));
   if ((m = text.match(/^open (?:up )?(?:my |the )?([\w .'-]{2,40}?)\W*$/i))) return free(`Opening ${m[1]}.`, m[1].toLowerCase());
   return null;
 }
@@ -138,7 +138,7 @@ Use your tools for Zara's tasks, team and memory, and never invent tasks, dates 
 You can't set alarms or timers (Alexa does that), send messages, post, buy or delete. For building, deep research or long writing, tell Zara they can say "give Claude" and then the job.`;
 
 export async function think(store: Store, chat: Chat | null, device: string, said: string, now = new Date()): Promise<Answer> {
-  said = said.trim().slice(0, 4000);
+  said = said.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').trim().slice(0, 4000); // phones type curly quotes
   if (!said) return { answer: "I didn't catch that.", used: "none" };
   let result = await fixedCommand(store, said);
   if (!result && !chat) result = { answer: "My free AI isn't connected yet, so I can only handle tasks, ideas and what's next.", used: "none" };
