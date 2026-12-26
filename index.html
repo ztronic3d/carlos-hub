@@ -90,7 +90,23 @@ details>summary{cursor:pointer;color:var(--cy);min-height:32px;font-weight:500}d
 .lab{position:absolute;left:calc(50% + var(--s)*47%);top:calc(50% - var(--k)*47%);transform:translate(calc(-50% + var(--s)*50%),-50%);border:0;background:none;color:var(--muted);padding:9px 6px;font-size:18px;white-space:nowrap}.lab.lit{color:var(--ink);font-weight:500}.lab:hover{color:#fff}
 #say{font-size:24px;font-weight:300;line-height:1.35;margin:15% auto 0;max-width:46ch;color:var(--soft);min-height:1.4em}#say span{transition:opacity .25s,color .25s;opacity:.35}#say span.on{opacity:1;color:#fff}
 .ptabs{display:none}
-.emp{display:flex;flex-direction:column;min-height:236px}.emp .who{display:flex;gap:14px;align-items:center;margin-bottom:8px}.emp .now{margin:10px 0 0;color:#F6FDFF;font-size:18px;line-height:1.3}.emp .foot{margin-top:auto;padding-top:8px;display:flex;gap:18px}.emp svg{flex:none}
+.emp{display:flex;flex-direction:column;min-height:300px}.emp .now{margin:14px 0 2px;color:#F6FDFF;font-size:21px;line-height:1.3}.emp .foot{margin-top:auto;padding-top:12px;display:flex;gap:18px}
+.steps{display:flex;gap:4px;margin:12px 0 6px}.steps i{flex:1;height:7px;background:var(--rule)}.steps i.on{background:var(--cy)}.steps i.at{background:linear-gradient(90deg,rgba(88,207,242,.75),rgba(88,207,242,.12))}
+.todo{list-style:none;margin:10px 0 0;padding:0;color:var(--muted)}.todo li{padding:5px 0 5px 24px;position:relative}.todo li:before{content:"";position:absolute;left:0;top:11px;width:11px;height:11px;border:1px solid var(--dim)}.todo b{font-weight:500}.todo li.on:before{background:var(--cy);border-color:var(--cy)}.todo li.at{color:#F6FDFF}.todo li.at:before{border-color:var(--cy);box-shadow:0 0 8px var(--cy)}
+/* the team around the core */
+.top.bare{min-height:96px;margin-bottom:10px}
+.team{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:34px;align-items:center}
+.map{position:relative;aspect-ratio:1.24;max-height:calc(100vh - 215px);width:100%;margin:auto}.map .slot{position:absolute;left:50%;top:47%;width:30%;height:auto;aspect-ratio:1;margin:0;transform:translate(-50%,-50%)}
+.web{position:absolute;inset:0;width:100%;height:100%}.web path{stroke:var(--rule);stroke-width:1;vector-effect:non-scaling-stroke}.web .work{stroke:var(--cy)}.web .gold{stroke:rgba(255,194,75,.5)}
+.node{position:absolute;transform:translate(-50%,-38px);width:150px;border:0;background:none;padding:0;color:var(--soft);display:flex;flex-direction:column;align-items:center;line-height:1.2}
+.disc{position:relative;width:76px;height:76px;border-radius:50%;background:#05202F;display:grid;place-items:center;margin-bottom:6px;transition:background .2s}.node:hover .disc,.node[aria-pressed=true] .disc{background:#0D4660}.node[aria-pressed=true] .nm{color:#fff;font-weight:600}
+.ring{position:absolute;inset:0;transform:rotate(-90deg)}.ring circle{fill:none;stroke:#2B4C60;stroke-width:3}.ring .has{stroke:var(--nc,#5B8CA3)}.ring .on{stroke:var(--nc,var(--cy))}
+.ico{width:30px;height:30px;fill:none;stroke:var(--nc,#BDEBFA);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.node .st{font-size:15px;color:var(--nc)}
+.node.work{--nc:var(--cy)}.node.gold{--nc:var(--gold)}.node.stuck{--nc:var(--coral)}
+.node.work .disc:after{content:"";position:absolute;inset:-7px;border-radius:50%;border:2px solid transparent;border-top-color:var(--cy);animation:spin 2.4s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
+.sky{position:absolute;inset:0;pointer-events:none}.sky svg{position:absolute;inset:0;overflow:visible}.sky path{fill:none;stroke:#9BE8FF;stroke-width:2;stroke-dasharray:100;filter:drop-shadow(0 0 6px var(--cy))}
+.parcel{position:absolute;left:0;top:0;width:14px;height:14px;offset-rotate:0deg;offset-anchor:50% 50%}.parcel b{position:absolute;inset:0;border-radius:50%;background:#fff;box-shadow:0 0 18px 6px var(--cy)}.parcel span{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);white-space:nowrap;padding:3px 10px;background:#D9F6FF;color:#04202B;font-size:15px;font-weight:500}
+.passed{display:flex;gap:18px;align-items:center;justify-content:center;max-width:680px;margin:6px auto 0;min-height:52px}.passed .link{flex:none}
 .lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-top:14px}
 dialog{border:0;color:var(--ink);background-color:rgba(3,16,26,.96);max-width:none;max-height:none}dialog::backdrop{background:rgba(1,4,8,.35)}
 #tell{background-color:#04141F;width:min(660px,100%);margin:auto auto 0;padding:22px 26px}#tell[open]{animation:up .35s cubic-bezier(.2,.8,.2,1)}
@@ -107,12 +123,13 @@ dialog{border:0;color:var(--ink);background-color:rgba(3,16,26,.96);max-width:no
 .calm *,.calm *::before{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 .login{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center;gap:40px;padding:32px;max-width:1240px;margin:0 auto}.login .slot{width:min(100%,480px);aspect-ratio:1;margin:auto}
-@media (max-width:1000px){.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g2{grid-template-columns:minmax(0,1fr)}
+@media (max-width:1000px){.team{grid-template-columns:minmax(0,1fr);gap:18px}.map{max-height:none}.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g2{grid-template-columns:minmax(0,1fr)}
   .wide{padding:18px 18px 100px}.stage{display:flex;flex-direction:column;align-items:stretch;min-height:0}.stage .mid{order:1}.stage .col{order:2}.wide>.banner{margin-right:70px}.stage>.hi{font-size:25px;padding-right:70px;min-height:50px;display:flex;align-items:center}.stage~.corner .t,.has-stage .corner .t{display:none}
   .mid .slot{width:min(100%,430px);margin:8px auto 0}.lab{font-size:15px;left:calc(50% + var(--s)*45%);top:calc(50% - var(--k)*45%);transform:translate(-50%,-50%);padding:14px 4px}.lab:not(.lit){display:none}.core{inset:32%;font-size:27px}.core small{font-size:15px}
   #say{font-size:20px;margin:0 auto 16px;min-height:0}.col{gap:0}.col .pan{display:none;transform:none!important}.show-ok [data-pan=ok],.show-up [data-pan=up],.show-wk [data-pan=wk],.show-nx [data-pan=nx]{display:block}
   .ptabs{position:fixed;z-index:4;left:0;right:0;bottom:0;display:flex;justify-content:space-between;padding:6px 14px calc(6px + env(safe-area-inset-bottom));background:rgba(2,8,14,.94)}.ptabs button{border:0;background:none;min-height:48px;padding:6px;color:var(--muted);border-bottom:2px solid transparent}.ptabs button[aria-pressed=true]{color:#fff;border-color:var(--c)}.ptabs button.g{color:var(--gold)}.ptabs button.g[aria-pressed=true]{border-color:var(--gold)}}
 @media (max-width:640px){.g2e,.g3,.g4{grid-template-columns:minmax(0,1fr)}.wrap{padding:18px 18px 100px}.corner{right:18px;top:18px}.corner .t{display:none}.top{min-height:112px;gap:14px;padding-right:60px;align-items:center}.top h1{font-size:31px}.top .sub{font-size:17px}.slot.small{width:104px;height:104px;margin-left:-8px}
+  .map{aspect-ratio:.86}.map .slot{width:38%}.node{width:92px;transform:translate(-50%,-28px);font-size:15px}.node .st{display:none}.disc{width:56px;height:56px;margin-bottom:3px}.ico{width:24px;height:24px}.passed{font-size:16px;justify-content:space-between}
   .emp{min-height:0}.cal{display:block}.cal .wd,.cal .void,.day.empty:not(.now){display:none}.day{min-height:0;margin-bottom:8px}.day b span{display:inline}
   .hgrid{grid-template-columns:repeat(7,1fr)}.hn{grid-column:1/-1;margin-top:8px}.hgrid .void{display:none}.hb{width:40px;height:40px}#nav .cols{gap:18px}
   .login{display:block;padding:18px}.login .slot{width:240px}}
@@ -326,7 +343,8 @@ const bare = s => String(s).replace(/^[^\p{L}\p{N}]+/u,"");      // saved answer
 const pan = (title, body, x="") => `<section class="pan ${x}">${title?`<h2>${title}</h2>`:""}${body}</section>`;
 const fold = (id, title, body, x="") => `<details class="${x}" data-d="${id}" ${J.open.has(id)?"open":""}><summary>${title}</summary>${body}</details>`;
 const SCI = t => `<details class="sci"><summary>Why this works</summary><p>${t}</p></details>`;
-const head = (title, sub="") => `<header class="top"><div class="slot small" data-slot><button data-tab="jarvis" aria-label="Back to Jarvis"></button></div><div><h1>${title}</h1>${sub?`<p class="sub">${sub}</p>`:""}</div></header>`;
+const slot = `<div class="slot small" data-slot><button data-tab="jarvis" aria-label="Back to Jarvis"></button></div>`;
+const head = (title, sub="", core=slot) => `<header class="top ${core?"":"bare"}">${core}<div><h1>${title}</h1>${sub?`<p class="sub">${sub}</p>`:""}</div></header>`;
 const liveText = () => `<i></i>${J.live?"Live":"Reconnecting"}`;
 const clockText = () => nowNY().toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}).replace(/ [AP]M/,"");
 
@@ -401,7 +419,7 @@ function jarvis(M){
   const P4 = {
     ok: `<h2><span>Needs your OK</span><span id="ok-n">${M.waiting}</span></h2>${undoBar()}${list[0]?list[0].html(true):"<h3>You're all caught up</h3>"}${list.length>1?`<button class="link" data-tab="ok">See all ${list.length}</button>`:""}`,
     up: `<h2><span>${fresh?"Since you were last here":"Latest"}</span><span>${fresh||""}</span></h2>${log.slice(0,3).map(l=>li(`<span class="clamp" style="-webkit-line-clamp:2">${esc(l.actor)} ${esc(l.note)}</span>`,agoOf(l.created_at))).join("")||"<p>Nothing yet.</p>"}`,
-    wk: `<h2>Working now</h2>${work.slice(0,2).map(t=>`<h3>${esc(jobName(t))}</h3><p class="small">${esc(worker(t)?.n||t.assigned_to)}, ${esc((M.proj(t.project)||{}).short||"Whole life")}</p>`).join("")||`<h3>No one is working right now</h3>${run?`<p class="small">The team ${run.what} ${run.label}</p>`:""}${next.some(t=>worker(t))?`<p>${startLink("Start the next jobs on my hub")}</p>`:""}`}${stuck.length?`<p class="bad" style="margin-top:8px">Stuck: ${esc(jobName(stuck[0]))}</p>`:""}<button class="link" data-tab="ai">See your team</button>`,
+    wk: `<h2>Working now</h2>${work.slice(0,2).map(t=>`<h3>${esc(jobName(t))}</h3><p class="small">${esc(worker(t)?.n||t.assigned_to)}, ${esc((M.proj(t.project)||{}).short||"Whole life")}</p>${progress(t)}`).join("")||`<h3>No one is working right now</h3>${run?`<p class="small">The team ${run.what} ${run.label}</p>`:""}${next.some(t=>worker(t))?`<p>${startLink("Start the next jobs on my hub")}</p>`:""}`}${stuck.length?`<p class="bad" style="margin-top:8px">Stuck: ${esc(jobName(stuck[0]))}</p>`:""}<button class="link" data-tab="ai">See your team</button>`,
     nx: `<h2>Next</h2>${next.slice(0,2).map(t=>li(esc(jobName(t)),t.due?short(t.due):"")).join("")}${dl?li(esc(dl.label),short(dl.date)):""}${lab?li(esc(lab.text),lab.when,lab.bad?"bad":""):""}${!next.length&&!dl&&!lab?"<p>Nothing is lined up.</p>":""}`};
   const box = k => `<section class="pan ${k==="ok"&&M.waiting?"gold":k==="wk"&&stuck.length?"stuck":""}" data-pan="${k}">${P4[k]}</section>`;
   const tab = (k,l,c) => `<button data-act="pan" data-k="${k}" aria-pressed="${J.pan===k}" class="${k==="ok"&&c?"g":""}">${l}${c?" "+c:""}</button>`;
@@ -425,15 +443,15 @@ function okPage(M){
    A job belongs to an employee by the department in its title. Two pairs share a department, so a job given on this page
    also says "For: <employee>" in its details, and that wins. */
 const TEAM = [
-  {n:"Chief of staff",d:"",job:"Plans the day and picks your top three"},
-  {n:"Idea tester",d:"",shares:true,job:"Grills your ideas before work starts"},
-  {n:"Networking",d:"Networking",job:"Finds people who can book you"},
-  {n:"Marketing",d:"Marketing",job:"Captions, emails and the posting plan"},
-  {n:"Content producer",d:"Marketing",shares:true,job:"Scripts, clips and graphics"},
-  {n:"CFO",d:"CFO",job:"Costs, budget and AI usage"},
-  {n:"Developer",d:"Building",job:"Websites, the hub and the Snow app"},
-  {n:"Checker",d:"Quality checks",also:"Troubleshooting",job:"Finds mistakes before you do"},
-  {n:"Legal research",d:"Quality checks",shares:true,job:"Questions for a real lawyer, not legal advice"}];
+  {n:"Chief of staff",icon:"M5 6h1M10 6h9M5 12h1M10 12h9M5 18h1M10 18h9",d:"",job:"Plans the day and picks your top three"},
+  {n:"Idea tester",icon:"M9 18h6M10.5 21h3M12 3a6 6 0 0 1 3.5 10.9V15h-7v-1.1A6 6 0 0 1 12 3z",d:"",shares:true,job:"Grills your ideas before work starts"},
+  {n:"Networking",icon:"M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6M3 19c0-3 2-5 5-5s5 2 5 5M16 14c3 0 5 2 5 5",d:"Networking",job:"Finds people who can book you"},
+  {n:"Marketing",icon:"M4 10v4h3l9 5V5l-9 5zM19 9a4 4 0 0 1 0 6",d:"Marketing",job:"Captions, emails and the posting plan"},
+  {n:"Content producer",icon:"M3 5h18v14H3zM10 9l5 3-5 3z",d:"Marketing",shares:true,job:"Scripts, clips and graphics"},
+  {n:"CFO",icon:"M5 20v-8M12 20V5M19 20V9M3 20h18",d:"CFO",job:"Costs, budget and AI usage"},
+  {n:"Developer",icon:"M8 7l-5 5 5 5M16 7l5 5-5 5M13 5l-2 14",d:"Building",job:"Websites, the hub and the Snow app"},
+  {n:"Checker",icon:"M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L21 21M8 10.5l2 2 3.5-4",d:"Quality checks",also:"Troubleshooting",job:"Finds mistakes before you do"},
+  {n:"Legal research",icon:"M12 4v16M7 20h10M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z",d:"Quality checks",shares:true,job:"Questions for a real lawyer, not legal advice"}];
 function worker(t){
   if (!/^Claude/.test(t.assigned_to)) return null;
   const m=/^For: (.+)$/m.exec(t.details||""), named=m&&TEAM.find(e=>e.n===m[1].trim()), d=deptOf(t);
@@ -442,18 +460,80 @@ function worker(t){
 }
 const statusName = s => (STATUSES.find(x=>x[0]===s)||[0,s])[1];
 const jobLine = t => `<div class="job"><p>${esc(jobName(t))}</p><p class="small">${isWorking(t)?"Working now":statusName(t.status)}, ${t.status==="done"?dayOf(t.updated_at):t.due?"due "+when(t.due):"no date"}</p>${t.result&&t.status!=="needs_approval"?`<p class="small" style="white-space:pre-line">${linkify(t.result)}</p>`:""}</div>`;
+/* Progress is only what the team really ticked off. A job carries a list in its details, and no list means no bar:
+     Steps:
+     [x] Networking: find 10 places
+     [ ] Marketing: write the first email */
+function stepsOf(t){
+  const m=/^Steps:[ \t]*\n((?:[ \t]*(?:- )?\[[ xX]\].*(?:\n|$))+)/m.exec((t.details||"").replace(/\r/g,"")); if (!m) return null;
+  const list=m[1].trim().split("\n").map(l=>{ const [,x,rest]=/\[(.)\]\s*(.*)/.exec(l), w=/^([^:]+):\s+(.+)$/.exec(rest), e=w&&TEAM.find(e=>e.n.toLowerCase()===w[1].trim().toLowerCase()); return {done:x!==" ", who:e?.n||"", text:e?w[2]:rest}; });
+  return {list, done:list.filter(x=>x.done).length, at:list.findIndex(x=>!x.done)};
+}
+const bar = s => `<div class="steps" role="img" aria-label="${s.done} of ${s.list.length} steps done">${s.list.map((x,i)=>`<i class="${x.done?"on":i===s.at?"at":""}"></i>`).join("")}</div>`;
+const stepNow = s => s.at<0?`All ${s.list.length} steps done`:`Step ${s.at+1} of ${s.list.length}: ${s.list[s.at].text}`;
+const progress = t => { const s=stepsOf(t); return s?`${bar(s)}<p class="small">${esc(stepNow(s))}</p>`:""; };
+
+/* Work moving between people, read from the history: "Networking passed it to Marketing: 10 places found". */
+function passes(){
+  const names=TEAM.map(e=>e.n).join("|"), full=n=>/^(zara|you)$/i.test(n)?"You":TEAM.find(e=>e.n.toLowerCase()===n.toLowerCase()).n;
+  const rx=new RegExp(`^(?:The )?(${names})\\b[\\s\\S]*?\\b(?:passed|gave|handed|sent)\\b[\\s\\S]*?\\bto (?:the )?(${names}|Zara|you)\\b`,"i");
+  return D.log.map(l=>{ const t=D.tasks.find(x=>x.id===l.task_id); if (!t) return null; let from, to;
+    if (l.actor===ME) { if (!/^(gave|approved|asked)/.test(l.note)) return null; from="You"; to=worker(t)?.n; }
+    else { const m=rx.exec(l.note); if (!m) return null; from=full(m[1]); to=full(m[2]); }
+    return to&&from!==to ? {id:l.id??l.created_at+l.note, from, to, job:jobName(t), text:l.actor===ME?`You ${l.note}`:l.note, at:l.created_at} : null; }).filter(Boolean).reverse();
+}
+/* The flight layer is made once and moved back in after each repaint, so a live update never cuts a flight short. */
+const sky=document.createElement("div"); sky.className="sky"; sky.setAttribute("aria-hidden","true");
+let seenPass=new Set(), flights=[], flying=0;
+function teamMoves(enter){
+  if (UI.tab!=="ai") { flights=[]; flying++; sky.replaceChildren(); return; }
+  app.querySelector(".map")?.append(sky); if (flights[0]&&sky.firstChild) sayPass(flights[0]);
+  const all=passes(), fresh=all.filter(p=>!seenPass.has(p.id)); seenPass=new Set(all.map(p=>p.id));
+  if (enter) fly(all.slice(-3),900); else if (fresh.length) fly(fresh.slice(-5));
+}
+async function fly(list, wait=0){
+  if (still()||!list.length) return;
+  flights.push(...list); if (flights.length>list.length) return;
+  const run=++flying; await new Promise(r=>setTimeout(r,wait));
+  while (flights.length && run===flying) { await flyOne(flights[0]); if (run!==flying) return; flights.shift(); }
+  if (run===flying) sayPass();
+}
+function sayPass(p){ const el=document.getElementById("pass"), l=p||passes().at(-1); if (el&&l) el.textContent=l.text; }
+async function flyOne(p){
+  const map=app.querySelector(".map"); if (!map) return;
+  const o=map.getBoundingClientRect(), spot=n=>{ const r=(n==="You"?map.querySelector(".slot"):map.querySelector(`[data-k="${n}"] .disc`)).getBoundingClientRect(); return [r.x-o.x+r.width/2,r.y-o.y+r.height/2]; };
+  const [ax,ay]=spot(p.from), [bx,by]=spot(p.to), mx=(ax+bx)/2, my=(ay+by)/2, cx=o.width/2, cy=o.height/2, direct=p.from==="You"||p.to==="You";
+  // Bend toward the middle, but go around the core rather than through it
+  const near=Math.hypot(mx-cx,my-cy)<o.width*.16, L=Math.hypot(bx-ax,by-ay)||1, qx=direct?mx:near?mx-(by-ay)/L*o.width*.3:mx+(cx-mx)*.55, qy=direct?my:near?my+(bx-ax)/L*o.width*.3:my+(cy-my)*.55, d=`M${ax} ${ay}Q${qx} ${qy} ${bx} ${by}`;
+  sayPass(p); sky.innerHTML=`<svg width="${o.width}" height="${o.height}"><path d="${d}" pathLength="100"/></svg><div class="parcel"><b></b><span></span></div>`;
+  sky.querySelector("span").textContent=p.job.length>26?p.job.slice(0,24).trimEnd()+"…":p.job;
+  const tag=sky.querySelector("span"), half=tag.offsetWidth/2, over=Math.max(ax,bx)+half-o.width, under=half-Math.min(ax,bx); tag.style.marginLeft=`${over>0?-over:under>0?under:0}px`;
+  const ease="cubic-bezier(.5,0,.3,1)", box=sky.querySelector(".parcel"), line=sky.querySelector("path"); box.style.offsetPath=`path("${d}")`;
+  line.animate([{strokeDashoffset:100},{strokeDashoffset:0}],{duration:1900,easing:ease,fill:"both"});
+  await box.animate([{offsetDistance:"0%"},{offsetDistance:"100%"}],{duration:1900,easing:ease,fill:"both"}).finished.catch(()=>{});
+  if (p.to==="You") core.pulse(); app.querySelector(`.map [data-k="${p.to}"] .disc`)?.animate([{boxShadow:"0 0 0 0 rgba(155,232,255,.9)"},{boxShadow:"0 0 0 26px rgba(155,232,255,0)"}],{duration:800,easing:"ease-out"});
+  await sky.animate([{opacity:1},{opacity:0}],{duration:700}).finished.catch(()=>{}); sky.replaceChildren();
+}
+
 function ai(M){
-  const run=nextRun(), jobs=aiJobs();
-  const ring = (n,c) => { const L=100/Math.max(n,1); return `<svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="20" fill="none" stroke="${n?c:"#35566A"}" stroke-width="${n?4:1.5}" pathLength="100" stroke-dasharray="${n?`${L-5} 5`:"3 3"}" transform="rotate(-90 23 23)"/><text x="23" y="29" text-anchor="middle" font-size="17" fill="currentColor">${n}</text></svg>`; };
-  const card = e => { const ts=jobs.filter(t=>worker(t)===e), open=ts.filter(t=>t.status!=="done"), need=open.filter(t=>t.status==="needs_approval").at(-1), stuck=open.find(t=>t.status==="blocked"), work=open.find(isWorking), now=need||work||stuck||[...open].sort(byDue)[0], last=ts.find(t=>t.status==="done"&&!/^Dropped:/.test(t.result||""));
-    const state = need?"needs your OK":work?"working now":stuck?"stuck":now?.due?"due "+when(now.due):now?"in line":"";
-    return `<section class="pan emp ${need?"gold":stuck&&!work?"stuck":""}"><div class="who">${ring(open.length,need?"var(--gold)":"var(--c)")}<h3>${e.n}</h3></div><p class="small">${e.job}</p>
-      <p class="now">${now?esc(jobName(now)):last?"Nothing in line":"No job yet"}</p>${state?`<p class="${need?"g":stuck&&!work?"bad":"small"}">${state}</p>`:""}${last?`<p class="small">Last finished: ${esc(jobName(last))}, ${dayOf(last.updated_at)}</p>`:""}
-      ${ts.length>1||last?fold("emp-"+e.n,ts.length===1?"See the job":`All ${ts.length} jobs`,ts.map(jobLine).join("")):""}
-      <div class="foot">${need?`<button class="link g" data-act="goto" data-k="task-${need.id}">Look at it</button>`:""}<button class="link" data-act="give" data-k="${e.n}">Give a task</button></div></section>`; };
+  const run=nextRun(), jobs=aiJobs(), moved=passes();
+  const team=TEAM.map((e,i)=>{ const ts=jobs.filter(t=>worker(t)===e), open=ts.filter(t=>t.status!=="done"), need=open.filter(t=>t.status==="needs_approval").at(-1), work=open.find(isWorking), stuck=open.find(t=>t.status==="blocked"), now=work||need||stuck||[...open].sort(byDue)[0];
+    const mood=work?"work":need?"gold":stuck?"stuck":"", state=work?"working now":need?"needs your OK":stuck?"stuck":now?.due?"due "+when(now.due):now?"in line":"";
+    return {...e, i, ts, need, now, mood, state, steps:now&&stepsOf(now), last:ts.find(t=>t.status==="done"&&!/^Dropped:/.test(t.result||""))}; });
+  const me=team.find(e=>e.n===J.emp)||["work","gold","stuck"].map(m=>team.find(e=>e.mood===m)).find(Boolean)||team.find(e=>e.now)||team[0];
+  const place = i => { const a=i*2*Math.PI/team.length; return [50+Math.sin(a)*40.5, 47-Math.cos(a)*38]; };
+  const ring = e => { const n=e.steps?.list.length||1, L=100/n, gap=n>1?4:0; return `<svg class="ring" viewBox="0 0 80 80" aria-hidden="true">${Array.from({length:n},(_,k)=>`<circle cx="40" cy="40" r="37" pathLength="100" class="${e.steps?e.steps.list[k].done?"on":"":e.now?"has":""}" stroke-dasharray="${L-gap} ${100-L+gap}" stroke-dashoffset="${-k*L}"/>`).join("")}</svg>`; };
+  const node = e => { const [x,y]=place(e.i); return `<button class="node ${e.mood}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" data-act="emp" data-k="${e.n}" aria-pressed="${e===me}"><span class="disc">${ring(e)}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${e.icon}"/></svg></span><span class="nm">${e.n}</span>${e.mood?`<span class="st">${e.state}</span>`:""}</button>`; };
+  const who = `<section class="pan emp ${me.mood==="work"?"":me.mood}"><h2><span>${me.n}</span></h2><p class="small">${me.job}</p>
+      <p class="now">${me.now?esc(jobName(me.now)):me.last?"Nothing in line":"No job yet"}</p>${me.state?`<p class="${me.mood==="gold"?"g":me.mood==="stuck"?"bad":"small"}">${me.state}</p>`:""}
+      ${me.steps?`${progress(me.now)}<ol class="todo">${me.steps.list.map((x,i)=>`<li class="${x.done?"on":i===me.steps.at?"at":""}">${x.who?`<b>${x.who}</b> `:""}${esc(x.text)}</li>`).join("")}</ol>`:""}
+      ${me.last?`<p class="small" style="margin-top:10px">Last finished: ${esc(jobName(me.last))}, ${dayOf(me.last.updated_at)}</p>`:""}
+      ${me.ts.length>1||me.last?fold("emp-"+me.n,me.ts.length===1?"See the job":`All ${me.ts.length} jobs`,me.ts.map(jobLine).join("")):""}
+      <div class="foot">${me.need?`<button class="link g" data-act="goto" data-k="task-${me.need.id}">${me.need===me.now?"Look at it":"One needs your OK"}</button>`:""}<button class="link" data-act="give" data-k="${me.n}">Give a task</button></div></section>`;
   const others=D.agents.filter(a=>!/^(Claude|Zara|Carlos)/.test(a.name));
-  return `${head("Your AI team",`${TEAM.length} roles, all done by Claude.${run?` The team ${run.what} ${run.label}.`:""}`)}
-  <div class="grid g3">${TEAM.map(card).join("")}</div>
+  return `${head("Your AI team",`${TEAM.length} roles, all done by Claude.${run?` The team ${run.what} ${run.label}.`:""}`,"")}
+  <div class="team"><div><div class="map"><svg class="web" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${team.map(e=>{ const [x,y]=place(e.i); return `<path d="M50 47L${x} ${y}" class="${e.mood}"/>`; }).join("")}</svg>${slot}${team.map(node).join("")}</div>
+    ${moved.length?`<div class="passed"><p id="pass" aria-live="polite">${esc(moved.at(-1).text)}</p>${still()?"":`<button class="link" data-act="replay">Watch again</button>`}</div>`:`<p class="small" style="text-align:center">When work moves between them, you'll see it here.</p>`}</div>${who}</div>
   <div class="stack" style="margin-top:26px">
   ${fold("board","Move a job by hand",`<div class="lanes">${STATUSES.map(([k,l])=>{ const ts=D.tasks.filter(t=>t.status===k&&t.id!==STANDING_NOTE); return `<section><h2><span>${l}</span><span>${ts.length}</span></h2>${ts.map(t=>`<div class="job"><p>${esc(jobName(t))}</p><p class="small">${esc(worker(t)?.n||t.assigned_to)}, ${esc((M.proj(t.project)||{}).short||"Whole life")}</p><select class="field" style="margin-top:6px" data-task="${t.id}" aria-label="Move ${esc(t.title)}">${STATUSES.map(([s,n])=>`<option value="${s}" ${s===t.status?"selected":""}>${n}</option>`).join("")}</select></div>`).join("")}</section>`; }).join("")}</div>`,"pan")}
   ${fold("others","Your other AIs",others.map(a=>{ const ts=D.tasks.filter(t=>t.assigned_to===a.name&&t.status!=="done"); return `<div class="job"><h3>${esc(a.name)}</h3><p>${esc(a.good_at)}</p><p class="small">${esc(a.how_reached)}</p>${ts.map(jobLine).join("")}</div>`; }).join("")+`<p class="small" style="margin-top:10px">Upsy holds what Claude and Muse remember. <a href="https://upsy.ai" target="_blank" rel="noopener">Open Upsy</a></p>`,"pan")}
@@ -613,7 +693,7 @@ function render(){
   document.body.classList.toggle("easy", !!UI.easy); document.body.classList.toggle("calm", !!UI.calm);
   const M = model(), v = {jarvis,ok:okPage,today,projects,proj:hq,cal,ai,you,check}[UI.tab] || jarvis;
   const ae = document.activeElement; const key = app.contains(ae) && ae.dataset && Object.keys(ae.dataset).length ? JSON.stringify(ae.dataset) : null;
-  app.innerHTML = shell(M, v(M)); paintToast(); core.set(pieces(M));
+  app.innerHTML = shell(M, v(M)); paintToast(); core.set(pieces(M)); teamMoves(J.enter);
   if (UI.tab==="jarvis" && !document.hidden) localStorage.setItem("zh-seen", new Date().toISOString());
   if (J.enter) { J.enter=false; app.classList.remove("leave"); app.querySelectorAll(".pan:not([data-pan]),.tile").forEach((el,i)=>el.style.setProperty("--i",Math.min(i,10)));
     app.querySelectorAll(".day").forEach((el,i)=>el.style.setProperty("--i",i/5)); ["ok","wk","up","nx"].forEach((k,i)=>app.querySelector(`[data-pan=${k}]`)?.style.setProperty("--i",i*2.5));
@@ -822,6 +902,8 @@ document.addEventListener("click", async e=>{
   if (a==="type") { hush(); return openTell(); }
   if (a==="start") { navigator.clipboard?.writeText(t.dataset.say).then(()=>toast(`Copied. Paste it in the chat: "${t.dataset.say}"`),()=>{}); return; }
   if (a==="give") return openTell({who:t.dataset.k||"",project:t.dataset.p||""});
+  if (a==="emp") { J.emp=t.dataset.k; render(); if (innerWidth<=1000) app.querySelector(".emp").scrollIntoView({behavior:still()?"auto":"smooth",block:"nearest"}); return; }
+  if (a==="replay") return fly(passes().slice(-3));
   if (a==="tell-close") return tellBox.close();
   if (a==="menu") { if (navBox.open) return navBox.close(); paintMenu(); return navBox.showModal(); }
   if (a==="pan") { J.pan=t.dataset.k; return render(); }
