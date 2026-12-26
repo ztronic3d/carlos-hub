@@ -366,7 +366,7 @@ const timeOf = d => new Date(d).toLocaleTimeString("en-US",{hour:"numeric",minut
 const agoOf = d => dayOf(d)===dayOf(Date.now())?timeOf(d):dayOf(d);
 
 /* This page can't wake an AI. The team's own chat can: this opens it with the words to paste already copied. */
-const TEAM_CHAT = "https://claude.ai/code/project/chan_01WPPZsjbqwFU1wC7uK6Fkfs?thread=cmsg_01WPPZsjbqwFU1wC7uK6FkfsFfPbckGVeVMXFSUCx6XSWy";
+const TEAM_CHAT = "https://claude.ai/code/project/chan_01WPPZsjbqwFU1wC7uK6Fkfs?thread=cmsg_01WPPZsjbqwFU1wC7uK6Fkfs5hWtmqCtJxjEoeg9cTmH8m";
 const startLink = say => `<a href="${TEAM_CHAT}" target="_blank" rel="noopener" data-act="start" data-say="${esc(say)}">Start now</a>`;
 /* The daily runs, so the page can say when the team works next. Change these if the schedule changes. */
 const RUNS = [[7,45,"plans the day"],[11,42,"does the work"],[16,12,"checks the work"]], FIRST_RUN = "2026-12-27";
