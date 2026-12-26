@@ -6,3 +6,6 @@ jarvis-laptop/jarvis-key.txt
 jarvis-laptop/models/
 jarvis-laptop/venv/
 __pycache__/
+jarvis-laptop/window/
+jarvis-laptop/*-log.txt
+jarvis-laptop/voice-errors.txt

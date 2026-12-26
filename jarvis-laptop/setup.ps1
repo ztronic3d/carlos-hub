@@ -74,7 +74,9 @@ foreach ($name in $files.Keys) {
 
 # Jarvis's voice: Kokoro (free, Apache license), about 320 MB to download once
 $voice = Join-Path $Models 'kokoro-en-v0_19'
-if (-not (Test-Path (Join-Path $voice 'model.onnx'))) {
+$model = Join-Path $voice 'model.onnx'
+$modelHash = '10ff414106a038ce7e9e0126c6461e4dc8a86efaa89dc91d2009d69fe635e339'
+if (-not (Test-Path $model) -or (Get-FileHash $model -Algorithm SHA256).Hash -ne $modelHash) {      # missing, or cut off halfway
     Write-Output "Downloading Jarvis's voice (320 MB, a few minutes)..."
     $pack = Join-Path $Models 'voice.tar.bz2'
     Invoke-WebRequest -Uri 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2' -OutFile $pack -UseBasicParsing
@@ -88,7 +90,7 @@ if (-not (Test-Path (Join-Path $voice 'model.onnx'))) {
 }
 Write-Output 'Testing the voice...'
 & $Python $App --check
-if ($LASTEXITCODE -ne 0) { Write-Output 'The voice did not work yet. Jarvis still answers on screen. Send this whole window to Claude.' }
+if ($LASTEXITCODE -ne 0) { Write-Output 'George did not work yet, so Jarvis uses the Windows voice for now. Copy the lines above and send them to Claude.' }
 
 if (-not (Test-Path $KeyFile)) {
     $bytes = New-Object byte[] 32

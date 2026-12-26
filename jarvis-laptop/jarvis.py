@@ -4,7 +4,7 @@ Listening for "Hey Jarvis" happens on this laptop. Nothing is sent anywhere unti
 then only that one request goes to Zara's own Jarvis (and its free AI, to turn speech into text).
 Jarvis's voice is made on this laptop too. Closing the window stops everything.
 """
-import base64, http.server, io, json, os, queue, re, secrets, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, wave
+import base64, http.server, io, json, os, queue, re, secrets, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, wave
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +15,7 @@ PORT = 47125                         # only this laptop can reach it; also stops
 RATE, FRAME = 16000, 1280            # 80 ms pieces, what the wake word model expects
 WAKE_SCORE = 0.5
 MAX_SECONDS, QUIET_SECONDS, START_SECONDS = 20, 1.2, 5
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 VOICE = 9                            # in the Kokoro voice pack: 9 = George, 10 = Lewis
 
 # "Open ..." only works for things on this list. Add your own lines: name = web address.
@@ -85,6 +86,11 @@ def sentences(text):
 
 def voice_worker():
     """Runs as its own program, because the voice and the "Hey Jarvis" listener each bring their own AI engine."""
+    if sys.platform == "win32":              # Windows has its own old onnxruntime.dll; load the voice's one first
+        import ctypes
+        import importlib.util
+        for engine in Path(importlib.util.find_spec("sherpa_onnx").origin).parent.rglob("onnxruntime.dll"):
+            ctypes.WinDLL(str(engine))
     import sherpa_onnx as so
     folder = HERE / "models" / "kokoro-en-v0_19"
     tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(
@@ -98,18 +104,72 @@ def voice_worker():
 
 
 class Voice:
-    """Kokoro, a free voice that runs on this laptop."""
+    """George, from Kokoro: a free voice that runs on this laptop. If he can't talk, Windows' own voice does."""
+    ERRORS = HERE / "voice-errors.txt"       # what the voice program said this time, never what it read aloud
+
     def __init__(self):
-        self.worker = subprocess.Popen([sys.executable, str(HERE / "jarvis.py"), "--voice"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                       stderr=subprocess.DEVNULL, text=True, creationflags=0x08000000 if sys.platform == "win32" else 0)
+        self.tries = 0
+        self.start()
+
+    def start(self):
+        self.tries += 1
+        python = Path(sys.executable)
+        if python.name.lower() == "pythonw.exe":
+            python = python.with_name("python.exe")   # pythonw can drop the pipes; the flag below keeps it windowless
+        with open(self.ERRORS, "wb") as errors:
+            self.worker = subprocess.Popen([str(python), str(HERE / "jarvis.py"), "--voice"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                           stderr=errors, text=True, creationflags=NO_WINDOW)
+        self.lines = queue.Queue()
+        threading.Thread(target=self.read, args=(self.worker, self.lines), daemon=True).start()
+
+    @staticmethod
+    def read(worker, lines):
+        for line in worker.stdout:
+            if line.startswith("SOUND "):
+                lines.put(line[6:])
+        lines.put(None)                      # it closed
+
+    def george(self, text):
+        try:
+            self.worker.stdin.write(json.dumps(text) + "\n")
+            self.worker.stdin.flush()
+            sound = self.lines.get(timeout=60)
+        except (OSError, queue.Empty):
+            sound = None
+        if sound is None:
+            self.worker.kill()
+            code = self.worker.wait()
+            said = self.ERRORS.read_text("utf-8", "replace").strip().splitlines()[-6:]
+            raise RuntimeError(f"George stopped (code {code}): " + (" | ".join(said) or "no reason given"))
+        return base64.b64decode(sound)
 
     def make(self, text):
-        self.worker.stdin.write(json.dumps(text) + "\n")
-        self.worker.stdin.flush()
-        for line in self.worker.stdout:
-            if line.startswith("SOUND "):
-                return base64.b64decode(line[6:])
-        raise RuntimeError("the voice program closed")
+        if self.tries <= 2:
+            try:
+                return self.george(text)
+            except RuntimeError as e:
+                log(e)
+                if self.tries < 2:
+                    self.start()             # one more chance, ready for the next sentence
+                else:
+                    self.tries = 3           # Windows' voice until Jarvis is opened again
+        return self.windows(text)
+
+    @staticmethod
+    def windows(text):
+        # The words go in through stdin, so they can never run as a command.
+        script = ("[Console]::InputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Speech; "
+                  "$v=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                  "$g=$v.GetInstalledVoices()|?{$_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'en-GB'}|select -First 1; "
+                  "if($g){$v.SelectVoice($g.VoiceInfo.Name)}; "
+                  "$v.SetOutputToWaveFile($env:JARVIS_WAV); $v.Speak([Console]::In.ReadToEnd()); $v.Dispose()")
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "voice.wav"
+            done = subprocess.run(["powershell", "-NoProfile", "-Command", script], input=text.encode(), capture_output=True, timeout=60,
+                                  env={**os.environ, "JARVIS_WAV": str(file)}, creationflags=NO_WINDOW)
+            if not file.exists() or file.stat().st_size < 1000:
+                raise RuntimeError("Windows' voice failed too: " + done.stderr.decode("utf-8", "replace").strip()[:300])
+            return file.read_bytes()
 
 
 class Screen:
@@ -253,8 +313,6 @@ class Jarvis:
                 log("The window did not finish playing the voice.")
         except Exception as e:               # no voice is not a reason to lose the answer
             log(f"The voice failed: {type(e).__name__}: {e}")
-            if self.voice.worker.poll() is not None:
-                self.voice = Voice()             # start it again for next time
             self.screen.show(problem="My voice isn't working, so read this one. The reason is in jarvis-log.txt.")
 
     def answer(self, **request):
@@ -363,6 +421,9 @@ if __name__ == "__main__":
     if "--voice" in sys.argv:
         voice_worker()
     elif "--check" in sys.argv:              # used by setup.ps1
-        sys.exit(0 if len(Voice().make("Ready.")) > 10000 else 1)
+        try:
+            sys.exit(0 if len(Voice().george("Ready.")) > 10000 else "George made no sound.")
+        except RuntimeError as problem:
+            sys.exit(f"{problem}\nPython {sys.version}")
     else:
         main()
