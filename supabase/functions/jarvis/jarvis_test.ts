@@ -3,7 +3,7 @@ import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
-import { twilio } from "./services.ts";
+import { telegram, twilio } from "./services.ts";
 import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, type Store, type Task, think, type Turn } from "./brain.ts";
 import { type Deps, handle } from "./app.ts";
 
@@ -26,7 +26,7 @@ const noAi: Chat = () => { throw new Error("The AI must not be called here"); };
 const KEY = "k".repeat(64), hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 async function deps(over: Partial<Deps> = {}, device = "laptop") {
   const h = await hash(KEY);
-  return { store: fakeStore().store, chat: null, hear: null, text: null, chatId: null, phone: null, keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
+  return { store: fakeStore().store, chat: null, hear: null, text: null, bot: null, phone: null, keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
 }
 const post = (route: string, body: unknown, headers: Record<string, string> = { authorization: "Bearer " + KEY }) =>
   new Request("http://x/functions/v1/jarvis/" + route, { method: "POST", headers, body: JSON.stringify(body) });
@@ -92,14 +92,38 @@ Deno.test("laptop audio is heard, then answered", async () => {
   assertEquals([r.heard, r.answer], ["Add a task: film clip two", "Added to your list: Film clip two."]);
 });
 
-Deno.test("texts: only Zara's own chat is answered", async () => {
-  const sent: string[] = [], f = fakeStore();
-  const d = await deps({ store: f.store, chatId: "42", text: (t) => { sent.push(t); return Promise.resolve(); } }, "telegram");
-  const from = (id: number, type = "private") => handle(post("telegram", { message: { chat: { id, type }, text: "add a task: test" } }, { "x-telegram-bot-api-secret-token": KEY }), d);
-  await from(7); await from(42, "group");
-  assertEquals([sent, f.added], [[], []]);
-  await from(42);
-  assertEquals(sent, ["Added to your list: Test."]);
+Deno.test("texts: one tap pairs Zara's chat, and nobody else is answered", async () => {
+  const f = fakeStore(), calls: [string, Record<string, unknown>][] = [], realFetch = globalThis.fetch;
+  let saved: string | null = null;
+  const db = { from: () => ({
+    select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: saved && { value: saved }, error: null }) }) }),
+    insert: (row: { value: string }) => { saved = row.value; return Promise.resolve({ error: null }); },
+  }) };
+  globalThis.fetch = ((url: string, init: RequestInit) => {
+    calls.push([url.split("/").pop()!, JSON.parse(init.body as string)]);
+    return Promise.resolve(Response.json({ ok: true, result: { username: "zara_test_bot" } }));
+  }) as typeof fetch;
+  try {
+    const d = await deps({ store: f.store, ...(await telegram(db, "123:token", "https://x/jarvis/telegram")) }, "notify");
+    const { link } = await (await handle(post("connect", {}, { authorization: `Bearer ${KEY}` }), d)).json();
+    const code = link.split("?start=")[1], { secret_token } = calls[0][1] as { secret_token: string };
+    assertMatch(link, /^https:\/\/t\.me\/zara_test_bot\?start=[0-9a-f]{40}$/);
+    assertEquals([calls[0][0], calls[0][1].url, code === secret_token], ["setWebhook", "https://x/jarvis/telegram", false]);
+    const from = (id: number, text: string, type = "private", secret = secret_token) =>
+      handle(post("telegram", { message: { chat: { id, type }, text } }, { "x-telegram-bot-api-secret-token": secret }), d);
+    calls.length = 0;
+    assertEquals((await from(42, `/start ${code}`, "private", "wrong")).status, 401);
+    await from(7, "/start"); await from(7, "add a task: test"); await from(42, `/start ${code}`, "group");
+    assertEquals([calls, saved], [[], null]);
+    await from(42, `/start ${code}`);
+    await from(7, `/start ${code}`); await from(7, "add a task: test");
+    assertEquals([saved, f.added.length], ["42", 0]);
+    await from(42, "add a task: test");
+    assertEquals(calls.map(([method, b]) => [method, b.chat_id, b.text]), [
+      ["sendMessage", "42", "Jarvis here. Text me tasks, ideas or questions."],
+      ["sendMessage", "42", "Added to your list: Test."],
+    ]);
+  } finally { globalThis.fetch = realFetch; }
 });
 
 Deno.test("Zara gets one text when a job needs them or is finished, not on every edit", async () => {

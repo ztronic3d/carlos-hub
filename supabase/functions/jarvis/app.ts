@@ -2,6 +2,7 @@
 //   POST /ask       laptops: {"text": "..."} or {"audio": "<base64 wav>"}
 //   POST /mcp       Muse, as a custom connector (MCP, streamable HTTP, no sessions)
 //   POST /telegram  texts from Zara
+//   POST /connect   sets up the Telegram bot and gives back the pairing link (uses the database's key)
 //   POST /notify    the database calls this when a job needs Zara or is finished: a text, plus a call for big things
 //   POST /call      the phone company, during a call
 import { bigThing, bedtime, callZara, duringCall, mayCallNow } from "./calls.ts";
@@ -13,8 +14,16 @@ export type Deps = {
   hear: ((audio: string) => Promise<string>) | null;
   keyHash(device: string): Promise<string | null>;
   text: ((message: string, silent?: boolean) => Promise<void>) | null;
-  chatId: string | null; // Zara's own Telegram chat
+  bot: Bot | null; // the Telegram bot those texts go through
   phone: Phone | null;
+};
+
+export type Bot = {
+  secret: string; // Telegram sends this back with every message, so nobody else can pretend to be Telegram
+  pairCode: string; // in the link Zara taps once; the chat it comes from becomes the only one Jarvis talks to
+  chatId(): Promise<string | null>;
+  pair(chatId: string): Promise<void>;
+  connect(): Promise<string>; // points the bot at Jarvis and gives back Zara's pairing link
 };
 
 export type Phone = {
@@ -27,7 +36,7 @@ export type Phone = {
 const MAX_BODY = 1_500_000; // about 30 seconds of speech
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
-async function sha256(s: string) {
+export async function sha256(s: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -64,6 +73,30 @@ async function mcp(deps: Deps, msg: Record<string, any>): Promise<Response> {
   }
 }
 
+async function telegram(req: Request, deps: Deps): Promise<Response> {
+  const { bot } = deps;
+  if (!bot || !deps.text || req.headers.get("x-telegram-bot-api-secret-token") !== bot.secret) return json({ error: "Wrong key" }, 401);
+  const raw = await req.text();
+  if (raw.length > 100_000) return json({ error: "Too long" }, 413);
+  const m = JSON.parse(raw)?.message;
+  if (m?.chat?.type !== "private" || typeof m.text !== "string") return json({ ok: true });
+  // Anyone can find a bot, so only Zara's own private chat gets an answer. Others get silence.
+  const chat = String(m.chat.id), zara = await bot.chatId();
+  if (!zara && m.text === `/start ${bot.pairCode}`) await bot.pair(chat);
+  else if (chat !== zara) return json({ ok: true });
+  const start = /^\/start\b/.test(m.text);
+  let answer = "Jarvis here. Text me tasks, ideas or questions.";
+  if (!start) {
+    // an error page would make Telegram send the same message again and again
+    try { answer = (await think(deps.store, deps.chat, "telegram", m.text)).answer; } catch (e) {
+      console.error("telegram:", (e as Error).message);
+      answer = "Something went wrong on my side. Try again in a minute.";
+    }
+  }
+  await deps.text(answer);
+  return json({ ok: true });
+}
+
 export async function handle(req: Request, deps: Deps): Promise<Response> {
   const route = new URL(req.url).pathname.split("/").pop();
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -72,9 +105,10 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     if (!deps.phone || !(await deps.phone.isReal(req, form))) return json({ error: "Not allowed" }, 403);
     return new Response(await duringCall(deps, deps.phone, new URL(req.url).searchParams, form), { headers: { "content-type": "text/xml" } });
   }
+  if (route === "telegram") return telegram(req, deps);
   const bearer = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1] ?? null;
-  const names = route === "ask" ? ["laptop", "hp"] : route === "mcp" ? ["muse"] : route === "telegram" ? ["telegram"] : route === "notify" ? ["notify"] : [];
-  const device = await whichDevice(deps, route === "telegram" ? req.headers.get("x-telegram-bot-api-secret-token") : bearer, names);
+  const names = route === "ask" ? ["laptop", "hp"] : route === "mcp" ? ["muse"] : route === "notify" || route === "connect" ? ["notify"] : [];
+  const device = await whichDevice(deps, bearer, names);
   if (!device) return json({ error: "Wrong key" }, 401);
 
   const raw = await req.text();
@@ -93,15 +127,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     return json({ heard: said, ...(await think(deps.store, deps.chat, device, said)) });
   }
 
-  if (route === "telegram") {
-    // Anyone can find a bot, so only Zara's own private chat gets an answer. Others get silence.
-    const m = body?.message;
-    if (deps.text && deps.chatId && String(m?.chat?.id) === deps.chatId && m.chat.type === "private" && typeof m.text === "string") {
-      const start = /^\/start\b/.test(m.text);
-      await deps.text(start ? "Jarvis here. Text me tasks, ideas or questions." : (await think(deps.store, deps.chat, "telegram", m.text)).answer);
-    }
-    return json({ ok: true });
-  }
+  if (route === "connect") return deps.bot ? json({ link: await deps.bot.connect() }) : json({ error: "No Telegram bot yet" }, 409);
 
   // notify: a job newly needs Zara, is newly stuck, or the team just finished it
   const now = body?.record, before = body?.old_record;

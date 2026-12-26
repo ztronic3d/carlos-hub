@@ -1,4 +1,4 @@
-import type { Phone } from "./app.ts";
+import { type Bot, type Deps, type Phone, sha256 } from "./app.ts";
 import type { Chat, Store, Task, Turn } from "./brain.ts";
 
 // ---------- the hub's database ----------
@@ -64,13 +64,42 @@ export function cloudflare(account: string, token: string) {
 }
 
 // ---------- texts: a Telegram bot ----------
-export const telegram = (token: string, chatId: string) => async (text: string, silent = false) => {
-  const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: "POST", signal: AbortSignal.timeout(10_000),
-    headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4000), disable_notification: silent }),
-  });
-  if (!r.ok) throw new Error(`Telegram answered ${r.status}`);
-};
+// deno-lint-ignore no-explicit-any
+export async function telegram(db: any, token: string, webhook: string): Promise<{ bot: Bot; text: NonNullable<Deps["text"]> }> {
+  const api = async (method: string, body: unknown) => {
+    const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST", signal: AbortSignal.timeout(10_000), headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error(`Telegram answered ${r.status} to ${method}`);
+    return (await r.json()).result;
+  };
+  // Both come from the bot's own token, so there is nothing more to store. A new token changes them.
+  const derive = async (use: string) => (await sha256(`${use}:${token}`)).slice(0, 40);
+  const secret = await derive("webhook"), pairCode = await derive("pair");
+  const chatId = async () => {
+    const { data, error } = await db.from("jarvis_settings").select("value").eq("name", "telegram_chat").maybeSingle();
+    if (error) throw new Error("Database: " + error.message);
+    return data?.value ?? null;
+  };
+  return {
+    bot: {
+      secret, pairCode, chatId,
+      pair: async (id) => {
+        const { error } = await db.from("jarvis_settings").insert({ name: "telegram_chat", value: id }); // insert, so a second pairing fails
+        if (error) throw new Error("Database: " + error.message);
+      },
+      connect: async () => {
+        await api("setWebhook", { url: webhook, secret_token: secret, allowed_updates: ["message"], drop_pending_updates: true });
+        return `https://t.me/${(await api("getMe", {})).username}?start=${pairCode}`;
+      },
+    },
+    text: async (text, silent = false) => {
+      const id = await chatId();
+      if (!id) return; // not paired yet
+      await api("sendMessage", { chat_id: id, text: text.slice(0, 4000), disable_notification: silent });
+    },
+  };
+}
 
 // ---------- calls: Twilio ----------
 export function twilio(sid: string, token: string, from: string, zara: string, callUrl: string): Phone {

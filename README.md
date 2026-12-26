@@ -53,9 +53,9 @@ One assistant that Zara's devices all talk to. Code: `supabase/functions/jarvis/
 
 Going live, in order:
 1. Back up the database, then run `supabase/jarvis.sql`.
-2. Add the function's secrets in Supabase: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. Never put them in this repo.
+2. Add the function's secrets in Supabase: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `TELEGRAM_BOT_TOKEN`. Never put them in this repo.
 3. Deploy the `jarvis` function with JWT checking off (`supabase/config.toml`). It checks its own key for each device.
 4. On each laptop, run `jarvis-laptop/setup.ps1` and store the hash it prints in `device_keys`.
-5. For texts, point the Telegram bot's webhook at `/functions/v1/jarvis/telegram` with a secret token, store that token's hash as `telegram`, then run `supabase/jarvis-texts.sql`.
+5. For texts, run `supabase/jarvis-texts.sql`, then call `/functions/v1/jarvis/connect` with the database's key. It connects the bot and gives back a link. Zara taps the link once, and Jarvis then answers only that chat.
 
 Tests: `deno test -A supabase/functions/jarvis`.
