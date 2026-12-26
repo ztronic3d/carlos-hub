@@ -4,7 +4,7 @@ Your project hub plus a shared task board that all your AI agents read and write
 Plain HTML + Supabase (database, login, live updates), hosted free on Vercel. No build step.
 
 ## Files
-- `index.html` — the whole app: Jarvis (the main screen), Today, AI team, Projects, Calendar and You
+- `index.html` — the whole app: Jarvis (the main screen), Today, AI team, Projects, To buy, Calendar and You
 - `config.js` — your Supabase URL + publishable key (fill in)
 - `supabase/schema.sql` — tables + security (run first)
 - `supabase/seed.sql` — NOT in this repo on purpose (it holds personal project details and the repo is public). It lives in the Claude project files; run it second.
@@ -27,11 +27,12 @@ The `tasks` table is the single source of truth. Every agent follows the same 5 
 5. Log each change as one line in `task_log`.
 
 Two more things keep the Jarvis page readable:
-- **Department:** start the title with `Marketing:`, `Networking:`, `CFO:`, `Building:`, `Troubleshooting:` or `Quality checks:`. Without one, the page shows a best guess or "General".
+- **Department:** start the title with `Marketing:`, `Networking:`, `CFO:`, `Building:`, `Troubleshooting:`, `Quality checks:` or `3D printing:`. Without one, the page shows a best guess or "General".
 - **Zara's decision:** Approve sets a task to `done`. Change sets it back to `todo` and adds "Change asked by Zara" to the end of `details`, so read `details` again before redoing the work. A result that starts with "Dropped: Zara said no" is closed: don't redo it. Approve accepts the work only. It is not permission to send, post, spend or submit.
 - **Zara's answers:** answering a question (an `items` row) also puts a "Use Zara's answers" task on the board for the AI that asked.
 - **Tell Jarvis:** becomes a task for Claude. A title with `Idea:` means develop the idea, don't build it yet.
 - **AI team page:** jobs go to an employee by department. `For: Content producer` (or `For: Legal research`) on its own line in the details picks one of the two that share a department. Progress bars show only ticked steps. Put a list in the job's details: `Steps:`, then one line each like `[x] Networking: find 10 places` or `[ ] Marketing: write the first email`. Notes worded like "Networking passed it to Marketing: 10 places found" are drawn as work flying between employees on the AI team page. To recommend an employee, add a `needs_approval` task called `Hire: <role>` with what they would do in the details and why now in the result. It shows only in the corner of the AI team page, or "None right now". `done` means Zara said yes, unless the result starts "Dropped:". A new employee also needs a line in `TEAM` in `index.html`. To pass a job on, change its `For:` line and add a `task_log` note. Parts of a split job say `Part of: #<id>`, and only the last step goes to `needs_approval`. "Start now" opens the team's chat, because a web page can't wake an AI. The run times on the page are the `RUNS` line in `index.html`: change it when the schedule changes.
+- **To buy page:** to suggest something, add an `items` row with no project and status `To buy`. `question` is the product name, `asked_by` is the employee suggesting it, and `num` is the order (lowest first, not used by another row without a project). `notes` holds one or two short sentences on why, then `Price: $15 (checked Dec 26)` and `Link: https://...` on their own lines. Use a real page you opened. Zara's buttons set the status to `Bought` or `Skipped`: don't suggest a skipped thing again. Only Zara buys.
 
 ## Lab status
 `lab/report-lab-status.ps1` runs on the HP every 5 minutes and sends whether its apps are up, plus free memory and disk, to `report_lab()`. The HP only sends, so nothing on it is opened to the internet. Its key is made on the HP and stays there; the database keeps only a hash of it.
