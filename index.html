@@ -77,7 +77,7 @@ details>summary{cursor:pointer;color:var(--cy);min-height:32px;font-weight:500}d
 .sq{padding:16px 0;border-bottom:1px solid var(--rule);display:flex;gap:14px;align-items:flex-start}.sq>img{width:72px;height:96px;object-fit:cover}
 .linkcard{display:flex;gap:10px;align-items:center;background:var(--blush);padding:8px 10px;margin-top:8px;text-decoration:none;color:var(--ink)}.linkcard img{width:44px;height:58px;object-fit:cover}
 .job{padding:10px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}.job:last-child{border:0}
-.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#E6F8FF;color:#04202B;padding:13px 22px;font-weight:500;z-index:20;max-width:92vw;text-align:center;animation:pop .3s ease-out}.toast.err{background:var(--coral);color:#2B0703}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#E6F8FF;color:#04202B;padding:13px 22px;font-weight:500;z-index:20;max-width:92vw;text-align:center;animation:pop .3s ease-out}.toast.err{background:var(--coral);color:#2B0703}.toast a{color:#045A7A;font-weight:600}
 /* Jarvis screen */
 .stage{display:grid;grid-template-columns:minmax(0,1fr) min(40vw,calc(100vh - 290px),660px) minmax(0,1fr);gap:0 clamp(40px,5vw,84px);min-height:calc(100vh - 60px);align-items:center;grid-template-rows:auto 1fr}
 .stage>.hi{grid-column:1/-1;font-size:32px;font-weight:300}
@@ -213,8 +213,8 @@ function saveP(){
     if (r.error) toast("Could not save: "+r.error.message, true);
   }, 500);
 }
-function toast(msg, err=false){ UI.toast=msg; UI.toastErr=err; paintToast(); clearTimeout(toast.t); toast.t=setTimeout(()=>{UI.toast="";paintToast();}, err?6000:2600); }
-function paintToast(){ document.querySelector(".toast")?.remove(); if(!UI.toast) return; const d=document.createElement("div"); d.className="toast"+(UI.toastErr?" err":""); d.setAttribute("role","status"); d.textContent=UI.toast; (document.querySelector("dialog[open]")||document.body).append(d); }
+function toast(msg, err=false, link=""){ UI.toast=msg; UI.toastErr=err; UI.toastLink=link; paintToast(); clearTimeout(toast.t); toast.t=setTimeout(()=>{UI.toast="";paintToast();}, link?9000:err?6000:2600); }
+function paintToast(){ document.querySelector(".toast")?.remove(); if(!UI.toast) return; const d=document.createElement("div"); d.className="toast"+(UI.toastErr?" err":""); d.setAttribute("role","status"); d.textContent=UI.toast+" "; if (UI.toastLink) d.insertAdjacentHTML("beforeend",UI.toastLink); (document.querySelector("dialog[open]")||document.body).append(d); }
 
 /* ---------------- derived ---------------- */
 function model(){
@@ -344,6 +344,9 @@ const itemCheck = (i, sub) => `<label class="chk"><input type="checkbox" data-it
 const timeOf = d => new Date(d).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:TZ});
 const agoOf = d => dayOf(d)===dayOf(Date.now())?timeOf(d):dayOf(d);
 
+/* This page can't wake an AI. The team's own chat can: this opens it with the words to paste already copied. */
+const TEAM_CHAT = "https://claude.ai/code/project/chan_01WPPZsjbqwFU1wC7uK6Fkfs?thread=cmsg_01WPPZsjbqwFU1wC7uK6FkfsFfPbckGVeVMXFSUCx6XSWy";
+const startLink = say => `<a href="${TEAM_CHAT}" target="_blank" rel="noopener" data-act="start" data-say="${esc(say)}">Start now</a>`;
 /* The daily runs, so the page can say when the team works next. Change these if the schedule changes. */
 const RUNS = [[7,45,"plans the day"],[11,42,"does the work"],[16,12,"checks the work"]], FIRST_RUN = "2026-12-27";
 function nextRun(){
@@ -398,7 +401,7 @@ function jarvis(M){
   const P4 = {
     ok: `<h2><span>Needs your OK</span><span id="ok-n">${M.waiting}</span></h2>${undoBar()}${list[0]?list[0].html(true):"<h3>You're all caught up</h3>"}${list.length>1?`<button class="link" data-tab="ok">See all ${list.length}</button>`:""}`,
     up: `<h2><span>${fresh?"Since you were last here":"Latest"}</span><span>${fresh||""}</span></h2>${log.slice(0,3).map(l=>li(`<span class="clamp" style="-webkit-line-clamp:2">${esc(l.actor)} ${esc(l.note)}</span>`,agoOf(l.created_at))).join("")||"<p>Nothing yet.</p>"}`,
-    wk: `<h2>Working now</h2>${work.slice(0,2).map(t=>`<h3>${esc(jobName(t))}</h3><p class="small">${esc(worker(t)?.n||t.assigned_to)}, ${esc((M.proj(t.project)||{}).short||"Whole life")}</p>`).join("")||`<h3>No one is working right now</h3>${run?`<p class="small">The team ${run.what} ${run.label}</p>`:""}`}${stuck.length?`<p class="bad" style="margin-top:8px">Stuck: ${esc(jobName(stuck[0]))}</p>`:""}<button class="link" data-tab="ai">See your team</button>`,
+    wk: `<h2>Working now</h2>${work.slice(0,2).map(t=>`<h3>${esc(jobName(t))}</h3><p class="small">${esc(worker(t)?.n||t.assigned_to)}, ${esc((M.proj(t.project)||{}).short||"Whole life")}</p>`).join("")||`<h3>No one is working right now</h3>${run?`<p class="small">The team ${run.what} ${run.label}</p>`:""}${next.some(t=>worker(t))?`<p>${startLink("Start the next jobs on my hub")}</p>`:""}`}${stuck.length?`<p class="bad" style="margin-top:8px">Stuck: ${esc(jobName(stuck[0]))}</p>`:""}<button class="link" data-tab="ai">See your team</button>`,
     nx: `<h2>Next</h2>${next.slice(0,2).map(t=>li(esc(jobName(t)),t.due?short(t.due):"")).join("")}${dl?li(esc(dl.label),short(dl.date)):""}${lab?li(esc(lab.text),lab.when,lab.bad?"bad":""):""}${!next.length&&!dl&&!lab?"<p>Nothing is lined up.</p>":""}`};
   const box = k => `<section class="pan ${k==="ok"&&M.waiting?"gold":k==="wk"&&stuck.length?"stuck":""}" data-pan="${k}">${P4[k]}</section>`;
   const tab = (k,l,c) => `<button data-act="pan" data-k="${k}" aria-pressed="${J.pan===k}" class="${k==="ok"&&c?"g":""}">${l}${c?" "+c:""}</button>`;
@@ -423,6 +426,7 @@ function okPage(M){
    also says "For: <employee>" in its details, and that wins. */
 const TEAM = [
   {n:"Chief of staff",d:"",job:"Plans the day and picks your top three"},
+  {n:"Idea tester",d:"",shares:true,job:"Grills your ideas before work starts"},
   {n:"Networking",d:"Networking",job:"Finds people who can book you"},
   {n:"Marketing",d:"Marketing",job:"Captions, emails and the posting plan"},
   {n:"Content producer",d:"Marketing",shares:true,job:"Scripts, clips and graphics"},
@@ -433,6 +437,7 @@ const TEAM = [
 function worker(t){
   if (!/^Claude/.test(t.assigned_to)) return null;
   const m=/^For: (.+)$/m.exec(t.details||""), named=m&&TEAM.find(e=>e.n===m[1].trim()), d=deptOf(t);
+  if (!named && !splitTitle(t).dept && /^Idea:/i.test(t.title)) return TEAM.find(e=>e.n==="Idea tester");
   return named || TEAM.find(e=>!e.shares&&e.d&&(e.d===d||e.also===d)) || TEAM[0];
 }
 const statusName = s => (STATUSES.find(x=>x[0]===s)||[0,s])[1];
@@ -447,8 +452,8 @@ function ai(M){
       ${ts.length>1||last?fold("emp-"+e.n,ts.length===1?"See the job":`All ${ts.length} jobs`,ts.map(jobLine).join("")):""}
       <div class="foot">${need?`<button class="link g" data-act="goto" data-k="task-${need.id}">Look at it</button>`:""}<button class="link" data-act="give" data-k="${e.n}">Give a task</button></div></section>`; };
   const others=D.agents.filter(a=>!/^(Claude|Zara|Carlos)/.test(a.name));
-  return `${head("Your AI team",`Eight roles, all done by Claude.${run?` The team ${run.what} ${run.label}.`:""}`)}
-  <div class="grid g4">${TEAM.map(card).join("")}</div>
+  return `${head("Your AI team",`${TEAM.length} roles, all done by Claude.${run?` The team ${run.what} ${run.label}.`:""}`)}
+  <div class="grid g3">${TEAM.map(card).join("")}</div>
   <div class="stack" style="margin-top:26px">
   ${fold("board","Move a job by hand",`<div class="lanes">${STATUSES.map(([k,l])=>{ const ts=D.tasks.filter(t=>t.status===k&&t.id!==STANDING_NOTE); return `<section><h2><span>${l}</span><span>${ts.length}</span></h2>${ts.map(t=>`<div class="job"><p>${esc(jobName(t))}</p><p class="small">${esc(worker(t)?.n||t.assigned_to)}, ${esc((M.proj(t.project)||{}).short||"Whole life")}</p><select class="field" style="margin-top:6px" data-task="${t.id}" aria-label="Move ${esc(t.title)}">${STATUSES.map(([s,n])=>`<option value="${s}" ${s===t.status?"selected":""}>${n}</option>`).join("")}</select></div>`).join("")}</section>`; }).join("")}</div>`,"pan")}
   ${fold("others","Your other AIs",others.map(a=>{ const ts=D.tasks.filter(t=>t.assigned_to===a.name&&t.status!=="done"); return `<div class="job"><h3>${esc(a.name)}</h3><p>${esc(a.good_at)}</p><p class="small">${esc(a.how_reached)}</p>${ts.map(jobLine).join("")}</div>`; }).join("")+`<p class="small" style="margin-top:10px">Upsy holds what Claude and Muse remember. <a href="https://upsy.ai" target="_blank" rel="noopener">Open Upsy</a></p>`,"pan")}
@@ -815,6 +820,7 @@ document.addEventListener("click", async e=>{
   if (a==="talk") return talk();
   if (a==="mic") return toggleMic();
   if (a==="type") { hush(); return openTell(); }
+  if (a==="start") { navigator.clipboard?.writeText(t.dataset.say).then(()=>toast(`Copied. Paste it in the chat: "${t.dataset.say}"`),()=>{}); return; }
   if (a==="give") return openTell({who:t.dataset.k||"",project:t.dataset.p||""});
   if (a==="tell-close") return tellBox.close();
   if (a==="menu") { if (navBox.open) return navBox.close(); paintMenu(); return navBox.showModal(); }
@@ -889,7 +895,7 @@ document.addEventListener("submit", async e=>{
       details:`${staff?`For: ${staff.n}\n`:""}From Zara, in the Tell Jarvis box:\n${text}\n\n${ask} Finish in needs_approval. Prepare anything that sends, posts, spends, deletes or submits, but don't do it.`}).select().single();
     if(r.error) { b.disabled=false; return toast("Could not save: "+r.error.message,true); }
     await logTask(r.data.id, `gave ${staff?staff.n:mine?"Jarvis":to} a job: "${name}"`); delete J.drafts.tell; tellBox.close(); core.pulse(); const run=nextRun();
-    toast(mine?`Got it.${run?` The team works next ${run.label}.`:""}`:`On the board for ${to}. Pass it on yourself: ${to} can't see it alone.`); return refresh(); }
+    mine?toast(`Got it. The team picks it up ${run?run.label:"at its next run"}.`,false,startLink(`Start job ${r.data.id} from my hub`)):toast(`On the board for ${to}. Pass it on yourself: ${to} can't see it alone.`); return refresh(); }
   if (k==="side") {
     const btn=f.querySelector("button"); btn.disabled=true; btn.textContent="Parking…";
     const urls=f.links.value.split(/\s+/).map(x=>x.trim()).filter(x=>/^https?:\/\//i.test(x));
