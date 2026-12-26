@@ -16,7 +16,7 @@ MAX_SECONDS, QUIET_SECONDS, START_SECONDS = 20, 1.2, 5
 
 # "Open ..." only works for things on this list. Add your own lines: name = web address.
 OPEN = {
-    "hub": "https://carlos-hub-navy.vercel.app",
+    "hub": "https://carlos-hub-blond.vercel.app",
     "schoology": "https://app.schoology.com",
     "youtube": "https://www.youtube.com",
     "gmail": "https://mail.google.com",
