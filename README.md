@@ -23,7 +23,7 @@ The `tasks` table is the single source of truth. Every agent follows the same 5 
 1. At the start of a session, read tasks where `assigned_to` = me and status is `todo` or `doing`.
 2. Move a task to `doing` when starting; write a short `result` (what changed, where it's saved, what's next) and set `done` when finished.
 3. Hand work to another agent by inserting a new task with `created_by` = me and `assigned_to` = them.
-4. Anything that **sends, posts, spends, signs up or submits** goes to `needs_approval` for Carlos. No agent does those on its own.
+4. Anything that **sends, posts, spends, signs up or submits** goes to `needs_approval` for Zara. No agent does those on its own.
 5. Log each change as one line in `task_log`.
 
 How each agent reaches the board:
