@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="JarvisScene" extends="Scene">
+    <script type="text/brightscript" uri="JarvisScene.brs" />
+    <script type="text/brightscript" uri="format.brs" />
+    <children>
+        <Poster id="ground" uri="pkg:/images/ground.jpg" width="1920" height="1080" />
+        <Group id="stage">
+            <Label id="clock" translation="[96,50]" width="700" height="104" vertAlign="center" />
+            <Label id="date" translation="[1124,62]" width="700" height="80" horizAlign="right" vertAlign="center" />
+
+            <Group id="ring" translation="[140,176]">
+                <Poster id="core" uri="pkg:/images/core.png" width="760" height="760" />
+                <Poster id="spin" uri="pkg:/images/spin.png" width="760" height="760" scaleRotateCenter="[380,380]" />
+                <Group id="minutes" />
+                <Group id="slices" />
+                <Label id="count" translation="[230,246]" width="300" height="170" horizAlign="center" vertAlign="center" />
+                <Label id="countText" translation="[230,442]" width="300" height="50" horizAlign="center" vertAlign="center" />
+            </Group>
+
+            <Group id="lists" translation="[1124,214]" />
+
+            <Rectangle translation="[96,956]" width="1728" height="2" color="0x24405AFF" />
+            <Rectangle translation="[96,954]" width="150" height="6" color="0xC4203AFF" />
+            <Group id="lab" translation="[96,978]" />
+            <Label id="status" translation="[924,978]" width="900" height="50" horizAlign="right" vertAlign="center" />
+        </Group>
+
+        <Animation id="spinner" duration="60" repeat="true" easeFunction="linear">
+            <FloatFieldInterpolator key="[0,1]" keyValue="[0,-6.2832]" fieldToInterp="spin.rotation" />
+        </Animation>
+        <Timer id="tick" duration="2" repeat="true" />
+        <!-- Never plays anything. Roku lets a Video node hold off the screensaver. -->
+        <Video id="awake" visible="false" width="1" height="1" />
+    </children>
+</component>
