@@ -1,0 +1,3 @@
+# Jarvis checks its own key for each device, so Supabase's login check is off for it.
+[functions.jarvis]
+verify_jwt = false

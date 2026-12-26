@@ -2,3 +2,7 @@ supabase/seed.sql
 .env*
 .vercel
 lab/lab-key.txt
+jarvis-laptop/jarvis-key.txt
+jarvis-laptop/models/
+jarvis-laptop/venv/
+__pycache__/

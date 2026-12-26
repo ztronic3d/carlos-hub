@@ -1,0 +1,98 @@
+import type { Phone } from "./app.ts";
+import type { Chat, Store, Task, Turn } from "./brain.ts";
+
+// ---------- the hub's database ----------
+// deno-lint-ignore no-explicit-any
+export function supabaseStore(db: any): { store: Store; keyHash(device: string): Promise<string | null> } {
+  // deno-lint-ignore no-explicit-any
+  const must = async (query: any) => {
+    const { data, error, count } = await query;
+    if (error) throw new Error("Database: " + error.message);
+    return { data, count };
+  };
+  const store: Store = {
+    openTasks: async () => (await must(db.from("tasks").select("id,title,status,assigned_to,due").neq("status", "done").neq("id", 1).order("id"))).data as Task[], // task 1 is a note to the AIs
+    addTask: async (task) => (await must(db.from("tasks").insert(task).select("id").single())).data.id,
+    remember: async (fact) => { await must(db.from("jarvis_memory").insert({ fact })); },
+    memories: async () => (await must(db.from("jarvis_memory").select("fact").order("id"))).data.map((r: { fact: string }) => r.fact),
+    recentTurns: async (device) => {
+      const since = new Date(Date.now() - 10 * 60_000).toISOString(); // a conversation goes quiet after 10 minutes
+      return ((await must(db.from("jarvis_turns").select("device,said,answered,used").eq("device", device).gte("created_at", since).order("id", { ascending: false }).limit(4))).data as Turn[]).reverse();
+    },
+    freeAnswersToday: async () => {
+      const midnight = new Date(); midnight.setUTCHours(0, 0, 0, 0); // Cloudflare's free allowance resets at 00:00 UTC
+      return (await must(db.from("jarvis_turns").select("id", { count: "exact", head: true }).eq("used", "free").gte("created_at", midnight.toISOString()))).count ?? 0;
+    },
+    callsToday: async () => {
+      const dayAgo = new Date(Date.now() - 24 * 3600_000).toISOString();
+      return (await must(db.from("jarvis_turns").select("id", { count: "exact", head: true }).eq("device", "ringing").gte("created_at", dayAgo))).count ?? 0;
+    },
+    decide: async (id, decision, words) => {
+      const { data: t } = await must(db.from("tasks").select("title,details,result").eq("id", id).eq("status", "needs_approval").maybeSingle());
+      if (!t) return null;
+      const on = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
+      // the same wording the hub's own buttons use, because the AI team reads it
+      const patch = decision === "yes" ? { status: "done" }
+        : decision === "no" ? { status: "done", result: `Dropped: Zara said no (${on}).${t.result ? "\n" + t.result : ""}` }
+        : { status: "todo", details: `${t.details ? t.details + "\n\n" : ""}Change asked by Zara (${on}): ${words}` };
+      const { data: changed } = await must(db.from("tasks").update(patch).eq("id", id).eq("status", "needs_approval").select("id"));
+      if (!changed.length) return null;
+      const note = decision === "yes" ? "approved" : decision === "no" ? "said no to" : "asked for a change to";
+      await must(db.from("task_log").insert({ task_id: id, actor: "Zara", note: `${note} "${t.title}"${decision === "change" ? ": " + words : ""} (through Jarvis)` }));
+      return t.title;
+    },
+    saveTurn: async (turn) => { await must(db.from("jarvis_turns").insert(turn)); },
+  };
+  return { store, keyHash: async (device) => (await must(db.from("device_keys").select("key_hash").eq("name", device).maybeSingle())).data?.key_hash ?? null };
+}
+
+// ---------- the free AI: Cloudflare Workers AI ----------
+export function cloudflare(account: string, token: string) {
+  const base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai`;
+  const call = async (path: string, body: unknown) => {
+    const r = await fetch(base + path, {
+      method: "POST", signal: AbortSignal.timeout(25_000),
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error(`Free AI answered ${r.status}`);
+    return await r.json();
+  };
+  const chat: Chat = async (messages, tools) =>
+    (await call("/v1/chat/completions", { model: "@cf/openai/gpt-oss-20b", messages, max_tokens: 700, ...(tools.length ? { tools } : {}) })).choices[0].message;
+  const hear = async (audio: string) => String((await call("/run/@cf/openai/whisper-large-v3-turbo", { audio, language: "en" })).result?.text ?? "").trim();
+  return { chat, hear };
+}
+
+// ---------- texts: a Telegram bot ----------
+export const telegram = (token: string, chatId: string) => async (text: string, silent = false) => {
+  const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST", signal: AbortSignal.timeout(10_000),
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4000), disable_notification: silent }),
+  });
+  if (!r.ok) throw new Error(`Telegram answered ${r.status}`);
+};
+
+// ---------- calls: Twilio ----------
+export function twilio(sid: string, token: string, from: string, zara: string, callUrl: string): Phone {
+  return {
+    number: zara,
+    url: (query) => callUrl + (query ? "?" + query : ""),
+    ring: async (twiml) => {
+      const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
+        method: "POST", signal: AbortSignal.timeout(10_000),
+        headers: { authorization: "Basic " + btoa(`${sid}:${token}`) },
+        body: new URLSearchParams({ To: zara, From: from, Twiml: twiml, Timeout: "25", TimeLimit: "300" }), // 5 minutes at most
+      });
+      if (!r.ok) throw new Error(`Twilio answered ${r.status}`);
+    },
+    // Twilio signs the exact address it called plus every form field, sorted by name
+    isReal: async (req, form) => {
+      const signed = callUrl + new URL(req.url).search + [...form.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => k + v).join("");
+      const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(token), { name: "HMAC", hash: "SHA-1" }, false, ["verify"]);
+      try {
+        const given = Uint8Array.from(atob(req.headers.get("x-twilio-signature") ?? ""), (c) => c.charCodeAt(0));
+        return await crypto.subtle.verify("HMAC", key, given, new TextEncoder().encode(signed));
+      } catch { return false; }
+    },
+  };
+}

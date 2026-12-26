@@ -1,0 +1,170 @@
+// Run: deno test -A supabase/functions/jarvis
+import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
+import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
+import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
+import { twilio } from "./services.ts";
+import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, type Store, type Task, think, type Turn } from "./brain.ts";
+import { type Deps, handle } from "./app.ts";
+
+function fakeStore(tasks: Partial<Task>[] = [], usedToday = 0) {
+  const added: NewTask[] = [], turns: Turn[] = [], facts: string[] = [], decided: unknown[] = [];
+  const store: Store = {
+    openTasks: () => Promise.resolve(tasks.map((t, i) => ({ id: i + 2, title: "Job", status: "todo", assigned_to: "Claude", due: null, ...t }))),
+    addTask: (t) => Promise.resolve(added.push(t)),
+    remember: (f) => { facts.push(f); return Promise.resolve(); },
+    memories: () => Promise.resolve(facts),
+    recentTurns: () => Promise.resolve(turns.slice(-4)),
+    freeAnswersToday: () => Promise.resolve(usedToday),
+    callsToday: () => Promise.resolve(turns.filter((t) => t.device === "ringing").length),
+    decide: (id, d, w) => { decided.push([id, d, w]); return Promise.resolve(id === 12 ? "OK the calendar" : null); },
+    saveTurn: (t) => { turns.push(t); return Promise.resolve(); },
+  };
+  return { store, added, turns, facts, decided };
+}
+const noAi: Chat = () => { throw new Error("The AI must not be called here"); };
+const KEY = "k".repeat(64), hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+async function deps(over: Partial<Deps> = {}, device = "laptop") {
+  const h = await hash(KEY);
+  return { store: fakeStore().store, chat: null, hear: null, text: null, chatId: null, phone: null, keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
+}
+const post = (route: string, body: unknown, headers: Record<string, string> = { authorization: "Bearer " + KEY }) =>
+  new Request("http://x/functions/v1/jarvis/" + route, { method: "POST", headers, body: JSON.stringify(body) });
+
+Deno.test("simple requests never touch an AI", async () => {
+  const f = fakeStore([{ title: "OK the January calendar", status: "needs_approval" }, { title: "Film clip 1", assigned_to: "Zara", due: "2026-12-28" }, { title: "Team job", status: "doing" }]);
+  const ask = (s: string) => think(f.store, noAi, "laptop", s);
+  assertEquals((await ask("Hey Jarvis, what's next?")).answer, "2 things are waiting on you. 1: Film clip 1, due Monday, December 28. 2: OK the January calendar.");
+  assertMatch((await ask("How's my team doing?")).answer, /Working on: Team job\. No jobs are waiting\./);
+  await ask("Add a task: buy a tripod."); await ask("put call the library on my list"); await ask("Save this idea: a video about my suit");
+  await ask("Give Claude this: build a page for my speaking talks"); await ask("Remember that my talks are 20 minutes long");
+  assertEquals(f.added.map((t) => [t.title, t.assigned_to]), [["Buy a tripod", "Zara"], ["Call the library", "Zara"], ["Idea: A video about my suit", "Claude"], ["Build a page for my speaking talks", "Claude"]]);
+  assertEquals(f.facts, ["my talks are 20 minutes long"]);
+  assertEquals((await ask("open my hub")).open, "hub");
+  assert(f.turns.every((t) => t.used === "none"));
+});
+
+Deno.test("other questions go to the free AI, with memory and tools", async () => {
+  const f = fakeStore(); f.facts.push("my talks are 20 minutes long");
+  const seen: any[] = [];
+  const chat: Chat = (messages, tools) => {
+    seen.push({ messages: structuredClone(messages), tools });
+    return Promise.resolve(seen.length === 1 ? { tool_calls: [{ id: "1", function: { name: "add_task", arguments: '{"text":"practice my talk"}' } }] } : { content: "Done, it's on your list." });
+  };
+  const r = await think(f.store, chat, "laptop", "I should really practice my talk soon, note that for me");
+  assertEquals([r.answer, r.used, f.added[0].title], ["Done, it's on your list.", "free", "Practice my talk"]);
+  assertMatch(seen[0].messages[0].content, /20 minutes long/);
+  assertEquals(seen[1].messages.at(-1), { role: "tool", tool_call_id: "1", content: "Added to your list: Practice my talk." });
+});
+
+Deno.test("the free AI can't hand work to Claude unless Zara named Claude", async () => {
+  const f = fakeStore();
+  let turn = 0;
+  const pushy: Chat = (_m, tools) => {
+    if (turn === 0) assert(!JSON.stringify(tools).includes("give_claude"));
+    return Promise.resolve(turn++ === 0 ? { tool_calls: [{ id: "1", function: { name: "give_claude", arguments: '{"job":"write a whole book"}' } }] } : { content: "Say give Claude, then the job." });
+  };
+  await think(f.store, pushy, "laptop", "I want a whole book about snow");
+  assertEquals(f.added, []);
+});
+
+Deno.test("limits: daily cap, no AI, broken tool calls, endless tool calls", async () => {
+  assertMatch((await think(fakeStore([], DAILY_FREE_ANSWERS).store, noAi, "laptop", "why is the sky blue")).answer, /today's free answers/);
+  assertMatch((await think(fakeStore().store, null, "laptop", "why is the sky blue")).answer, /isn't connected/);
+  const loop: Chat = () => Promise.resolve({ tool_calls: [{ id: "1", function: { name: "add_task", arguments: "{bad" } }] });
+  const f = fakeStore();
+  assertMatch((await think(f.store, loop, "laptop", "hmm why")).answer, /got stuck/);
+  assertEquals(f.added, []);
+});
+
+Deno.test("a wrong, missing or other device's key gets nothing", async () => {
+  const d = await deps();
+  assertEquals((await handle(post("ask", { text: "hi" }, {}), d)).status, 401);
+  assertEquals((await handle(post("ask", { text: "hi" }, { authorization: "Bearer " + "z".repeat(64) }), d)).status, 401);
+  assertEquals((await handle(post("mcp", {}), d)).status, 401); // a laptop key doesn't open Muse's door
+  assertEquals((await handle(post("other", {}), d)).status, 401);
+  assertEquals((await handle(new Request("http://x/ask"), d)).status, 405);
+});
+
+Deno.test("laptop audio is heard, then answered", async () => {
+  const f = fakeStore();
+  const r = await (await handle(post("ask", { audio: "UklGRg==" }), await deps({ store: f.store, hear: () => Promise.resolve("Add a task: film clip two") }))).json();
+  assertEquals([r.heard, r.answer], ["Add a task: film clip two", "Added to your list: Film clip two."]);
+});
+
+Deno.test("texts: only Zara's own chat is answered", async () => {
+  const sent: string[] = [], f = fakeStore();
+  const d = await deps({ store: f.store, chatId: "42", text: (t) => { sent.push(t); return Promise.resolve(); } }, "telegram");
+  const from = (id: number, type = "private") => handle(post("telegram", { message: { chat: { id, type }, text: "add a task: test" } }, { "x-telegram-bot-api-secret-token": KEY }), d);
+  await from(7); await from(42, "group");
+  assertEquals([sent, f.added], [[], []]);
+  await from(42);
+  assertEquals(sent, ["Added to your list: Test."]);
+});
+
+Deno.test("Zara gets one text when a job needs them or is finished, not on every edit", async () => {
+  const sent: string[] = [];
+  const d = await deps({ text: (t) => { sent.push(t); return Promise.resolve(); } }, "notify");
+  const change = (before: string | null, now: string, more = {}) => handle(post("notify", { record: { id: 5, title: "Job", status: now, assigned_to: "Claude", ...more }, old_record: before && { status: before } }), d);
+  await change("doing", "needs_approval"); await change("needs_approval", "needs_approval"); await change(null, "blocked"); await change("doing", "done");
+  assertEquals(sent.map((s) => s.split(".")[0]), ["Job needs your OK", "Job is stuck", "Job is finished"]);
+  // quiet: Zara's own answer, Zara's own task, a small part of a bigger job, a dropped job, work starting
+  await change("needs_approval", "done"); await change("todo", "done", { assigned_to: "Zara" }); await change("doing", "done", { details: "Part of: #4" }); await change("doing", "done", { result: "Dropped: duplicate" }); await change("todo", "doing");
+  assertEquals(sent.length, 3);
+  assertEquals(["2027-01-10T04:00:00Z", "2027-01-10T11:59:00Z", "2027-01-10T12:00:00Z"].map((x) => bedtime(new Date(x))), [true, true, false]);
+});
+
+Deno.test("Muse's side works with the official MCP client", async () => {
+  const f = fakeStore([{ title: "OK the calendar", status: "needs_approval" }]);
+  const d = await deps({ store: f.store }, "muse");
+  const server = Deno.serve({ port: 0, onListen() {} }, (req) => handle(req, d));
+  const client = new Client({ name: "test", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${server.addr.port}/functions/v1/jarvis/mcp`), { requestInit: { headers: { authorization: "Bearer " + KEY } } }));
+  assertEquals((await client.listTools()).tools.length, 7);
+  assertMatch(JSON.stringify(await client.callTool({ name: "whats_next", arguments: {} })), /OK the calendar/);
+  await client.callTool({ name: "add_task", arguments: { text: "pack for Monday" } });
+  assertEquals((await client.callTool({ name: "add_task", arguments: {} })).isError, true);
+  assertEquals([f.added.length, f.added[0].created_by], [1, "Muse"]);
+  await client.close(); await server.shutdown();
+});
+
+Deno.test("Zara's yes, no or change is read strictly and saved", async () => {
+  assertEquals(["Yes.", "yeah", "Yes, but not today", "No", "No, make it blue", "I guess so", "yes yes no"].map(readDecision), ["yes", "yes", "change", "no", "change", "change", "change"]);
+  const f = fakeStore();
+  assertMatch((await think(f.store, noAi, "telegram", "yes 12")).answer, /^Approved: OK the calendar\. Nothing gets sent/);
+  assertMatch((await think(f.store, noAi, "telegram", "Change 12: move Monday to Tuesday")).answer, /saved your change/);
+  assertMatch((await think(f.store, noAi, "telegram", "no 99")).answer, /isn't waiting/);
+  assertEquals(f.decided, [[12, "yes", "yes"], [12, "change", "move Monday to Tuesday"], [99, "no", "no"]]);
+});
+
+Deno.test("calls: only big things, never at night or in school hours, and a daily limit", async () => {
+  const sat = new Date("2027-01-09T17:00:00Z"); // Saturday noon, Eastern
+  assertEquals([{ due: "2027-01-10" }, { due: "2027-01-11" }, { due: null }, { details: "Steps\nCall Zara: the slot closes today" }].map((j) => bigThing(j, sat)), [true, false, false, true]);
+  const f = fakeStore(), at = (t: string) => mayCallNow(f.store, new Date(t));
+  assertEquals([await at("2027-01-09T17:00:00Z"), await at("2027-01-11T17:00:00Z"), await at("2027-01-11T21:00:00Z"), await at("2027-01-12T03:00:00Z")], [true, false, true, false]);
+  for (let i = 0; i < CALLS_A_DAY; i++) f.turns.push({ device: "ringing", said: "", answered: "", used: "none" });
+  assertEquals(await at("2027-01-09T17:00:00Z"), false);
+});
+
+Deno.test("a whole phone call, with real signature checks", async () => {
+  const f = fakeStore(), rung: string[] = [], url = "https://p.supabase.co/functions/v1/jarvis/call";
+  const phone = { ...twilio("AC1", "secret", "+15550000001", "+15550000002", url), ring: (x: string) => { rung.push(x); return Promise.resolve(); } };
+  const d = await deps({ store: f.store, phone });
+  const twilioSays = async (query: string, fields: Record<string, string>, token = "secret") => {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(token), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+    const data = url + query + Object.keys(fields).sort().map((k) => k + fields[k]).join("");
+    const sig = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)))));
+    return handle(new Request("http://internal/jarvis/call" + query, { method: "POST", headers: { "x-twilio-signature": sig }, body: new URLSearchParams(fields) }), d);
+  };
+  assertEquals((await twilioSays("?n=1&job=12", { SpeechResult: "Yes." }, "wrong")).status, 403);
+  assertEquals(f.decided, []);
+  assertMatch(await (await twilioSays("?n=1&job=12", { SpeechResult: "Yes.", Direction: "outbound-api" })).text(), /Approved: OK the calendar.*Anything else\?/);
+  assertMatch(await (await twilioSays("?n=2", { SpeechResult: "What's next?" })).text(), /Nothing is waiting on you/);
+  assertMatch(await (await twilioSays("?n=3", { SpeechResult: "No thanks." })).text(), /Talk soon/);
+  // calling in: a stranger gets nothing, Zara gets called back on their real phone
+  await twilioSays("", { Direction: "inbound", From: "+19990000000" });
+  assertEquals(rung.length, 0);
+  assertMatch(await (await twilioSays("", { Direction: "inbound", From: "+15550000002" })).text(), /<Reject\/>/);
+  assertEquals(rung.length, 1);
+  assertMatch(rung[0], /it&#39;s Jarvis\. You called me/);
+});

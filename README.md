@@ -43,3 +43,19 @@ How each agent reaches the board:
 
 ## TV feed
 `tv_feed()` gives the Roku app counts, job titles and dates, and nothing else. It is read-only and needs its own key. College, laptop and CFO jobs, and jobs with no project, come without a title. Keys are never stored here: `device_keys` holds only a hash of each.
+
+## Jarvis (not live until the steps below are done)
+One assistant that Zara's devices all talk to. Code: `supabase/functions/jarvis/` (the brain) and `jarvis-laptop/` ("Hey Jarvis" on Windows).
+- **Low Claude use:** common requests use no AI. Other questions go to Cloudflare's free AI, at most 80 answers a day. Claude gets a job only when Zara names Claude or the team, and it waits for the team's next run.
+- **Limits:** Jarvis can't send, post, buy or delete. Only Zara's own words can approve a job, never an AI.
+- **Texts (Telegram, free):** one when a job needs an OK, is stuck, or is finished. Silent from 10 PM to 7 AM. Reply `yes 12`, `no 12` or `change 12: ...`.
+- **Calls (off):** need a paid Twilio number. Without the `TWILIO_` settings nothing ever calls.
+
+Going live, in order:
+1. Back up the database, then run `supabase/jarvis.sql`.
+2. Add the function's secrets in Supabase: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. Never put them in this repo.
+3. Deploy the `jarvis` function with JWT checking off (`supabase/config.toml`). It checks its own key for each device.
+4. On each laptop, run `jarvis-laptop/setup.ps1` and store the hash it prints in `device_keys`.
+5. For texts, point the Telegram bot's webhook at `/functions/v1/jarvis/telegram` with a secret token, store that token's hash as `telegram`, then run `supabase/jarvis-texts.sql`.
+
+Tests: `deno test -A supabase/functions/jarvis`.
