@@ -54,7 +54,7 @@ export function cloudflare(account: string, token: string) {
       method: "POST", signal: AbortSignal.timeout(25_000),
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body),
     });
-    if (!r.ok) throw new Error(`Free AI answered ${r.status}`);
+    if (!r.ok) throw new Error(`Free AI answered ${r.status}: ${(await r.text()).slice(0, 300)}`);
     return await r.json();
   };
   const chat: Chat = async (messages, tools) =>

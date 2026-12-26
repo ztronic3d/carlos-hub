@@ -160,7 +160,7 @@ async function askFreeAi(store: Store, chat: Chat, device: string, said: string,
   for (let step = 0; step < 4; step++) {
     const reply = await chat(messages, step < 3 ? tools : []);
     if (!reply.tool_calls?.length) return { answer: reply.content?.trim() || "I don't have an answer for that.", used: "free" };
-    messages.push({ role: "assistant", content: reply.content ?? null, tool_calls: reply.tool_calls });
+    messages.push({ role: "assistant", content: reply.content ?? "", tool_calls: reply.tool_calls });
     for (const call of reply.tool_calls) {
       let content: string;
       try {
