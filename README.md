@@ -4,7 +4,7 @@ Your project hub plus a shared task board that all your AI agents read and write
 Plain HTML + Supabase (database, login, live updates), hosted free on Vercel. No build step.
 
 ## Files
-- `index.html` — the app (login, project cards, project pages, agent task board, hand-off form)
+- `index.html` — the whole app: Jarvis (the main screen), Today, AI team, Projects, Calendar and You
 - `config.js` — your Supabase URL + publishable key (fill in)
 - `supabase/schema.sql` — tables + security (run first)
 - `supabase/seed.sql` — NOT in this repo on purpose (it holds personal project details and the repo is public). It lives in the Claude project files; run it second.
@@ -31,6 +31,7 @@ Two more things keep the Jarvis page readable:
 - **Zara's decision:** Approve sets a task to `done`. Change sets it back to `todo` and adds "Change asked by Zara" to the end of `details`, so read `details` again before redoing the work. A result that starts with "Dropped: Zara said no" is closed: don't redo it. Approve accepts the work only. It is not permission to send, post, spend or submit.
 - **Zara's answers:** answering a question (an `items` row) also puts a "Use Zara's answers" task on the board for the AI that asked.
 - **Tell Jarvis:** becomes a task for Claude. A title with `Idea:` means develop the idea, don't build it yet.
+- **AI team page:** jobs go to an employee by department. `For: Content producer` (or `For: Legal research`) on its own line in the details picks one of the two that share a department. The run times on the page are the `RUNS` line in `index.html`: change it when the schedule changes.
 
 ## Lab status
 `lab/report-lab-status.ps1` runs on the HP every 5 minutes and sends whether its apps are up, plus free memory and disk, to `report_lab()`. The HP only sends, so nothing on it is opened to the internet. Its key is made on the HP and stays there; the database keeps only a hash of it.
