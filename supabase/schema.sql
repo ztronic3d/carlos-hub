@@ -164,3 +164,31 @@ drop policy if exists side_quests_owner on storage.objects;
 create policy side_quests_owner on storage.objects for all to authenticated
   using (bucket_id = 'side-quests' and public.is_owner())
   with check (bucket_id = 'side-quests' and public.is_owner());
+
+-- ---------- lab status: the HP laptop sends its own status here, so nothing on it is opened to the internet ----------
+create table if not exists lab_status (
+  id smallint primary key default 1 check (id = 1),
+  key_hash text,                             -- sha256 of a key that exists only on the HP
+  report jsonb not null default '{}'::jsonb,
+  reported_at timestamptz
+);
+alter table lab_status enable row level security;
+revoke all on lab_status from anon, authenticated;
+grant select (id, report, reported_at) on lab_status to authenticated;
+drop policy if exists owner_read on lab_status;
+create policy owner_read on lab_status for select to authenticated using (is_owner());
+insert into lab_status (id) values (1) on conflict (id) do nothing;
+
+-- The only way in: replaces the one status row, and only with the HP's key. It can't read or change anything else.
+create or replace function report_lab(lab_key text, lab_report jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if jsonb_typeof(lab_report) is distinct from 'object' or octet_length(lab_report::text) > 4000 then
+    raise exception 'Bad report';
+  end if;
+  update public.lab_status set report = lab_report, reported_at = now()
+    where id = 1 and key_hash = encode(sha256(convert_to(lab_key, 'UTF8')), 'hex');
+  if not found then raise exception 'Wrong key'; end if;
+end $$;
+revoke execute on function report_lab(text, jsonb) from public, authenticated;
+grant execute on function report_lab(text, jsonb) to anon;

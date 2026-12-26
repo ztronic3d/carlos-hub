@@ -136,28 +136,29 @@ const linkify = s => String(s??"").split(/(https?:\/\/[^\s<>"']+)/).map((x,i)=>{
 const dayOf = ts => new Date(ts).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:TZ});
 
 /* ---------------- state ---------------- */
-let D = {projects:[],deadlines:[],items:[],tasks:[],log:[],agents:[]};
+let D = {projects:[],deadlines:[],items:[],tasks:[],log:[],agents:[],lab:null};
 const DEFAULT_P = () => ({name:"Zara",vals:[],drain:"",fy3:"",fyMsg:"",dumpLines:"",q:["college","content",""],why:["Pays for the next four years","Gets my story in front of bookers",""],pb:[{o:"",t:""},{o:"",t:""},{o:"",t:""}],bl:[],nn:["Open my hub","Drink water","Phone away by 11pm"],signed:"",stats:[5,5,5],
   habits:[{id:"h1",name:"Open my hub"},{id:"h2",name:"Read or write 20 minutes"},{id:"h3",name:"Move my body"},{id:"h4",name:"Phone away by 11pm"}],ticks:{},side:[],dump:[],booked:[],fm:{text:"",date:"",time:"",place:"",quest:""}});
 let P = DEFAULT_P();
 let profileOK = true;                       // false until the hub_profile table exists: then saves stay in this browser
 const UI = Object.assign({tab:"home",proj:"",low:false,easy:false,calm:false,month:0,toast:"",toastErr:false}, JSON.parse(localStorage.getItem("zh-ui")||"{}"));
-let J = {dept:"", all:false, change:"", drafts:{}, undo:null};   // Jarvis page: filters, half-typed replies, last decision
+let J = {dept:"", all:false, change:"", drafts:{}, undo:null, tell:{kind:"do",project:"",dept:""}};   // Jarvis page: filters, half-typed text, last decision
 let timer = {left:1500,run:false,iv:null};
 const saveUI = () => localStorage.setItem("zh-ui", JSON.stringify({tab:UI.tab,proj:UI.proj,low:UI.low,easy:UI.easy,calm:UI.calm}));
 
 async function load(){
-  const [p,d,i,t,l,a,h] = await Promise.all([
+  const [p,d,i,t,l,a,h,lab] = await Promise.all([
     sb.from("projects").select("*").order("sort"),
     sb.from("deadlines").select("*").order("date"),
     sb.from("items").select("*").order("num"),
     sb.from("tasks").select("*").order("updated_at",{ascending:false}).limit(300),
     sb.from("task_log").select("*").order("created_at",{ascending:false}).limit(60),
     sb.from("agents").select("*").order("sort"),
-    sb.from("hub_profile").select("data").eq("id",1).maybeSingle()
+    sb.from("hub_profile").select("data").eq("id",1).maybeSingle(),
+    loadLab()
   ]);
   const err = [p,d,i,t,l,a].find(r=>r.error); if (err) throw err.error;
-  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data};
+  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data,lab};
   if (h.error) { profileOK = false; P = {...DEFAULT_P(), ...JSON.parse(localStorage.getItem("zh-profile")||"{}")}; }
   else {
     profileOK = true; const remote = h.data?.data || {}; const local = JSON.parse(localStorage.getItem("zh-profile")||"null");
@@ -167,6 +168,8 @@ async function load(){
   }
   if (!UI.proj && D.projects[0]) UI.proj = D.projects[0].slug;
 }
+// The HP sends its own status here. No table yet, or no report yet, just means no lab card.
+async function loadLab(){ const r = await sb.from("lab_status").select("report,reported_at").eq("id",1).maybeSingle(); return r.error||!r.data?.reported_at ? null : r.data; }
 let saveT;
 function saveP(){
   clearTimeout(saveT);
@@ -275,6 +278,30 @@ function home(M){
     <span style="margin-top:auto;font-size:12px;font-weight:700;color:var(--wine)">${p.next?"Next: "+esc(p.next.label)+" · "+when(p.next.date):"No deadline set"}</span></button>`).join("")}</div>`;
 }
 
+const LAB_LATE_MIN = 15;                     // the HP reports every 5 minutes
+function labCard(){
+  if (!D.lab) return "";
+  const r = D.lab.report||{}, min = Math.max(0,Math.round((Date.now()-new Date(D.lab.reported_at))/6e4)), late = min>LAB_LATE_MIN;
+  const ago = min<1?"just now":min<60?`${min} min ago`:min<1440?`${Math.round(min/60)} h ago`:`${Math.round(min/1440)} days ago`;
+  const apps = Array.isArray(r.apps)?r.apps:[], down = apps.filter(a=>!a.up);
+  const num = v => Number.isFinite(+v)?+v:"?";
+  return `<h2 class="serif" style="font-size:28px;font-weight:400;margin:34px 0 10px;color:var(--ox)">Your lab</h2><section class="card">
+    <p style="margin:0 0 10px;font-weight:700">${late?"⚠️ The HP has gone quiet. It may be asleep, off or offline.":down.length?`⚠️ ${esc(down.map(a=>a.name).join(", "))} ${down.length===1?"is":"are"} down.`:"✅ Everything is running."}</p>
+    <div class="row">${apps.map(a=>`<span class="pill ${late?"p-past":a.up?"p-clear":"p-soon"}">${esc(a.name)}: ${late?"unknown":a.up?"up":"down"}</span>`).join("")}</div>
+    <p class="small" style="margin:10px 0 0">Last report ${ago} · ${num(r.ram_free_gb)} of ${num(r.ram_total_gb)} GB memory free · ${num(r.disk_free_gb)} GB disk free</p></section>`;
+}
+function tellBox(){
+  const T=J.tell, opt=(v,l,cur)=>`<option value="${esc(v)}" ${v===cur?"selected":""}>${esc(l)}</option>`;
+  return `<section class="dark" style="margin-bottom:18px"><h2 class="lbl">💬 Tell Jarvis</h2><form data-form="tell">
+    <textarea class="field" rows="3" data-draft="tell" aria-label="What do you want to tell Jarvis?" placeholder="Type it, or tap the mic on your phone's keyboard and talk">${esc(J.drafts.tell||"")}</textarea>
+    <div class="row" style="align-items:flex-end;margin-top:10px">
+      <label class="f" style="flex:1 1 150px">What is it?<select class="field" data-tell="kind">${opt("do","A job to do",T.kind)}${opt("idea","An idea to develop",T.kind)}</select></label>
+      <label class="f" style="flex:1 1 150px">Project<select class="field" data-tell="project">${opt("","Whole life",T.project)}${D.projects.map(p=>opt(p.slug,p.short,T.project)).join("")}</select></label>
+      <label class="f" style="flex:1 1 150px">Department<select class="field" data-tell="dept">${opt("","Jarvis picks",T.dept)}${DEPTS.map(d=>opt(d,d,T.dept)).join("")}</select></label></div>
+    <button class="btn gold">Send to Jarvis</button>
+    <p class="small" style="margin:10px 0 0">Claude picks this up in its next daily run. For an answer right now, talk to Claude in the Claude app.</p></form></section>`;
+}
+
 function jarvis(M){
   const tag = x => `<span class="pill p-later">${esc((M.proj(x.project)||{}).short||"Whole life")}</span>`;
   const box = (key,label,ph,btn) => `<label class="f" style="margin:10px 0 8px">${label}<textarea class="field" rows="2" data-draft="${key}" placeholder="${ph}">${esc(J.drafts[key]||"")}</textarea></label><button class="btn" data-act="reply" data-k="${key}">${btn}</button>`;
@@ -317,6 +344,7 @@ function jarvis(M){
       ${part("✖️ Dropped",by("done").filter(dropped).slice(0,3).map(t=>line(t,dayOf(t.updated_at))).join(""))}</section>`;
   }).join("");
   return `<h1 class="page">Your <span class="it">Jarvis</span></h1><p class="sub">Say yes, change it, or answer. Then see what your AIs have done.</p>
+  ${tellBox()}
   ${J.undo?`<div class="banner row" role="status" style="justify-content:space-between"><span>${esc(J.undo.msg)}</span><button class="ghost sm" data-act="undo">Undo</button></div>`:""}
   <section class="card" aria-labelledby="ok-h"><h2 id="ok-h" class="serif" style="margin:0 0 4px;font-size:26px;font-weight:400;color:var(--ox)">Needs your OK <span class="small" style="font-size:16px">(${M.waiting})</span></h2>
     ${M.waiting?"":'<p style="margin:0">Nothing is waiting on you.</p>'}
@@ -326,7 +354,8 @@ function jarvis(M){
   </section>
   <h2 class="serif" style="font-size:28px;font-weight:400;margin:34px 0 10px;color:var(--ox)">What your AIs did</h2>
   ${used.length>1?`<div class="row" role="group" aria-label="Department" style="margin-bottom:16px">${["",...used].map(d=>`<button class="chip" data-act="dept" data-k="${esc(d)}" aria-pressed="${picked===d}">${esc(d||"All departments")}</button>`).join("")}</div>`:""}
-  <div class="grid g2e" style="align-items:start">${groups||'<p style="margin:0">No AI jobs yet. Hand one off on the AI team page.</p>'}</div>`;
+  <div class="grid g2e" style="align-items:start">${groups||'<p style="margin:0">No AI jobs yet. Tell Jarvis what you need above.</p>'}</div>
+  ${labCard()}`;
 }
 
 function today(M){
@@ -572,6 +601,28 @@ async function logTask(task_id, note){ await sb.from("task_log").insert({task_id
 /* Zara's decisions on the Jarvis page. The write only lands if the row is still what is on screen,
    so an approval can never apply to work an AI changed in the meantime. */
 let deciding = false;
+/* Zara's answers live in "items", which the AIs' daily run doesn't read. So each answer also becomes a job on
+   the board for whoever asked. Answers for the same AI and project share one job until it is started. */
+const ANSWERS = "Use Zara's answers";
+async function handOver(item, text){
+  const to = String(item.asked_by||"").split(",").map(x=>x.trim()).find(n=>n!==ME && D.agents.some(a=>a.name===n));
+  if (!to) return {msg:"Saved."};
+  const line = `- ${item.question}\n  Zara (${short(todayIso())}): ${text}`;
+  const open = D.tasks.find(t=>t.title===ANSWERS && t.assigned_to===to && t.project===item.project && t.status==="todo");
+  let r, undo;
+  if (open) {
+    r = await sb.from("tasks").update({details:open.details+"\n"+line}).eq("id",open.id).eq("status","todo").eq("updated_at",open.updated_at).select();
+    if (r.data?.length) undo = {id:r.data[0].id, at:r.data[0].updated_at, details:open.details};
+  }
+  if (!undo) {
+    r = await sb.from("tasks").insert({title:ANSWERS,project:item.project,assigned_to:to,created_by:ME,
+      details:`Zara answered on the hub. Use this in the project, then write what changed in the result.\nThis is not permission to send, post, spend, delete or submit anything: ask Zara first.\n\n${line}`}).select();
+    if (r.data?.length) undo = {id:r.data[0].id, at:r.data[0].updated_at};
+  }
+  if (!undo) return {err:`Your answer is saved, but it could not be passed to ${to}: ${r.error?.message||"try again"}`};
+  await logTask(undo.id, `answered "${item.question}"`);
+  return {undo, msg: to==="Claude" ? "Saved, and added to Claude's next daily run." : `Saved, and on the board for ${to}. ${to} may not see it until you mention it.`};
+}
 async function decide(key, kind){
   if (deciding) return;
   const [type,id] = key.split("-"), isTask = type==="task", table = isTask?"tasks":"items";
@@ -597,15 +648,23 @@ async function decide(key, kind){
     if (r.error) return toast("Could not save: "+r.error.message, true);
     if (!r.data.length) { toast("This changed since you opened it. Look again before you decide.", true); return await refresh(); }
     if (isTask) await logTask(row.id, log);
+    const hand = !isTask && kind!=="did" ? await handOver(row, kind==="approve"?"Approved":note) : {};
+    if (hand.msg) msg = hand.msg;
     const before = Object.fromEntries(Object.keys(patch).map(k=>[k,row[k]]));
-    J.undo = {table, id:row.id, before, at:r.data[0].updated_at, title, msg, key, note}; J.change=""; delete J.drafts[key];
-    await refresh(); toast(msg);
+    J.undo = {table, id:row.id, before, at:r.data[0].updated_at, title, msg, key, note, hand:hand.undo}; J.change=""; delete J.drafts[key];
+    await refresh(); hand.err ? toast(hand.err, true) : toast(msg);
   } finally { deciding = false; }
 }
 async function undoDecision(){
   const u = J.undo; if (!u || deciding) return;
   deciding = true;
   try {
+    if (u.hand) {        // take the answer back off the board first, unless the AI already has it
+      const q = u.hand.details===undefined ? sb.from("tasks").delete() : sb.from("tasks").update({details:u.hand.details});
+      const h = await q.eq("id",u.hand.id).eq("updated_at",u.hand.at).select();
+      if (h.error) return toast("Could not undo: "+h.error.message, true);
+      if (!h.data.length) { J.undo=null; toast("Too late to undo: that job has already changed.", true); return await refresh(); }
+    }
     const r = await sb.from(u.table).update(u.before).eq("id",u.id).eq("updated_at",u.at).select();
     if (r.error) return toast("Could not undo: "+r.error.message, true);
     J.undo = null;
@@ -666,7 +725,9 @@ app.addEventListener("change", async e=>{
   if (d.q!==undefined) { P.q[+d.q]=el.value; saveP(); return render(); }
   if (el.matches("[data-pick3]")) { P.q[2]=el.value; saveP(); toast("🎯 New main quest!"); return render(); }
   if (d.stat!==undefined||d.p!==undefined||d.fm!==undefined) return render();
-  if (d.answer) { const r=await sb.from("items").update({answer:el.value.trim()}).eq("id",d.answer); if(r.error) return toast("Could not save: "+r.error.message,true); D.items.find(i=>i.id==d.answer).answer=el.value.trim(); toast("💬 Answer saved"); return render(); }
+  if (d.answer) { const r=await sb.from("items").update({answer:el.value.trim()}).eq("id",d.answer); if(r.error) return toast("Could not save: "+r.error.message,true); D.items.find(i=>i.id==d.answer).answer=el.value.trim(); if(!el.value.trim()) { toast("Answer cleared"); return render(); }
+    const h=await handOver(D.items.find(i=>i.id==d.answer), el.value.trim()); h.err?toast(h.err,true):toast("💬 "+h.msg); return refresh(); }
+  if (d.tell) { J.tell[d.tell]=el.value; return; }
   if (d.status) { const v=el.value.trim(); if(!v) return; const r=await sb.from("projects").update({status:v}).eq("slug",d.status); if(r.error) return toast("Could not save: "+r.error.message,true); D.projects.find(p=>p.slug===d.status).status=v; toast("Status saved"); return; }
   if (d.task) { const t=D.tasks.find(x=>x.id==d.task); const r=await sb.from("tasks").update({status:el.value}).eq("id",t.id); if(r.error) return toast("Could not save: "+r.error.message,true);
     await logTask(t.id, `moved "${t.title}" to ${STATUSES.find(s=>s[0]===el.value)[1]}`); if(el.value==="done") toast("🤖 Job done! +10 XP"); return refresh(); }
@@ -680,6 +741,17 @@ app.addEventListener("submit", async e=>{
   if (k==="habit") { const v=f.t.value.trim(); if(!v) return; P.habits.push({id:uid(),name:v}); saveP(); return render(); }
   if (k==="additem") { const v=f.t.value.trim(); if(!v) return; const s=f.dataset.slug; const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
     const r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:ME}); if(r.error) return toast("Could not save: "+r.error.message,true); return refresh(); }
+  if (k==="tell") {
+    const text=(J.drafts.tell||"").trim(), T=J.tell, idea=T.kind==="idea"; if(!text) return toast("Tell Jarvis something first.", true);
+    const b=f.querySelector("button"); if(b.disabled) return; b.disabled=true;
+    const first=text.split("\n")[0].trim(), name=first.length>80?first.slice(0,77).trimEnd()+"…":first;
+    const ask=idea ? "This is an idea, not a decided plan. Develop it: what it could become, what it needs (time, money, gear, people), what could go wrong, the questions Zara has to answer, and 3 next steps. Be honest if it is weak."
+      : "Do this as far as you can without Zara.";
+    const r=await sb.from("tasks").insert({title:(T.dept?T.dept+": ":"")+(idea?"Idea: ":"")+name,project:T.project||null,assigned_to:"Claude",created_by:ME,
+      details:`From Zara, in the Tell Jarvis box:\n${text}\n\n${ask} Finish in needs_approval. Prepare anything that sends, posts, spends, deletes or submits, but don't do it.`}).select().single();
+    if(r.error) { b.disabled=false; return toast("Could not save: "+r.error.message,true); }
+    await logTask(r.data.id, `told Jarvis: "${name}"`); delete J.drafts.tell; J.tell={kind:"do",project:"",dept:""};
+    toast("💬 Got it. Claude picks it up in its next daily run."); return refresh(); }
   if (k==="handoff") { const name=f.title.value.trim(); if(!name) return; const row={title:(f.dept.value?f.dept.value+": ":"")+name,details:f.details.value.trim(),assigned_to:f.to.value,created_by:ME,project:f.project.value||null,due:f.due.value||null};
     const r=await sb.from("tasks").insert(row).select().single(); if(r.error) return toast("Could not save: "+r.error.message,true);
     await logTask(r.data.id, `handed "${row.title}" to ${row.assigned_to}`); toast("🤝 Handed off to "+row.assigned_to); return refresh(); }
@@ -723,6 +795,8 @@ async function login(f){ const b=f.querySelector("button"); b.disabled=true; b.t
   const {error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.password.value}); if(error) loginScreen(error.message); }
 
 /* ---------------- boot ---------------- */
+setInterval(async ()=>{ if (!live || UI.tab!=="jarvis" || document.hidden) return; const lab=await loadLab(); if (!lab) return; D.lab=lab;
+  if (!document.activeElement?.matches("input,textarea,select")) render(); }, 3e5);
 let rt, live;
 async function refresh(){ try { await load(); render(); } catch(err) { app.innerHTML=`<div class="wrap"><h1 class="page">Could not load the hub</h1><p>${esc(err.message)}</p><p class="small">If you just signed up, check that your email is in the app_owners table.</p><button class="ghost" data-act="logout">Log out</button></div>`; } }
 sb.auth.onAuthStateChange((ev,session)=>{
