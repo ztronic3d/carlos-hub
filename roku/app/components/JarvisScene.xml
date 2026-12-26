@@ -5,29 +5,52 @@
     <children>
         <Poster id="ground" uri="pkg:/images/ground.jpg" width="1920" height="1080" />
         <Group id="stage">
-            <Label id="clock" translation="[96,50]" width="700" height="104" vertAlign="center" />
-            <Label id="date" translation="[1124,62]" width="700" height="80" horizAlign="right" vertAlign="center" />
+            <Label id="hello" translation="[72,48]" width="900" height="70" vertAlign="center" />
+            <Label id="clock" translation="[1348,38]" width="500" height="80" horizAlign="right" vertAlign="center" />
+            <Label id="date" translation="[1148,112]" width="700" height="46" horizAlign="right" vertAlign="center" />
 
-            <Group id="ring" translation="[140,176]">
-                <Poster id="core" uri="pkg:/images/core.png" width="760" height="760" />
-                <Poster id="spin" uri="pkg:/images/spin.png" width="760" height="760" scaleRotateCenter="[380,380]" />
+            <Poster uri="pkg:/images/projector.png" translation="[640,592]" width="640" height="330" />
+            <Group id="ball" translation="[770,286]" />
+            <Group id="ring" translation="[640,156]" opacity="0">
+                <Poster id="bandsA" uri="pkg:/images/bands-a.png" width="640" height="640" scaleRotateCenter="[320,320]" />
+                <Poster id="bandsB" uri="pkg:/images/bands-b.png" width="640" height="640" scaleRotateCenter="[320,320]" />
                 <Group id="minutes" />
                 <Group id="slices" />
-                <Label id="count" translation="[230,246]" width="300" height="170" horizAlign="center" vertAlign="center" />
-                <Label id="countText" translation="[230,442]" width="300" height="50" horizAlign="center" vertAlign="center" />
+                <Label id="count" translation="[200,216]" width="240" height="130" horizAlign="center" vertAlign="center" />
+                <Label id="countText" translation="[200,350]" width="240" height="46" horizAlign="center" vertAlign="center" />
             </Group>
 
-            <Group id="lists" translation="[1124,214]" />
+            <Group id="panels">
+                <Group id="needs" translation="[60,196]" opacity="0" />
+                <Group id="dates" translation="[60,560]" opacity="0" />
+                <Group id="working" translation="[1440,196]" opacity="0" />
+                <Group id="upNext" translation="[1440,560]" opacity="0" />
+            </Group>
 
-            <Rectangle translation="[96,956]" width="1728" height="2" color="0x24405AFF" />
-            <Rectangle translation="[96,954]" width="150" height="6" color="0xC4203AFF" />
-            <Group id="lab" translation="[96,978]" />
-            <Label id="status" translation="[924,978]" width="900" height="50" horizAlign="right" vertAlign="center" />
+            <Label id="say" translation="[460,900]" width="1000" height="64" horizAlign="center" vertAlign="center" />
+            <Group id="lab" translation="[72,992]" />
+            <Label id="status" translation="[1148,992]" width="700" height="50" horizAlign="right" vertAlign="center" />
         </Group>
 
-        <Animation id="spinner" duration="60" repeat="true" easeFunction="linear">
-            <FloatFieldInterpolator key="[0,1]" keyValue="[0,-6.2832]" fieldToInterp="spin.rotation" />
+        <Animation id="turnA" duration="26" repeat="true" easeFunction="linear">
+            <FloatFieldInterpolator key="[0,1]" keyValue="[0,-6.2832]" fieldToInterp="bandsA.rotation" />
         </Animation>
+        <Animation id="turnB" duration="40" repeat="true" easeFunction="linear">
+            <FloatFieldInterpolator key="[0,1]" keyValue="[0,6.2832]" fieldToInterp="bandsB.rotation" />
+        </Animation>
+        <!-- The ball weaves itself first, then the ring lights and the panels slide out of it. -->
+        <Animation id="open" duration="2.9" easeFunction="linear">
+            <FloatFieldInterpolator key="[0,0.25,0.6,1]" keyValue="[0,0,1,1]" fieldToInterp="ring.opacity" />
+            <FloatFieldInterpolator key="[0,0.58,0.76,1]" keyValue="[0,0,1,1]" fieldToInterp="needs.opacity" />
+            <Vector2DFieldInterpolator key="[0,0.58,0.76,1]" keyValue="[[130,196],[130,196],[60,196],[60,196]]" fieldToInterp="needs.translation" />
+            <FloatFieldInterpolator key="[0,0.66,0.84,1]" keyValue="[0,0,1,1]" fieldToInterp="working.opacity" />
+            <Vector2DFieldInterpolator key="[0,0.66,0.84,1]" keyValue="[[1370,196],[1370,196],[1440,196],[1440,196]]" fieldToInterp="working.translation" />
+            <FloatFieldInterpolator key="[0,0.74,0.92,1]" keyValue="[0,0,1,1]" fieldToInterp="dates.opacity" />
+            <Vector2DFieldInterpolator key="[0,0.74,0.92,1]" keyValue="[[130,560],[130,560],[60,560],[60,560]]" fieldToInterp="dates.translation" />
+            <FloatFieldInterpolator key="[0,0.82,1]" keyValue="[0,0,1]" fieldToInterp="upNext.opacity" />
+            <Vector2DFieldInterpolator key="[0,0.82,1]" keyValue="[[1370,560],[1370,560],[1440,560]]" fieldToInterp="upNext.translation" />
+        </Animation>
+        <Timer id="frame" duration="0.083" repeat="true" />
         <Timer id="tick" duration="2" repeat="true" />
         <!-- Never plays anything. Roku lets a Video node hold off the screensaver. -->
         <Video id="awake" visible="false" width="1" height="1" />

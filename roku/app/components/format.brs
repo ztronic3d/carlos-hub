@@ -84,3 +84,9 @@ function isoSeconds(iso as string) as integer
     end if
     return seconds
 end function
+
+function greeting(hour as integer) as string
+    if hour >= 5 and hour < 12 then return "Good morning"
+    if hour >= 12 and hour < 17 then return "Good afternoon"
+    return "Good evening"
+end function

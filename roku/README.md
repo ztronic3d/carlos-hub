@@ -2,7 +2,7 @@
 
 A private, read-only TV screen for Zara's Hub. It shows what needs you, what the AIs are doing, what's next, deadlines and the lab, and refreshes every minute.
 
-- **Gold** needs you, **cyan** an AI is working on it, **coral** stuck, **dim** quiet. The crimson ring turns only while an AI is working.
+- **Gold** needs you, **blue** an AI is working on it, **coral** stuck, **dim** quiet. The ball of light always turns; the thin bands around it turn only while an AI is working.
 - **OK** on the remote refreshes now. **Back** or **Home** leaves.
 - Nothing can be approved or changed from the TV.
 

@@ -1,27 +1,30 @@
-' Jarvis on the TV. Gold = needs you, cyan = an AI is working on it, coral = stuck, dim = quiet.
+' Jarvis on the TV, in the hub's Hologram look.
+' Gold = needs you, cyan = an AI is working on it, coral = stuck, dim = quiet.
 sub init()
-    m.color = { ice: "0xEAF7FFFF", mist: "0x9DBBD0FF", cyan: "0x62E0FFFF", gold: "0xFFC24BFF", coral: "0xFF7466FF", mint: "0x7BE3B4FF", quiet: "0x33597AFF" }
-    m.center = 380
+    m.color = { ice: "0xD9F6FFFF", bright: "0xF2FCFFFF", mist: "0x84B3C6FF", cyan: "0x58CFF2FF", gold: "0xFFC24BFF", coral: "0xFF7466FF", quiet: "0x2B6F8EFF" }
+    m.center = 320
     m.feed = invalid
     m.updatedAt = invalid
     m.problem = ""
     m.minuteShown = -1
+    m.busy = false
 
     m.stage = m.top.findNode("stage")
-    m.clock = styled("clock", 600, 92, m.color.ice)
-    m.date = styled("date", 500, 44, m.color.mist)
-    m.count = styled("count", 600, 156, m.color.ice)
-    m.countText = styled("countText", 500, 38, m.color.gold)
-    m.status = styled("status", 500, 34, m.color.mist)
+    m.hello = styled("hello", 300, 50, m.color.bright)
+    m.clock = styled("clock", 300, 66, m.color.bright)
+    m.date = styled("date", 500, 32, m.color.mist)
+    m.count = styled("count", 500, 112, m.color.bright)
+    m.countText = styled("countText", 500, 32, m.color.gold)
+    m.say = styled("say", 300, 42, m.color.ice)
+    m.status = styled("status", 500, 30, m.color.mist)
     m.slices = m.top.findNode("slices")
-    m.lists = m.top.findNode("lists")
+    m.panels = m.top.findNode("panels")
     m.lab = m.top.findNode("lab")
-    m.busy = false
-    m.spinner = m.top.findNode("spinner")
     m.top.findNode("awake").disableScreenSaver = true
 
     m.art = ParseJson(ReadAsciiFile("pkg:/images/art.json"))
     buildMinutes()
+    buildBall()
 
     m.tick = m.top.findNode("tick")
     m.tick.observeField("fire", "onTick")
@@ -40,7 +43,7 @@ sub init()
         m.feed = ParseJson(ReadAsciiFile("pkg:/data/sample.json"))
     end if
     onTick()
-    draw()
+    m.top.findNode("open").control = "start"
     m.top.setFocus(true)
 end sub
 
@@ -87,6 +90,41 @@ sub clear(group as object)
     group.removeChildrenIndex(group.getChildCount(), 0)
 end sub
 
+' ---------- the ball of light ----------
+' Every frame is loaded up front and shown in turn, so nothing loads while it moves.
+sub buildBall()
+    ball = m.top.findNode("ball")
+    m.frames = []
+    for i = 0 to 19
+        m.frames.push(ballFrame(ball, "weave-" + i.ToStr()))
+    end for
+    for i = 0 to 39
+        m.frames.push(ballFrame(ball, "ball-" + i.ToStr()))
+    end for
+    m.frameShown = 0
+    m.frameTimer = m.top.findNode("frame")
+    m.frameTimer.observeField("fire", "onFrame")
+    m.frameTimer.control = "start"
+end sub
+
+function ballFrame(ball as object, name as string) as object
+    picture = ball.createChild("Poster")
+    picture.loadSync = true
+    picture.width = 380
+    picture.height = 380
+    picture.uri = "pkg:/images/" + name + ".png"
+    picture.visible = false
+    return picture
+end function
+
+sub onFrame()
+    before = m.frameShown
+    m.frameShown = before + 1
+    if m.frameShown = 60 then m.frameShown = 20 ' the first 20 only weave it in
+    m.frames[m.frameShown].visible = true
+    m.frames[before].visible = false
+end sub
+
 ' ---------- the clock ----------
 sub buildMinutes()
     group = m.top.findNode("minutes")
@@ -102,10 +140,11 @@ sub onTick()
     if minute = m.minuteShown then return
     m.minuteShown = minute
     m.clock.text = clockText(moment)
+    m.hello.text = greeting(moment.GetHours()) + ", Zara"
     m.date.text = moment.GetWeekday() + ", " + monthShort(moment.GetMonth()) + " " + moment.GetDayOfMonth().ToStr()
     for i = 0 to 59
         color = m.color.quiet
-        if i <= minute then color = m.color.cyan
+        if i <= minute then color = m.color.ice
         m.minutes.getChild(i).blendColor = color
     end for
     ' Move everything a few pixels now and then so nothing sits still on the panel for hours.
@@ -143,27 +182,41 @@ end function
 
 ' ---------- drawing ----------
 sub draw()
-    if m.feed = invalid
-        feed = { projects: [], working: [], next: [], deadlines: [] }
+    m.panels.visible = m.feed <> invalid
+    feed = m.feed
+    if feed = invalid
+        feed = { projects: [], working: [] }
         m.count.text = ""
         m.countText.text = ""
+        m.say.text = m.problem
     else
-        feed = m.feed
         needs = whole(feed.needs_you)
         m.count.text = needs.ToStr()
         if needs = 0
             m.countText.text = "all clear"
-            m.countText.color = m.color.mint
+            m.countText.color = m.color.cyan
         else
             m.countText.text = plural(needs, "needs you", "need you")
             m.countText.color = m.color.gold
         end if
+        m.say.text = summary(needs, listOf(feed.projects))
     end if
     drawRing(listOf(feed.projects))
-    drawLists(feed)
+    if m.feed <> invalid then drawPanels(feed, whole(feed.needs_you))
     drawLab(feed.lab)
     drawStatus()
 end sub
+
+function summary(needs as integer, projects as object) as string
+    running = 0
+    for each project in projects
+        running = running + whole(project.working)
+    end for
+    text = "Nothing needs you."
+    if needs > 0 then text = needs.ToStr() + plural(needs, " thing needs you.", " things need you.")
+    if running = 0 then return text + " No AI is working right now."
+    return text + " " + running.ToStr() + plural(running, " AI job is running.", " AI jobs are running.")
+end function
 
 sub drawRing(projects as object)
     clear(m.slices)
@@ -182,23 +235,30 @@ sub drawRing(projects as object)
             color = m.color.gold
         else if stuck > 0
             color = m.color.coral
+        else if working > 0
+            color = m.color.cyan
         end if
-        lit = needs > 0 or stuck > 0
+        lit = needs > 0 or stuck > 0 or working > 0
         if lit then addArt(m.slices, "lit-" + slice, color) else addArt(m.slices, "dim-" + slice, color)
-        if working > 0
-            addArt(m.slices, "work-" + slice, m.color.cyan)
-            busy = true
-        end if
+        ' Gold or coral wins the big arc, so work going on there gets a thin one of its own.
+        if working > 0 and needs + stuck > 0 then addArt(m.slices, "work-" + slice, m.color.cyan)
+        if working > 0 then busy = true
 
         angle = i * 6.283185 / total
         labelColor = m.color.mist
-        if lit or working > 0 then labelColor = m.color.ice
+        if lit then labelColor = m.color.ice
         addProjectName(words(project.name), needs + stuck, angle, labelColor, color)
     end for
-    ' The crimson ring only turns while an AI really is working.
+    ' With 7, 8 or many projects a name sits where the top lines would run, so those stay short.
+    m.topLine = "top"
+    if total = 7 or total = 8 or total > 9 then m.topLine = "short"
+    ' The inner bands only turn while an AI really is working.
     if busy <> m.busy
         m.busy = busy
-        if busy then m.spinner.control = "start" else m.spinner.control = "stop"
+        command = "stop"
+        if busy then command = "start"
+        m.top.findNode("turnA").control = command
+        m.top.findNode("turnB").control = command
     end if
 end sub
 
@@ -212,90 +272,132 @@ sub addProjectName(name as string, count as integer, angle as float, color as st
     label.horizAlignment = "center"
     if sin(angle) > 0.2 then label.horizAlignment = "left"
     if sin(angle) < -0.2 then label.horizAlignment = "right"
-    label.translation = [x, y - 22 * cos(angle)]
+    label.translation = [x, y - 6 * cos(angle)]
     parts = [[name, color]]
     if count > 0 then parts.push([count.ToStr(), countColor])
     for each part in parts
         text = label.createChild("Label")
-        text.font = font(600, 36)
+        text.font = font(500, 32)
         text.color = part[1]
         text.text = part[0]
     end for
 end sub
 
-sub drawLists(feed as object)
-    clear(m.lists)
-    if m.feed = invalid
-        addText(m.lists, m.problem, 0, 250, 700, 600, 44, m.color.ice).wrap = true
-        m.lists.getChild(0).height = 200
-        return
-    end if
+' ---------- panels ----------
+sub drawPanels(feed as object, needs as integer)
+    waiting = []
+    for each project in listOf(feed.projects)
+        if whole(project.needs) > 0 then waiting.push(project)
+    end for
+    color = m.color.cyan
+    if needs > 0 then color = m.color.gold
+    panel = startPanel("needs", "Needs you", color)
+    y = 68
+    if needs = 0 then y = quietLine(panel, "Nothing right now", y)
+    for i = 0 to lesser(waiting.Count(), 4) - 1
+        addText(panel, words(waiting[i].name), 24, y, 300, 500, 36, m.color.bright)
+        addText(panel, whole(waiting[i].needs).ToStr(), 324, y, 72, 500, 36, m.color.gold, "right")
+        y = y + 50
+    end for
+    finishPanel(panel, y, color, "left-" + m.topLine)
 
-    y = heading("Working now", 0)
     working = listOf(feed.working)
-    if working.Count() = 0
-        addText(m.lists, "Nothing running", 0, y, 700, 500, 44, m.color.mist)
-        y = y + 66
-    end if
+    panel = startPanel("working", "Working now", m.color.cyan)
+    y = 68
+    if working.Count() = 0 then y = quietLine(panel, "Nothing running", y)
     for i = 0 to lesser(working.Count(), 2) - 1
-        job = working[i]
-        title = addText(m.lists, jobTitle(job), 0, y, 700, 600, 48, m.color.ice)
-        if working.Count() = 1
-            ' One job on its own has room for a second line.
-            title.height = 0
-            title.wrap = true
-            title.maxLines = 2
-            if title.boundingRect().height > 90 then y = y + 60
-        end if
-        by = words(job.who)
-        if words(job.project) <> "" then by = by + ", for " + words(job.project)
-        addText(m.lists, by, 0, y + 62, 700, 500, 36, m.color.cyan)
-        y = y + 122
+        by = words(working[i].who)
+        if words(working[i].project) <> "" then by = by + ", " + words(working[i].project)
+        y = twoLines(panel, jobTitle(working[i]), by, y, 2)
     end for
-
-    ' With two jobs running there is only room for two of the others.
-    room = 3
-    if working.Count() > 1 then room = 2
-    upNext = listOf(feed.next)
-    y = heading("Next up", y + 30)
-    if upNext.Count() = 0
-        row("Nothing waiting", "", y, m.color.mist)
-        y = y + 56
-    end if
-    for i = 0 to lesser(upNext.Count(), room) - 1
-        row(jobTitle(upNext[i]), words(upNext[i].project), y, m.color.ice)
-        y = y + 56
-    end for
+    finishPanel(panel, y, m.color.cyan, "right-" + m.topLine)
 
     deadlines = listOf(feed.deadlines)
-    y = heading("Deadlines", y + 30)
-    if deadlines.Count() = 0
-        row("Nothing coming up", "", y, m.color.mist)
-    end if
-    for i = 0 to lesser(deadlines.Count(), room) - 1
+    panel = startPanel("dates", "Deadlines", m.color.cyan)
+    y = 68
+    if deadlines.Count() = 0 then y = quietLine(panel, "Nothing coming up", y)
+    for i = 0 to lesser(deadlines.Count(), 3) - 1
         title = words(deadlines[i].title)
         if title = "" then title = words(deadlines[i].project)
-        row(title, deadlineText(words(deadlines[i].date)), y, m.color.ice)
-        y = y + 56
+        y = twoLines(panel, title, deadlineText(words(deadlines[i].date)), y, 1)
     end for
+    finishPanel(panel, y, m.color.cyan, "left-low")
+
+    upNext = listOf(feed.next)
+    panel = startPanel("upNext", "Next", m.color.cyan)
+    y = 68
+    if upNext.Count() = 0 then y = quietLine(panel, "Nothing waiting", y)
+    for i = 0 to lesser(upNext.Count(), 3) - 1
+        y = twoLines(panel, jobTitle(upNext[i]), words(upNext[i].project), y, 1)
+    end for
+    finishPanel(panel, y, m.color.cyan, "right-low")
+end sub
+
+function startPanel(id as string, title as string, color as string) as object
+    panel = m.top.findNode(id)
+    clear(panel)
+    glass = panel.createChild("Poster")
+    glass.uri = "pkg:/images/panel.png"
+    glass.width = 420
+    addText(panel, title, 24, 14, 372, 500, 32, color)
+    return panel
+end function
+
+function quietLine(panel as object, text as string, y as integer) as integer
+    addText(panel, text, 24, y, 372, 500, 36, m.color.mist)
+    return y + 50
+end function
+
+' A title with a quiet line under it. Returns where the next one starts.
+function twoLines(panel as object, title as string, under as string, y as integer, lines as integer) as integer
+    label = addText(panel, title, 24, y, 372, 500, 36, m.color.bright)
+    if lines > 1
+        label.height = 0
+        label.wrap = true
+        label.maxLines = lines
+        label.lineSpacing = 0
+        y = y + label.boundingRect().height
+    else
+        y = y + 44
+    end if
+    addText(panel, under, 24, y - 4, 372, 500, 30, m.color.mist)
+    return y + 44
+end function
+
+' Glass to fit the text, two corner brackets, and the line back to the ring.
+sub finishPanel(panel as object, bottom as integer, color as string, line as string)
+    tall = bottom + 18
+    panel.getChild(0).height = tall
+    bar(panel, 0, 0, 34, 2, color)
+    bar(panel, 0, 0, 2, 34, color)
+    bar(panel, 386, tall - 2, 34, 2, color)
+    bar(panel, 418, tall - 34, 2, 34, color)
+    picture = panel.createChild("Poster")
+    picture.uri = "pkg:/images/line-" + line + ".png"
+    picture.width = 240
+    picture.height = 70
+    if right(line, 3) = "low" then picture.height = 240
+    picture.blendColor = color
+    x = 416
+    if left(line, 5) = "right" then x = -236
+    picture.translation = [x, 36]
+    knot = 417
+    if x < 0 then knot = -4
+    bar(panel, knot, 36, 8, 8, color)
+end sub
+
+sub bar(parent as object, x as integer, y as integer, width as integer, height as integer, color as string)
+    piece = parent.createChild("Rectangle")
+    piece.translation = [x, y]
+    piece.width = width
+    piece.height = height
+    piece.color = color
 end sub
 
 function lesser(a as integer, b as integer) as integer
     if a < b then return a
     return b
 end function
-
-function heading(text as string, y as integer) as integer
-    addText(m.lists, text, 0, y, 700, 500, 34, m.color.mist)
-    return y + 50
-end function
-
-sub row(name as string, side as string, y as integer, color as string)
-    wide = 700
-    if side <> "" then wide = 440
-    addText(m.lists, name, 0, y, wide, 500, 40, color)
-    if side <> "" then addText(m.lists, side, 450, y, 250, 500, 36, m.color.mist, "right")
-end sub
 
 sub drawLab(lab as object)
     clear(m.lab)
@@ -318,13 +420,13 @@ sub drawLab(lab as object)
         dot.width = 20
         dot.height = 20
         text = line.createChild("Label")
-        text.font = font(500, 34)
+        text.font = font(500, 30)
         text.color = m.color.mist
         text.text = words(app.name)
         if old
             dot.blendColor = m.color.quiet
         else if app.up = true
-            dot.blendColor = m.color.mint
+            dot.blendColor = m.color.cyan
         else
             dot.blendColor = m.color.coral
             text.text = text.text + " is down"
@@ -333,7 +435,7 @@ sub drawLab(lab as object)
     end for
     if old
         text = line.createChild("Label")
-        text.font = font(500, 34)
+        text.font = font(500, 30)
         text.color = m.color.mist
         text.text = "Lab not reporting"
     end if
