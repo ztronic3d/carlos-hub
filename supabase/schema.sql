@@ -217,7 +217,7 @@ begin
         case when p.slug is null or p.slug in ('college','laptop') or t.title ~* '^\s*cfo\s*:' then null
           else left(regexp_replace(t.title, '^\s*(marketing|networking|building|troubleshooting|quality checks)\s*:\s*', '', 'i'), 90) end as title
       from public.tasks t left join public.projects p on p.slug = t.project
-      where t.id <> 1                                           -- task 1 is a standing note to the AIs
+      where t.id <> 1 and t.title !~* '^hire:'                  -- task 1 is a note to the AIs, "Hire:" is a suggestion
     ), needs as (
       select project from jobs where state = 'needs_approval' or (assigned_to = 'Zara' and state in ('todo','doing','blocked'))
       union all

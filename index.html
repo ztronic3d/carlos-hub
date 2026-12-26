@@ -95,7 +95,7 @@ details>summary{cursor:pointer;color:var(--cy);min-height:32px;font-weight:500}d
 .todo{list-style:none;margin:10px 0 0;padding:0;color:var(--muted)}.todo li{padding:5px 0 5px 24px;position:relative}.todo li:before{content:"";position:absolute;left:0;top:11px;width:11px;height:11px;border:1px solid var(--dim)}.todo b{font-weight:500}.todo li.on:before{background:var(--cy);border-color:var(--cy)}.todo li.at{color:#F6FDFF}.todo li.at:before{border-color:var(--cy);box-shadow:0 0 8px var(--cy)}
 /* the team around the core */
 .top.bare{min-height:96px;margin-bottom:10px}
-.team{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:34px;align-items:center}
+.team{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:34px;align-items:stretch}.side{display:flex;flex-direction:column;gap:20px;justify-content:space-between}.side .emp{margin:auto 0}.hires h3{font-size:19px}
 .map{position:relative;aspect-ratio:1.24;max-height:calc(100vh - 215px);width:100%;margin:auto}.map .slot{position:absolute;left:50%;top:47%;width:30%;height:auto;aspect-ratio:1;margin:0;transform:translate(-50%,-50%)}
 .web{position:absolute;inset:0;width:100%;height:100%}.web path{stroke:var(--rule);stroke-width:1;vector-effect:non-scaling-stroke}.web .work{stroke:var(--cy)}.web .gold{stroke:rgba(255,194,75,.5)}
 .node{position:absolute;transform:translate(-50%,-38px);width:150px;border:0;background:none;padding:0;color:var(--soft);display:flex;flex-direction:column;align-items:center;line-height:1.2}
@@ -174,6 +174,9 @@ const FIT = {"Claude":"planning, writing and checking","Claude Code":"code and t
 
 // A task's department is the word before the colon in its title ("CFO: one-page money plan"), so any AI can set it.
 const DEPTS = ["Marketing","Networking","CFO","Building","Troubleshooting","Quality checks"];
+/* A recommended employee is a task called "Hire: <role>": details say what they would do, result says why now.
+   It lives only in the corner of the AI team page, so it never counts as a job or as something that needs an OK. */
+const isHire = t => /^Hire:\s*\S/i.test(t.title), hireName = t => t.title.replace(/^Hire:\s*/i,"");
 const STANDING_NOTE = 1;                     // task 1 is a note to every AI, not a job
 const splitTitle = t => { const m=/^([^:]{2,20}):\s+(.+)$/s.exec(t.title); const d=m&&DEPTS.find(x=>x.toLowerCase()===m[1].trim().toLowerCase()); return d?{dept:d,name:m[2]}:{dept:"",name:t.title}; };
 const deptOf = t => splitTitle(t).dept || (t.assigned_to==="Claude Code"?"Building":t.project==="content"?"Marketing":"General");
@@ -252,7 +255,7 @@ function model(){
   const level = Math.floor(xp/100)+1;
   const dumpArr = P.dumpLines.split("\n").map(x=>x.trim()).filter(Boolean);
   const lv = [!!P.name.trim()&&P.vals.length>0, !!P.drain.trim(), !!P.fy3.trim(), dumpArr.length>0, P.q.every(Boolean), P.pb.some(b=>b.t.trim()), P.bl.length>0&&!!(P.nn[0]||"").trim(), P.booked.length>0, !!P.signed.trim()];
-  const approvals = D.tasks.filter(t=>t.status==="needs_approval");
+  const approvals = D.tasks.filter(t=>t.status==="needs_approval"&&!isHire(t));
   const mine = D.tasks.filter(t=>t.assigned_to===ME && ["todo","doing","blocked"].includes(t.status));
   const waiting = approvals.length + mine.length + open.length;
   return {approvals, mine, waiting, proj, itemsOf, open, projects, quests, top, xp, level, into:xp%100, dumpArr, lv, lvDone:lv.filter(Boolean).length};
@@ -383,7 +386,7 @@ function labState(){
 // "doing" only counts as working while the job has moved recently. An abandoned job must not look busy.
 const WORK_FRESH_MS = 2*60*60*1000;
 const isWorking = t => t.status==="doing" && Date.now()-new Date(t.updated_at)<WORK_FRESH_MS;
-const aiJobs = () => D.tasks.filter(t=>t.id!==STANDING_NOTE && t.assigned_to!==ME);
+const aiJobs = () => D.tasks.filter(t=>t.id!==STANDING_NOTE && !isHire(t) && t.assigned_to!==ME);
 const plural = (n,one,many) => `${n} ${n===1?one:many}`;
 const andList = a => a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a.at(-1);
 const says = p => [p.needs&&plural(p.needs,"thing needs you","things need you"),p.working&&plural(p.working,"job in progress","jobs in progress"),p.stuck&&plural(p.stuck,"job stuck","jobs stuck"),p.queued&&plural(p.queued,"job waiting","jobs waiting")].filter(Boolean).join(", ")||"quiet";
@@ -530,12 +533,14 @@ function ai(M){
       ${me.last?`<p class="small" style="margin-top:10px">Last finished: ${esc(jobName(me.last))}, ${dayOf(me.last.updated_at)}</p>`:""}
       ${me.ts.length>1||me.last?fold("emp-"+me.n,me.ts.length===1?"See the job":`All ${me.ts.length} jobs`,me.ts.map(jobLine).join("")):""}
       <div class="foot">${me.need?`<button class="link g" data-act="goto" data-k="task-${me.need.id}">${me.need===me.now?"Look at it":"One needs your OK"}</button>`:""}<button class="link" data-act="give" data-k="${me.n}">Give a task</button></div></section>`;
+  const hires=D.tasks.filter(t=>isHire(t)&&t.status==="needs_approval").sort((a,b)=>a.id-b.id).slice(0,3);
+  const hire = `<section class="pan hires"><h2>Recommended employees</h2>${undoBar()}${hires.map(t=>`<div class="job" id="ask-task-${t.id}"><h3>${esc(hireName(t))}</h3><p>${esc(t.details||"")}</p>${t.result?`<p class="small">${esc(t.result)}</p>`:""}<div class="row" style="margin-top:10px"><button class="btn sm" data-act="approve" data-k="task-${t.id}">Hire</button><button class="btn sm" data-act="drop" data-k="task-${t.id}">No thanks</button></div></div>`).join("")||"<p>None right now</p>"}</section>`;
   const others=D.agents.filter(a=>!/^(Claude|Zara|Carlos)/.test(a.name));
   return `${head("Your AI team",`${TEAM.length} roles, all done by Claude.${run?` The team ${run.what} ${run.label}.`:""}`,"")}
   <div class="team"><div><div class="map"><svg class="web" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${team.map(e=>{ const [x,y]=place(e.i); return `<path d="M50 47L${x} ${y}" class="${e.mood}"/>`; }).join("")}</svg>${slot}${team.map(node).join("")}</div>
-    ${moved.length?`<div class="passed"><p id="pass" aria-live="polite">${esc(moved.at(-1).text)}</p>${still()?"":`<button class="link" data-act="replay">Watch again</button>`}</div>`:`<p class="small" style="text-align:center">When work moves between them, you'll see it here.</p>`}</div>${who}</div>
+    ${moved.length?`<div class="passed"><p id="pass" aria-live="polite">${esc(moved.at(-1).text)}</p>${still()?"":`<button class="link" data-act="replay">Watch again</button>`}</div>`:`<p class="small" style="text-align:center">When work moves between them, you'll see it here.</p>`}</div><div class="side">${who}${hire}</div></div>
   <div class="stack" style="margin-top:26px">
-  ${fold("board","Move a job by hand",`<div class="lanes">${STATUSES.map(([k,l])=>{ const ts=D.tasks.filter(t=>t.status===k&&t.id!==STANDING_NOTE); return `<section><h2><span>${l}</span><span>${ts.length}</span></h2>${ts.map(t=>`<div class="job"><p>${esc(jobName(t))}</p><p class="small">${esc(worker(t)?.n||t.assigned_to)}, ${esc((M.proj(t.project)||{}).short||"Whole life")}</p><select class="field" style="margin-top:6px" data-task="${t.id}" aria-label="Move ${esc(t.title)}">${STATUSES.map(([s,n])=>`<option value="${s}" ${s===t.status?"selected":""}>${n}</option>`).join("")}</select></div>`).join("")}</section>`; }).join("")}</div>`,"pan")}
+  ${fold("board","Move a job by hand",`<div class="lanes">${STATUSES.map(([k,l])=>{ const ts=D.tasks.filter(t=>t.status===k&&t.id!==STANDING_NOTE&&!isHire(t)); return `<section><h2><span>${l}</span><span>${ts.length}</span></h2>${ts.map(t=>`<div class="job"><p>${esc(jobName(t))}</p><p class="small">${esc(worker(t)?.n||t.assigned_to)}, ${esc((M.proj(t.project)||{}).short||"Whole life")}</p><select class="field" style="margin-top:6px" data-task="${t.id}" aria-label="Move ${esc(t.title)}">${STATUSES.map(([s,n])=>`<option value="${s}" ${s===t.status?"selected":""}>${n}</option>`).join("")}</select></div>`).join("")}</section>`; }).join("")}</div>`,"pan")}
   ${fold("others","Your other AIs",others.map(a=>{ const ts=D.tasks.filter(t=>t.assigned_to===a.name&&t.status!=="done"); return `<div class="job"><h3>${esc(a.name)}</h3><p>${esc(a.good_at)}</p><p class="small">${esc(a.how_reached)}</p>${ts.map(jobLine).join("")}</div>`; }).join("")+`<p class="small" style="margin-top:10px">Upsy holds what Claude and Muse remember. <a href="https://upsy.ai" target="_blank" rel="noopener">Open Upsy</a></p>`,"pan")}
   ${fold("log","History",D.log.slice(0,25).map(l=>`<div class="li"><span>${esc(l.actor)} ${esc(l.note)}</span><span>${dayOf(l.created_at)}, ${timeOf(l.created_at)}</span></div>`).join("")||"<p>Nothing yet.</p>","pan")}</div>`;
 }
@@ -859,6 +864,7 @@ async function decide(key, kind){
     if (isTask) await logTask(row.id, log);
     const hand = !isTask && kind!=="did" ? await handOver(row, kind==="approve"?"Approved":note) : {};
     if (hand.msg) msg = hand.msg;
+    if (isTask && isHire(row)) msg = kind==="approve"?`${hireName(row)} is hired. Your team sets them up next.`:`Not hiring: ${hireName(row)}`;
     const before = Object.fromEntries(Object.keys(patch).map(k=>[k,row[k]]));
     J.undo = {table, id:row.id, before, at:r.data[0].updated_at, title, msg, key, note, hand:hand.undo}; J.change=""; delete J.drafts[key];
     await foldAway("ask-"+key); await refresh(); hand.err ? toast(hand.err, true) : toast(msg);
