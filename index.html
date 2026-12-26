@@ -5,9 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex,nofollow">
 <title>Zara's Hub</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="theme-color" content="#070D18">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&family=Manrope:wght@400;500;600;700&family=Saira+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="config.js"></script>
 <style>
 :root{--cream:#F4EDE6;--paper:#FBF7F3;--blush:#EFE2DA;--rule:#DCCBC1;--line:#CDB9AE;--ink:#2A1A1C;--soft:#4A3437;--muted:#6B5457;--wine:#8E2A31;--wine2:#5E1419;--ox:#3B1216;--onox:#F4E9E4;--onox2:#D9BFB9;--gold:#E7C766;--goldink:#3A2A08;--butter:#F3E3B5}
@@ -87,6 +92,42 @@ body.calm .wave,body.calm .toast{animation:none}
 .ask{padding:16px 0;border-bottom:1px solid var(--rule)}.ask:last-child{border-bottom:0;padding-bottom:0}
 .ask p,.job p{overflow-wrap:anywhere}
 .job{padding:10px 0;border-bottom:1px solid var(--rule)}.job:last-child{border-bottom:0}
+/* Jarvis tab: the same page parts, recoloured by overriding the tokens above */
+body.jv{--cream:#070D18;--paper:rgba(16,34,54,.72);--blush:#12283E;--rule:#1E4059;--line:#2C5B7A;--ink:#EAF7FF;--soft:#C3DCEA;--muted:#9CBED2;--wine:#62E0FF;--wine2:#A5EEFF;--ox:#EAF7FF;--onox:#EAF7FF;--onox2:#9CBED2;--gold:#FFC24B;--goldink:#2B1900;--butter:#33270F;--crimson:#C4203A;--coral:#FF7466;--quiet:#2D5C78;
+  font-family:"Saira Semi Condensed",system-ui,sans-serif;background:radial-gradient(900px 700px at 24% 300px,#0D3350,transparent 70%),radial-gradient(900px 700px at 100% 0,#3E0C1A,transparent 65%),var(--cream) fixed}
+body.jv.easy{font-family:"Atkinson Hyperlegible",Verdana,sans-serif}
+body.jv .serif,body.jv h1.page{font-family:inherit;font-weight:600}
+body.jv .tab{background:transparent;color:var(--soft);border-color:transparent;border-radius:6px}
+body.jv .tab.on{background:var(--crimson);color:#fff}
+body.jv .hqs,body.jv .tagline{display:none}
+body.jv .btn{background:var(--gold);color:var(--goldink);border-radius:6px}
+body.jv .ghost{border-radius:6px;border-color:#4C86A6}
+body.jv .p-need{background:var(--crimson);color:#fff}body.jv .p-clear{background:#12392F;color:#8FF0C6}body.jv .p-soon{background:var(--coral);color:#2B0703}body.jv .p-later{background:#12324A;color:#CDEBFA}body.jv .p-past{background:#1A2B3B;color:var(--muted)}
+body.jv .chip{border-radius:6px}body.jv .chip[aria-pressed="true"]{color:#04202B}
+body.jv .field{background:#0A1A2A;color:var(--ink);border-radius:6px}body.jv .field::placeholder{color:#8FB2C6}
+body.jv .banner{color:#FFE3AC}
+body.jv .card{border-radius:4px;clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px))}
+body.jv .toast{background:#EAF7FF;color:#0B1A28}body.jv .toast.err{background:var(--coral);color:#2B0703}
+body.jv input,body.jv select{color-scheme:dark}
+.hud{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px 48px;align-items:start;grid-template-areas:"ring hello" "side tell" "side main";grid-template-rows:auto auto 1fr}
+.hud>.hello{grid-area:hello;align-self:center}.hud>.ringbox{grid-area:ring}.hud>.tell{grid-area:tell}.hud>.main{grid-area:main}.hud>.side{grid-area:side}
+.hello h1{font-size:clamp(30px,4vw,44px);line-height:1.1;font-weight:600;margin:0 0 8px}.hello p{font-size:18px;color:var(--soft);margin:0 0 14px;max-width:60ch}
+.tell{border:1.5px solid var(--wine);border-radius:6px;background:#0A1A2A;box-shadow:0 0 36px rgba(98,224,255,.16);padding:16px}
+.step{display:block;width:100%;max-width:60ch;text-align:left;background:linear-gradient(90deg,rgba(255,194,75,.16),rgba(255,194,75,.04));border:0;border-left:4px solid var(--gold);padding:12px 16px;margin:0 0 16px;font-size:18px;font-weight:600;min-height:44px}.step span{display:block;font-size:14px;font-weight:500;color:var(--gold)}
+.job.new{border-left:3px solid var(--wine);padding-left:12px}
+.live{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--muted)}.live i{width:9px;height:9px;border-radius:50%;background:var(--coral)}.live.on i{background:#7BE3B4}
+.hud h2{font-size:26px;font-weight:600;margin:0 0 4px}
+.hud .main .ask{border:0;border-left:4px solid #4C86A6;padding:12px 0 12px 18px;margin-top:16px}.hud .main .ask.ok{border-color:var(--gold);background:linear-gradient(90deg,rgba(255,194,75,.13),rgba(255,194,75,0) 60%)}
+.ring{width:100%;max-width:560px;display:block;margin:0 auto;overflow:visible}.ring [data-hq]{cursor:pointer}.ring [data-hq]:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.key{display:flex;gap:8px 18px;justify-content:center;flex-wrap:wrap;font-size:14px;color:var(--muted);margin-top:6px}.key i{display:inline-block;width:18px;height:5px;border-radius:3px;margin-right:7px;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes breathe{50%{opacity:.45}}@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@keyframes flash{0%,60%{opacity:1}100%{opacity:0}}@keyframes rise{from{opacity:0}to{opacity:1}}
+.ring .scan{animation:spin 16s linear infinite}.ring .busy{animation:breathe 2.4s ease-in-out infinite}
+.ring.boot .arc{stroke-dasharray:1;animation:draw .9s ease-out both}.ring.boot .late{animation:rise .5s .7s ease-out both}
+.ring .flash{animation:flash 2.6s ease-out both}
+body.calm .ring *{animation:none!important}body.calm .ring .flash{opacity:0}
+@media (prefers-reduced-motion:reduce){.ring *{animation:none!important}.ring .flash{opacity:0}}
+@media (max-width:860px){.hud{grid-template-columns:minmax(0,1fr);grid-template-areas:"hello" "ring" "tell" "main" "side";grid-template-rows:none}.hud>.hello{padding-top:0}
+  body.jv .wrap{padding-top:12px}body.jv header .row,body.jv nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}body.jv nav .tab,body.jv header .tab,body.jv header .pill{flex:none}body.jv header .brand{display:none}}
 .login{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
 @media (max-width:860px){.login{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -142,7 +183,9 @@ const DEFAULT_P = () => ({name:"Zara",vals:[],drain:"",fy3:"",fyMsg:"",dumpLines
 let P = DEFAULT_P();
 let profileOK = true;                       // false until the hub_profile table exists: then saves stay in this browser
 const UI = Object.assign({tab:"home",proj:"",low:false,easy:false,calm:false,month:0,toast:"",toastErr:false}, JSON.parse(localStorage.getItem("zh-ui")||"{}"));
-let J = {dept:"", all:false, change:"", drafts:{}, undo:null, tell:{kind:"do",project:"",dept:""}};   // Jarvis page: filters, half-typed text, last decision
+// When Zara last had the Jarvis page open on this device, so it can mark what happened since
+let lastSeen = localStorage.getItem("zh-seen") || "";
+let J = {boot:true, flash:new Set(), live:false, at:null, dept:"", all:false, change:"", drafts:{}, undo:null, tell:{kind:"do",project:"",dept:""}};   // Jarvis page: filters, half-typed text, last decision
 let timer = {left:1500,run:false,iv:null};
 const saveUI = () => localStorage.setItem("zh-ui", JSON.stringify({tab:UI.tab,proj:UI.proj,low:UI.low,easy:UI.easy,calm:UI.calm}));
 
@@ -158,6 +201,8 @@ async function load(){
     loadLab()
   ]);
   const err = [p,d,i,t,l,a].find(r=>r.error); if (err) throw err.error;
+  if (D.tasks.length) { const was=new Map(D.tasks.map(x=>[x.id,x.updated_at])); t.data.filter(x=>was.get(x.id)!==x.updated_at&&x.project).forEach(x=>J.flash.add(x.project)); }
+  J.at = new Date();
   D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data,lab};
   if (h.error) { profileOK = false; P = {...DEFAULT_P(), ...JSON.parse(localStorage.getItem("zh-profile")||"{}")}; }
   else {
@@ -213,7 +258,7 @@ const TABS = [["check","🎮 Stat Check"],["home","Home"],["jarvis","🤖 Jarvis
 function shell(M, body){
   return `<div class="wrap">
   <header class="row" style="justify-content:space-between;border-bottom:1px solid var(--rule);padding-bottom:16px;gap:14px">
-    <div class="row" style="align-items:baseline;gap:12px"><span class="serif" style="font-size:26px;font-weight:600;color:var(--ox)">Zara's <span class="it">Hub</span></span><span class="small" style="font-size:14px">every project, every deadline, every AI job</span></div>
+    <div class="row brand" style="align-items:baseline;gap:12px"><span class="serif" style="font-size:26px;font-weight:600;color:var(--ox)">Zara's <span class="it">Hub</span></span><span class="small tagline" style="font-size:14px">every project, every deadline, every AI job</span></div>
     <div class="row">
       <span class="pill p-need" style="padding:10px 14px;font-size:14px">⭐ Level ${M.level} · ${M.xp} XP</span>
       <button class="tab ${UI.easy?"on":""}" data-act="easy" aria-pressed="${UI.easy}">Aa Easy reading</button>
@@ -223,7 +268,7 @@ function shell(M, body){
     </div>
   </header>
   <nav aria-label="Hub sections" class="row" style="margin:16px 0 8px">${TABS.map(([k,l])=>`<button class="tab ${UI.tab===k?"on":""}" data-tab="${k}" ${UI.tab===k?'aria-current="page"':""}>${l}</button>`).join("")}</nav>
-  <nav aria-label="Project HQs" class="row" style="gap:6px;margin:0 0 24px"><span class="small" style="font-weight:700;font-size:13px;margin-right:4px">Your HQs</span>${D.projects.map(p=>`<button class="tab ${UI.tab==="proj"&&UI.proj===p.slug?"on":""}" data-hq="${esc(p.slug)}">${esc(p.short)}</button>`).join("")}</nav>
+  <nav aria-label="Project HQs" class="row hqs" style="gap:6px;margin:0 0 24px"><span class="small" style="font-weight:700;font-size:13px;margin-right:4px">Your HQs</span>${D.projects.map(p=>`<button class="tab ${UI.tab==="proj"&&UI.proj===p.slug?"on":""}" data-hq="${esc(p.slug)}">${esc(p.short)}</button>`).join("")}</nav>
   ${UI.low?`<div class="banner" role="status">🔋 Low-energy day. Today is just your frog, one easy win and your non-negotiables: ${esc(P.nn.filter(x=>x.trim()).join(", ").toLowerCase()||"whatever you can manage")}. Doing only these still counts as a win. Nothing else is lost, it just waits.</div>`:""}
   ${!profileOK?`<div class="banner" role="status">Your Stat Check, habits and side quests are saving in this browser only until the database update is approved. Your projects and AI board save as normal.</div>`:""}
   ${body}
@@ -285,20 +330,82 @@ function labCard(){
   const ago = min<1?"just now":min<60?`${min} min ago`:min<1440?`${Math.round(min/60)} h ago`:`${Math.round(min/1440)} days ago`;
   const apps = Array.isArray(r.apps)?r.apps:[], down = apps.filter(a=>!a.up);
   const num = v => Number.isFinite(+v)?+v:"?";
-  return `<h2 class="serif" style="font-size:28px;font-weight:400;margin:34px 0 10px;color:var(--ox)">Your lab</h2><section class="card">
+  return `<section class="card" style="margin-top:18px"><h2 style="margin-bottom:10px">Your lab</h2>
     <p style="margin:0 0 10px;font-weight:700">${late?"⚠️ The HP has gone quiet. It may be asleep, off or offline.":down.length?`⚠️ ${esc(down.map(a=>a.name).join(", "))} ${down.length===1?"is":"are"} down.`:"✅ Everything is running."}</p>
     <div class="row">${apps.map(a=>`<span class="pill ${late?"p-past":a.up?"p-clear":"p-soon"}">${esc(a.name)}: ${late?"unknown":a.up?"up":"down"}</span>`).join("")}</div>
     <p class="small" style="margin:10px 0 0">Last report ${ago} · ${num(r.ram_free_gb)} of ${num(r.ram_total_gb)} GB memory free · ${num(r.disk_free_gb)} GB disk free</p></section>`;
 }
+// "doing" only counts as working while the job has moved recently. An abandoned job must not look busy.
+const WORK_FRESH_MS = 2*60*60*1000;
+const isWorking = t => t.status==="doing" && Date.now()-new Date(t.updated_at)<WORK_FRESH_MS;
+const aiJobs = () => D.tasks.filter(t=>t.id!==STANDING_NOTE && t.assigned_to!==ME);
+const plural = (n,one,many) => `${n} ${n===1?one:many}`;
+function ringState(M){
+  return D.projects.map(p=>{ const ts=aiJobs().filter(t=>t.project===p.slug);
+    return {slug:p.slug, name:p.short, needs:M.approvals.concat(M.mine,M.open).filter(x=>x.project===p.slug).length,
+      working:ts.filter(isWorking).length, stuck:ts.filter(t=>t.status==="blocked").length, queued:ts.filter(t=>t.status==="todo"||(t.status==="doing"&&!isWorking(t))).length}; });
+}
+/* The ring: one piece per project. Gold = needs Zara, coral = stuck, dim = quiet. A blue inner arc = an AI is
+   working on it now. Small lines count what needs Zara. The fine inner marks are the minutes of the hour. */
+function ring(M){
+  const ps=ringState(M), n=ps.length||1, R=150, PAD=78, S=2*(R+PAD), c=S/2, step=360/n, busy=ps.some(p=>p.working);
+  const pt=(rad,a)=>[c+rad*Math.sin(a*Math.PI/180), c-rad*Math.cos(a*Math.PI/180)].map(v=>+v.toFixed(2));
+  const arc=(rad,a,b)=>`M${pt(rad,a)}A${rad} ${rad} 0 ${b-a>180?1:0} 1 ${pt(rad,b)}`;
+  const min=nowNY().getMinutes();
+  const mins=[...Array(60)].map((_,i)=>`<path d="M${pt(106,i*6)}L${pt(i%5?101:96,i*6)}" stroke="${i<=min?"#9BEBFF":"#285069"}" stroke-width="${i%5?1.4:2.4}"/>`).join("");
+  const parts=ps.map((p,i)=>{ const a=i*step-step/2+2.5, b=(i+1)*step-step/2-2.5, m=(a+b)/2, lit=p.needs||p.stuck, col=p.needs?"var(--gold)":p.stuck?"var(--coral)":"var(--quiet)", sx=Math.sin(m*Math.PI/180);
+    const says=[p.needs&&plural(p.needs,"thing needs you","things need you"),p.working&&plural(p.working,"job in progress","jobs in progress"),p.stuck&&plural(p.stuck,"job stuck","jobs stuck"),p.queued&&plural(p.queued,"job waiting","jobs waiting")].filter(Boolean).join(", ")||"quiet";
+    const marks=Math.min(p.needs,Math.max(1,Math.floor((step-8)/4.6))), [x,y]=pt(R+20,m);
+    return `<g data-hq="${esc(p.slug)}" role="link" tabindex="0" aria-label="${esc(p.name)}: ${says}"><title>${esc(p.name)}: ${says}</title>
+      <path d="${arc(R-8,a,b)}" stroke="transparent" stroke-width="52"/>
+      ${lit?`<path class="late" d="${arc(R,a,b)}" stroke="${col}" stroke-width="28" opacity=".55" filter="url(#glow)"/>`:""}
+      <path class="arc" pathLength="1" d="${arc(R,a,b)}" stroke="${col}" stroke-width="${lit?12:5}"/>
+      ${p.working?`<g class="busy"><path d="${arc(R-13,a,b)}" stroke="var(--wine)" stroke-width="14" opacity=".5" filter="url(#glow)"/><path d="${arc(R-13,a,b)}" stroke="var(--wine)" stroke-width="5"/></g>`:""}
+      ${[...Array(marks)].map((_,j)=>{const t=m+(j-(marks-1)/2)*4.6; return `<path class="late" d="M${pt(R-20,t)}L${pt(R-32,t)}" stroke="${col}" stroke-width="3.6" stroke-linecap="round"/>`;}).join("")}
+      ${J.flash.has(p.slug)?`<path class="flash" d="${arc(R+11,a,b)}" stroke="#EAF7FF" stroke-width="4"/>`:""}
+      <text x="${x}" y="${(y+5-Math.cos(m*Math.PI/180)*5).toFixed(1)}" text-anchor="${Math.abs(sx)<.2?"middle":sx>0?"start":"end"}" font-size="15.5" font-weight="${lit||p.working?600:500}" fill="${lit||p.working?"var(--ink)":"var(--muted)"}">${esc(p.name)}</text></g>`; }).join("");
+  return `<svg class="ring ${J.boot?"boot":""}" viewBox="0 34 ${S} ${S-68}" fill="none" role="group" aria-label="Your projects"><defs>
+    <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="${S}" height="${S}"><feGaussianBlur stdDeviation="13"/></filter>
+    <radialGradient id="core"><stop offset="0" stop-color="#2AA9D8" stop-opacity=".62"/><stop offset=".62" stop-color="#14557A" stop-opacity=".5"/><stop offset="1" stop-color="#14557A" stop-opacity="0"/></radialGradient></defs>
+    <circle cx="${c}" cy="${c}" r="112" fill="url(#core)"/>${mins}
+    <g ${busy?`class="scan" style="transform-origin:${c}px ${c}px"`:""}>${[0,120,240].map(a=>`<path d="${arc(87,a+8,a+78)}" stroke="var(--crimson)" stroke-width="3"/><path d="${arc(87,a+84,a+112)}" stroke="#3E86A8" stroke-width="3"/>`).join("")}</g>
+    ${parts}
+    <text x="${c}" y="${c+16}" text-anchor="middle" font-size="84" font-weight="600" fill="var(--ink)">${M.waiting}</text>
+    <text x="${c}" y="${c+42}" text-anchor="middle" font-size="18" font-weight="600" fill="var(--gold)">${M.waiting===1?"needs you":M.waiting?"need you":"all clear"}</text></svg>
+  <div class="key"><span><i style="background:var(--gold)"></i>needs you</span><span><i style="background:var(--wine)"></i>working now</span><span><i style="background:var(--coral)"></i>stuck</span><span><i style="background:var(--quiet)"></i>quiet</span></div>`;
+}
+const andList = a => a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a.at(-1);
+function status(M){
+  const work=aiJobs().filter(isWorking), lined=aiJobs().filter(t=>t.status==="todo").length, asks=M.open.length+M.mine.length;
+  const you=[M.approvals.length&&plural(M.approvals.length,"finished job to check","finished jobs to check"),asks&&plural(asks,"question or to-do","questions and to-dos")].filter(Boolean);
+  return `${you.length?`You have ${andList(you)}.`:"Nothing needs you."} ${work.length?`${andList([...new Set(work.map(t=>t.assigned_to))])} ${work.length===1?"is":"are"} working on ${andList(work.slice(0,2).map(t=>jobName(t).replace(/[.?!]+$/,"")))}${work.length>2?" and more":""}.`:`No AI is working right now${lined?`. ${plural(lined,"job is","jobs are")} lined up`:""}.`}`;
+}
+/* Voice, free and built into the browser: reads the status out loud, and listens where the browser supports it. */
+const Mic = window.SpeechRecognition||window.webkitSpeechRecognition, canSpeak = "speechSynthesis" in window;
+function speakBrief(){
+  if (J.speaking) { speechSynthesis.cancel(); J.speaking=false; return render(); }
+  const M=model(), nx=D.deadlines.find(x=>days(x.date)>=0);
+  const u=new SpeechSynthesisUtterance(`${greeting()}, ${P.name||ME}. ${J.live?"":`I'm not connected right now, so this may be out of date. `}${status(M)} ${M.approvals.length?`To check: ${andList(M.approvals.slice(0,3).map(jobName))}.`:""} ${nx?`Your next deadline is ${nx.label}, ${new Date(nx.date+"T12:00:00").toLocaleDateString("en-US",{month:"long",day:"numeric"})}.`:""}`);
+  u.lang="en-US"; u.onend=u.onerror=()=>{ if(!J.speaking) return; J.speaking=false; calmRender(); };
+  J.speaking=true; speechSynthesis.cancel(); speechSynthesis.speak(u); render();
+}
+function toggleMic(){
+  if (J.mic) return J.mic.stop();
+  const m=new Mic(), start=(J.drafts.tell||"").trim(); m.lang="en-US"; m.interimResults=true; m.continuous=true;
+  m.onresult=e=>{ J.drafts.tell=(start?start+" ":"")+[...e.results].map(x=>x[0].transcript).join("").trim(); const b=document.querySelector('[data-draft="tell"]'); if(b) b.value=J.drafts.tell; };
+  m.onerror=e=>{ if(e.error!=="aborted"&&e.error!=="no-speech") toast(e.error==="not-allowed"?"Allow the microphone for this site, then try again.":"The microphone didn't work here. Use the mic on your keyboard.", true); };
+  m.onend=()=>{ J.mic=null; if (UI.tab==="jarvis") render(); };
+  J.mic=m; try { m.start(); } catch { J.mic=null; } render();
+}
 function tellBox(){
   const T=J.tell, opt=(v,l,cur)=>`<option value="${esc(v)}" ${v===cur?"selected":""}>${esc(l)}</option>`;
-  return `<section class="dark" style="margin-bottom:18px"><h2 class="lbl">💬 Tell Jarvis</h2><form data-form="tell">
-    <textarea class="field" rows="3" data-draft="tell" aria-label="What do you want to tell Jarvis?" placeholder="Type it, or tap the mic on your phone's keyboard and talk">${esc(J.drafts.tell||"")}</textarea>
+  return `<section class="tell"><h2 style="margin-bottom:10px">Tell Jarvis</h2><form data-form="tell">
+    <textarea class="field" rows="3" data-draft="tell" aria-label="What do you want to tell Jarvis?" placeholder="Type or say a job or an idea">${esc(J.drafts.tell||"")}</textarea>
     <div class="row" style="align-items:flex-end;margin-top:10px">
       <label class="f" style="flex:1 1 150px">What is it?<select class="field" data-tell="kind">${opt("do","A job to do",T.kind)}${opt("idea","An idea to develop",T.kind)}</select></label>
       <label class="f" style="flex:1 1 150px">Project<select class="field" data-tell="project">${opt("","Whole life",T.project)}${D.projects.map(p=>opt(p.slug,p.short,T.project)).join("")}</select></label>
       <label class="f" style="flex:1 1 150px">Department<select class="field" data-tell="dept">${opt("","Jarvis picks",T.dept)}${DEPTS.map(d=>opt(d,d,T.dept)).join("")}</select></label></div>
-    <button class="btn gold">Send to Jarvis</button>
+    <div class="row"><button class="btn gold">Send to Jarvis</button>${Mic?`<button type="button" class="ghost" data-act="mic" aria-pressed="${!!J.mic}">${J.mic?"Stop listening":"Talk"}</button>`:""}</div>
     <p class="small" style="margin:10px 0 0">Claude picks this up in its next daily run. For an answer right now, talk to Claude in the Claude app.</p></form></section>`;
 }
 
@@ -306,25 +413,25 @@ function jarvis(M){
   const tag = x => `<span class="pill p-later">${esc((M.proj(x.project)||{}).short||"Whole life")}</span>`;
   const box = (key,label,ph,btn) => `<label class="f" style="margin:10px 0 8px">${label}<textarea class="field" rows="2" data-draft="${key}" placeholder="${ph}">${esc(J.drafts[key]||"")}</textarea></label><button class="btn" data-act="reply" data-k="${key}">${btn}</button>`;
   const btns = (key,main,change) => `<div class="row" style="margin-top:10px">${main}<button class="ghost" data-act="change" data-k="${key}" aria-expanded="${J.change===key}">${change}</button></div>`;
-  const approvals = M.approvals.map(t=>{ const k="task-"+t.id; return `<div class="ask">
+  const approvals = M.approvals.map(t=>{ const k="task-"+t.id; return `<div class="ask ok" id="ask-${k}">
     <div class="row">${tag(t)}<span class="pill p-need">${esc(deptOf(t))}</span><span class="small">from ${esc(t.assigned_to)}</span></div>
     <p style="margin:8px 0 6px;font-weight:700">${esc(jobName(t))}</p>
     <p style="margin:0;font-size:14px;white-space:pre-line">${linkify(t.result||"No result was written. Ask for one with Change.")}</p>
     ${t.details?`<details><summary>What was asked</summary><p style="margin:8px 0 0;white-space:pre-line">${linkify(t.details)}</p></details>`:""}
     ${btns(k,`<button class="btn" data-act="approve" data-k="${k}">Approve</button>`,"Change")}
     ${J.change===k?`${box(k,"What should change?","Make the captions shorter","Send it back")} <button class="ghost" data-act="drop" data-k="${k}">No, drop this job</button>`:""}</div>`; });
-  const asks = M.open.map(i=>{ const k="item-"+i.id, ok=/^approve\b/i.test(i.question), q=/\?|^(decide|pick|choose|name|find out)\b/i.test(i.question); return `<div class="ask">
+  const asks = M.open.map(i=>{ const k="item-"+i.id, ok=/^approve\b/i.test(i.question), q=/\?|^(decide|pick|choose|name|find out)\b/i.test(i.question); return `<div class="ask" id="ask-${k}">
     <div class="row">${tag(i)}<span class="small">asked by ${esc(i.asked_by)}${i.notes?" · "+esc(i.notes):""}</span></div>
     <p style="margin:8px 0 0;font-weight:700">${esc(i.question)}</p>
     ${q&&!ok?`<div class="row" style="margin-top:10px"><button class="btn" data-act="change" data-k="${k}" aria-expanded="${J.change===k}">Answer</button><button class="ghost" data-act="did" data-k="${k}">Already done</button></div>`
       :btns(k,ok?`<button class="btn" data-act="approve" data-k="${k}">Approve</button>`:`<button class="btn" data-act="did" data-k="${k}">Done</button>`,ok?"Change":"Add a note")}
     ${J.change===k?box(k,ok?"What should change?":q?"Your answer":"Your note (saving it closes this one)","Type it here","Save"):""}</div>`; });
-  const mine = M.mine.map(t=>`<div class="ask"><div class="row">${tag(t)}<span class="small">from ${esc(t.created_by)}${t.due?" · due "+when(t.due):""}</span></div>
+  const mine = M.mine.map(t=>`<div class="ask" id="ask-task-${t.id}"><div class="row">${tag(t)}<span class="small">from ${esc(t.created_by)}${t.due?" · due "+when(t.due):""}</span></div>
     <p style="margin:8px 0 0;font-weight:700">${esc(jobName(t))}</p>${t.details?`<p style="margin:6px 0 0;font-size:14px;white-space:pre-line">${linkify(t.details)}</p>`:""}
     <div class="row" style="margin-top:10px"><button class="btn" data-act="did" data-k="task-${t.id}">Done</button></div></div>`);
   const rest = [...mine,...asks], shown = J.all?rest:rest.slice(0,UI.low?2:5);
 
-  const jobs = D.tasks.filter(t=>t.id!==STANDING_NOTE && t.assigned_to!==ME);
+  const jobs = aiJobs();
   const used = [...DEPTS,"General"].filter(d=>jobs.some(t=>deptOf(t)===d));
   const picked = used.includes(J.dept)?J.dept:"";
   const vis = jobs.filter(t=>!picked||deptOf(t)===picked);
@@ -340,22 +447,34 @@ function jarvis(M){
       ${part("✅ Finished",by("done").filter(t=>!dropped(t)).slice(0,5).map(t=>line(t,dayOf(t.updated_at),true)).join(""))}
       ${part("👀 Waiting for your OK",by("needs_approval").map(t=>line(t)).join(""))}
       ${part("🚧 Stuck",by("blocked").map(t=>line(t,"",true)).join(""))}
-      ${part("➡️ What's next",next.map(t=>line(t,[t.status==="doing"?"working on it":"",t.due?"due "+when(t.due):""].filter(Boolean).join(" · "))).join(""))}
+      ${part("➡️ What's next",next.map(t=>line(t,[isWorking(t)?"working now":t.status==="doing"?"started, not finished":"",t.due?"due "+when(t.due):""].filter(Boolean).join(" · "))).join(""))}
       ${part("✖️ Dropped",by("done").filter(dropped).slice(0,3).map(t=>line(t,dayOf(t.updated_at))).join(""))}</section>`;
   }).join("");
-  return `<h1 class="page">Your <span class="it">Jarvis</span></h1><p class="sub">Say yes, change it, or answer. Then see what your AIs have done.</p>
+  const time = d => new Date(d).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:TZ});
+  const isNew = l => lastSeen && l.actor!==ME && l.created_at>lastSeen;
+  const fresh = D.log.filter(isNew).length;
+  const latest = D.log.slice(0,Math.max(5,Math.min(fresh,10))).map(l=>`<div class="job ${isNew(l)?"new":""}"><p style="margin:0;font-size:14px"><strong>${esc(l.actor)}</strong> ${esc(l.note)}</p><p class="small" style="margin:2px 0 0">${dayOf(l.created_at)}, ${time(l.created_at)}</p></div>`).join("");
+  // One clear next step: a finished job first, then whatever has a date, then the oldest question
+  const step = M.approvals.at(-1) ? ["task-"+M.approvals.at(-1).id, "Check "+jobName(M.approvals.at(-1))] : M.mine[0] ? ["task-"+M.mine[0].id, jobName(M.mine[0])] : M.open[0] ? ["item-"+M.open[0].id, M.open[0].question] : null;
+  return `<div class="hud">
+  <div class="hello"><h1>${greeting()}, ${esc(P.name||ME)}</h1><p>${esc(status(M))}</p>
+    ${step?`<button class="step" data-act="goto" data-k="${step[0]}"><span>Start here</span>${esc(step[1])}</button>`:""}
+    <div class="row" style="gap:16px">${canSpeak?`<button class="ghost" data-act="speak" aria-pressed="${!!J.speaking}">${J.speaking?"Stop":"Read it to me"}</button>`:""}<span class="live ${J.live?"on":""}" id="live">${liveText()}</span></div></div>
+  <div class="ringbox" id="ring">${ring(M)}</div>
   ${tellBox()}
-  ${J.undo?`<div class="banner row" role="status" style="justify-content:space-between"><span>${esc(J.undo.msg)}</span><button class="ghost sm" data-act="undo">Undo</button></div>`:""}
-  <section class="card" aria-labelledby="ok-h"><h2 id="ok-h" class="serif" style="margin:0 0 4px;font-size:26px;font-weight:400;color:var(--ox)">Needs your OK <span class="small" style="font-size:16px">(${M.waiting})</span></h2>
-    ${M.waiting?"":'<p style="margin:0">Nothing is waiting on you.</p>'}
-    ${approvals.length?`<h3 class="lbl" style="margin:14px 0 0">Finished jobs to check</h3><p class="small" style="margin:2px 0 0;font-size:13px">Approve accepts the work and closes the job. It doesn't send, post or buy anything.</p>${approvals.join("")}`:""}
-    ${rest.length?`<h3 class="lbl" style="margin:18px 0 0">Questions and things only you can do</h3>${shown.join("")}`:""}
-    ${rest.length>shown.length||J.all?`<button class="ghost" style="margin-top:14px" data-act="show-all">${J.all?"Show fewer":`Show all ${rest.length}`}</button>`:""}
-  </section>
-  <h2 class="serif" style="font-size:28px;font-weight:400;margin:34px 0 10px;color:var(--ox)">What your AIs did</h2>
+  <div class="main">
+    ${J.undo?`<div class="banner row" role="status" style="justify-content:space-between"><span>${esc(J.undo.msg)}</span><button class="ghost sm" data-act="undo">Undo</button></div>`:""}
+    <section aria-labelledby="ok-h"><h2 id="ok-h">Needs your OK <span class="small" style="font-size:18px">(${M.waiting})</span></h2>
+      ${M.waiting?"":'<p style="margin:0">Nothing is waiting on you.</p>'}
+      ${approvals.length?`<p class="small" style="margin:2px 0 0;font-size:14px">Approve accepts the work and closes the job. It doesn't send, post or buy anything.</p>${approvals.join("")}`:""}
+      ${rest.length?`<h3 class="lbl" style="margin:26px 0 0;font-size:16px">Questions and things only you can do</h3>${shown.join("")}`:""}
+      ${rest.length>shown.length||J.all?`<button class="ghost" style="margin-top:14px" data-act="show-all">${J.all?"Show fewer":`Show all ${rest.length}`}</button>`:""}
+    </section></div>
+  <div class="side"><section class="card"><h2>${fresh?`${plural(fresh,"update","updates")} since you were last here`:"Latest"}</h2>${latest||'<p style="margin:0">Nothing yet. Every hand-off and decision shows up here.</p>'}</section>${labCard()}</div>
+  </div>
+  <h2 class="serif" style="font-size:26px;margin:40px 0 12px">What your AIs did</h2>
   ${used.length>1?`<div class="row" role="group" aria-label="Department" style="margin-bottom:16px">${["",...used].map(d=>`<button class="chip" data-act="dept" data-k="${esc(d)}" aria-pressed="${picked===d}">${esc(d||"All departments")}</button>`).join("")}</div>`:""}
-  <div class="grid g2e" style="align-items:start">${groups||'<p style="margin:0">No AI jobs yet. Tell Jarvis what you need above.</p>'}</div>
-  ${labCard()}`;
+  <div class="grid g2e" style="align-items:start">${groups||'<p style="margin:0">No AI jobs yet. Tell Jarvis what you need above.</p>'}</div>`;
 }
 
 function today(M){
@@ -563,13 +682,14 @@ function check(M){
 }
 
 function render(){
-  document.body.classList.toggle("easy", !!UI.easy); document.body.classList.toggle("calm", !!UI.calm);
+  document.body.classList.toggle("easy", !!UI.easy); document.body.classList.toggle("calm", !!UI.calm); document.body.classList.toggle("jv", UI.tab==="jarvis");
   const M = model(); const v = {home,jarvis,today,proj:hq,cal,habits,stats,side,ai,check}[UI.tab] || home;
   const ae = document.activeElement; const key = ae && ae.dataset ? JSON.stringify(ae.dataset) : null;
   app.innerHTML = shell(M, v(M)); paintToast();
+  if (UI.tab==="jarvis") { J.boot=false; J.flash.clear(); if (!document.hidden) localStorage.setItem("zh-seen", new Date().toISOString()); }
   if (key) { const el=[...app.querySelectorAll("input,select,textarea,button")].find(x=>JSON.stringify(x.dataset)===key); el?.focus(); }
 }
-function go(tab){ UI.tab=tab; J.undo=null; saveUI(); render(); scrollTo(0,0); }
+function go(tab){ UI.tab=tab; J.undo=null; J.boot=true; J.mic?.stop(); if(J.speaking){ speechSynthesis.cancel(); J.speaking=false; } saveUI(); render(); scrollTo(0,0); }
 
 /* ---------------- link previews (free, no keys) ---------------- */
 async function preview(url){
@@ -686,6 +806,10 @@ app.addEventListener("click", async e=>{
   if (a==="approve"||a==="did"||a==="drop"||a==="reply") return decide(t.dataset.k, a);
   if (a==="undo") return undoDecision();
   if (a==="change") { const k=t.dataset.k; J.change=J.change===k?"":k; render(); return document.querySelector(`[data-draft="${k}"]`)?.focus(); }
+  if (a==="goto") { let el=document.getElementById("ask-"+t.dataset.k); if (!el) { J.all=true; render(); el=document.getElementById("ask-"+t.dataset.k); }
+    el?.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"center"}); el?.querySelector("button")?.focus({preventScroll:true}); return; }
+  if (a==="speak") return speakBrief();
+  if (a==="mic") return toggleMic();
   if (a==="show-all") { J.all=!J.all; return render(); }
   if (a==="dept") { J.dept=t.dataset.k; return render(); }
   if (a==="logout") { await sb.auth.signOut(); return; }
@@ -705,6 +829,8 @@ app.addEventListener("click", async e=>{
   if (a==="file") { const r=await sb.storage.from("side-quests").createSignedUrl(t.dataset.path,300); if(r.error) return toast("Could not open file: "+r.error.message,true); window.open(r.data.signedUrl,"_blank","noopener"); return; }
   if (a==="build") { const ex=P.side.map(s=>s.name); const add=model().dumpArr.filter(x=>!ex.includes(x)); add.forEach(n=>P.side.unshift({id:uid(),name:n,notes:"",links:[],files:[],done:false,project:""})); P.dumpLines=""; saveP(); const n=model().lvDone; toast(n>=8?`🎉 Hub built! Let's go, ${P.name||ME}!`:`🏗️ Hub built with ${n} of 9 levels. Finish the rest any time.`); return go("home"); }
 });
+
+app.addEventListener("keydown", e=>{ const g=e.target.closest?.("g[data-hq]"); if (g && (e.key==="Enter"||e.key===" ")) { e.preventDefault(); UI.proj=g.dataset.hq; go("proj"); } });
 
 app.addEventListener("input", e=>{
   const el=e.target, d=el.dataset;
@@ -795,15 +921,24 @@ async function login(f){ const b=f.querySelector("button"); b.disabled=true; b.t
   const {error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.password.value}); if(error) loginScreen(error.message); }
 
 /* ---------------- boot ---------------- */
-setInterval(async ()=>{ if (!live || UI.tab!=="jarvis" || document.hidden) return; const lab=await loadLab(); if (!lab) return; D.lab=lab;
-  if (!document.activeElement?.matches("input,textarea,select")) render(); }, 3e5);
-let rt, live;
+let rt, live, waitingToPaint=false;
+/* Live updates. Changes arrive over Supabase's live channel; a full re-read every 5 minutes, and whenever the page
+   comes back into view, covers anything the channel misses. Nothing repaints while Zara is typing. */
+const typing = () => app.contains(document.activeElement) && document.activeElement.matches("input,textarea,select");
+const calmRender = () => { if (typing()) waitingToPaint=true; else render(); };
+const liveText = () => `<i></i>${J.live?"Live":"Reconnecting"}${J.at?`, updated ${J.at.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:TZ})}`:""}`;
+function paintLive(){ const el=document.getElementById("live"); if(el){ el.className="live"+(J.live?" on":""); el.innerHTML=liveText(); } }
+async function quietRefresh(){ if (!live) return; try { await load(); calmRender(); } catch { J.live=false; paintLive(); } }   // keep what's on screen if the internet drops
+app.addEventListener("focusout", ()=>setTimeout(()=>{ if (waitingToPaint && !typing()) { waitingToPaint=false; render(); } }, 300));
+document.addEventListener("visibilitychange", ()=>{ if (!document.hidden) { lastSeen=localStorage.getItem("zh-seen")||lastSeen; quietRefresh(); } });
+setInterval(()=>{ if (!document.hidden) quietRefresh(); }, 3e5);
+setInterval(()=>{ const el=document.getElementById("ring"); if (el && !document.hidden && !el.contains(document.activeElement)) el.innerHTML=ring(model()); }, 6e4);
 async function refresh(){ try { await load(); render(); } catch(err) { app.innerHTML=`<div class="wrap"><h1 class="page">Could not load the hub</h1><p>${esc(err.message)}</p><p class="small">If you just signed up, check that your email is in the app_owners table.</p><button class="ghost" data-act="logout">Log out</button></div>`; } }
 sb.auth.onAuthStateChange((ev,session)=>{
-  if (!session) { live?.unsubscribe(); live=null; loginScreen(); return; }
+  if (!session) { live?.unsubscribe(); live=null; document.body.classList.remove("jv"); loginScreen(); return; }
   if (ev==="INITIAL_SESSION"||ev==="SIGNED_IN") {
     refresh();
-    if (!live) live=sb.channel("hub").on("postgres_changes",{event:"*",schema:"public"},()=>{ if(app.contains(document.activeElement)&&document.activeElement.matches("input,textarea,select")) return; clearTimeout(rt); rt=setTimeout(refresh,600); }).subscribe();
+    if (!live) live=sb.channel("hub").on("postgres_changes",{event:"*",schema:"public"},()=>{ clearTimeout(rt); rt=setTimeout(quietRefresh,600); }).subscribe(st=>{ const was=J.live; J.live=st==="SUBSCRIBED"; paintLive(); if (J.live && !was) quietRefresh(); });
   }
 });
 </script>
