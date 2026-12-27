@@ -132,7 +132,7 @@ const LATER = /\b(at (\d|noon|midnight)|in (a|an|half|\d+|one|two|three|five|ten
 // "Turn off the TV", "pause it", "open Netflix on the TV". A string is an answer for Zara, null means it isn't about the room.
 export function roomCommand(said: string): Room | string | null {
   const t = said.toLowerCase().replace(/\bt\.\s?v\b\.?|\btelevision\b|\broku\b(?! channel)/g, TV).replace(/[.!?,]+/g, " ").replace(/\s+/g, " ").trim()
-    .replace(/^(?:please|can you|could you|would you) /, "").replace(/ (?:please|for me|right now|now|thanks|thank you)$/g, "").trim();
+    .replace(/^(?:(?:yes|yeah|yep|no|ok|okay|and|um|uh|so|now|then|just|jarvis) )+(?=\w+ \w)/, "").replace(/^(?:please|can you|could you|would you) /, "").replace(/ (?:please|for me|right now|now|thanks|thank you)$/g, "").trim();
   const tv = (what: Room["do"], more: Partial<Room> = {}): Room => ({ do: what, what: [TV], ...more });
   const theTv = "(?: (?:it|this|that|(?:the |my )?tv))?";
   let m;
@@ -143,7 +143,7 @@ export function roomCommand(said: string): Room | string | null {
   if ((m = t.match(/^(?:turn |make )?(?:it |(?:the |my )?tv |(?:the )?(?:tv )?volume )?(up|down|louder|quieter)(?: (?:the )?(?:tv|volume|tv volume))?(?: (?:by )?(\d{1,2}))?$/)) && t !== "up" && t !== "down") return tv(/up|louder/.test(m[1]) ? "up" : "down", steps(m[2]));
   if ((m = t.match(/^(raise|lower) (?:the )?(?:tv )?volume(?: by (\d{1,2}))?$/))) return tv(m[1] === "raise" ? "up" : "down", steps(m[2]));
   if (/^what(?:'s| is) (?:playing|on)(?: on)? (?:the |my )?tv$|^what(?:'s| is) playing$/.test(t)) return tv("status");
-  if ((m = t.match(/^is (?:the |my )?(.{2,40}?) (?:on|off)$/))) return { do: "status", what: [m[1]] };
+  if ((m = t.match(/^(?:is|are) (?:the |my )?(.{2,40}?) (?:on|off)$/))) return { do: "status", what: [m[1]] };
   if (/^(?:tv home|(?:go )?home on (?:the |my )?tv|(?:tv )?home ?screen)$/.test(t)) return tv("home");
   if (/^(?:show (?:me )?(?:yourself|jarvis)(?: on (?:the |my )?tv)?|(?:show up|come up|get|appear) on (?:the |my )?tv)$/.test(t)) return tv("show"); // Jarvis's page, in Edge on the Xbox
   if (/^(?:tv back|(?:go )?back on (?:the |my )?tv)$/.test(t)) return tv("back");
@@ -153,7 +153,9 @@ export function roomCommand(said: string): Room | string | null {
   let on: string, what: string;
   if ((m = t.match(new RegExp(`^${verb} (on|off) (.+)$`)))) [, on, what] = m;
   else if ((m = t.match(new RegExp(`^${verb} (.+?) (on|off)( .+)?$`)))) { on = m[2]; what = m[1] + (m[3] ?? ""); }
-  else if ((m = t.match(/^((?:the |my )?(?:\w+ )?(?:tv|lamp|lights?|plug|fan)) (on|off)$/))) [, what, on] = m;
+  else if ((m = t.match(/^((?:the |my )?(?!(?:is|are|was|were|why|who|leave|left|keep|kept|with|not|never|had|have|i|we) )(?:\w+ ){0,2}(?:tv|lamp|lights?|plug|fan|heater|xbox)) (on|off)$/))) [, what, on] = m;
+  // the microphone sometimes misses the first word: "off the bed lights"
+  else if ((m = t.match(/^(on|off) ((?:the |my )?(?:\w+ ){0,2}(?:tv|lamp|lights?|plug|fan|heater|xbox))$/))) [, on, what] = m;
   else return null;
   if (LATER.test(what)) return "I can only switch things right now, not later. Ask Alexa for a timer, or tell me when it's time.";
   const names = what.replace(/ in (?:my|the) (?:bed)?room$/, "").split(/,| and /).map((w) => w.trim().replace(/^(?:the|my|both|all) /g, "").replace(/^(?:the|my) /, "")).filter(Boolean).slice(0, 5);

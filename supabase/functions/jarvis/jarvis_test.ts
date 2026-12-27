@@ -65,9 +65,11 @@ Deno.test("room commands need no AI, and nothing else is mistaken for one", asyn
   is("open the Roku Channel on the TV", "app", "the roku channel"); is("pause the roku", "pause");
   for (const s of ["Turn off the TV.", "turn the TV off", "TV off", "shut off the TV", "power off my tv", "turn off the TV right now"]) is(s, "off");
   is("show yourself", "show"); is("Show yourself on my TV.", "show"); is("get on the TV", "show"); is("turn on my Xbox", "on", "xbox");
+  // what the Lenovo really heard on December 27
+  is("Yes, turn off the bed lights.", "off", "bed lights"); is("off the bed lights.", "off", "bed lights"); is("Turn off the bed lights.", "off", "bed lights"); is("are the bed lights on", "status", "bed lights"); is("bed lights off", "off", "bed lights"); is("Okay, and turn on the fan", "on", "fan");
   is("Turn on my lamp", "on", "lamp"); is("turn off the lights in my room", "off", "lights"); is("turn off the lamp and the TV", "off", "lamp", "tv"); is("is the lamp on?", "status", "lamp"); is("what's on TV?", "status");
   for (const s of ["turn off the TV in 20 minutes", "turn on the lamp at 7", "turn the lamp on when I get home", "turn off the TV tonight", "turn it off"]) assertEquals(typeof roomCommand(s), "string", s);
-  for (const s of ["stop", "get", "show up", "show me my list", "what's next", "what's on my list", "come on", "hold on", "play a trick on my brother", "open the hub", "is it going to rain", "give me an up", "don't turn off the TV", "should I turn off the TV", "home", "back", "put milk on my list"]) assertEquals(roomCommand(s), null, s);
+  for (const s of ["stop", "on my way home", "off topic question", "yes", "no", "yes 12", "no, I said the bed", "on the other hand", "leave the lights on", "I had the lights on", "I left my fan on", "get", "show up", "show me my list", "what's next", "what's on my list", "come on", "hold on", "play a trick on my brother", "open the hub", "is it going to rain", "give me an up", "don't turn off the TV", "should I turn off the TV", "home", "back", "put milk on my list"]) assertEquals(roomCommand(s), null, s);
 
   const f = fakeStore(), ask = (s: string, device = "laptop") => think(f.store, noAi, device, s);
   assertEquals((await ask("Hey Jarvis, open YouTube on the TV")).room, { do: "app", what: ["youtube"] });
