@@ -2,7 +2,8 @@
 //   POST /ask       laptops: {"text": "..."} or {"audio": "<base64 wav>"}
 //   POST /mcp       Muse, as a custom connector (MCP, streamable HTTP, no sessions)
 //   POST /telegram  texts from Zara
-//   POST /connect   sets up the Telegram bot and gives back the pairing link (uses the database's key)
+//   POST /imessage  Photon says Zara sent something in iPhone Messages
+//   POST /connect   sets up the Telegram bot and gives back the pairing link, or with {"for": "messages"} iPhone Messages (uses the database's key)
 //   POST /notify    the database calls this when a job needs Zara or is finished: a text, plus a call for big things
 //   POST /call      the phone company, during a call
 import { bigThing, bedtime, callZara, duringCall, mayCallNow } from "./calls.ts";
@@ -14,7 +15,9 @@ export type Deps = {
   hear: ((audio: string) => Promise<string>) | null;
   keyHash(device: string): Promise<string | null>;
   text: ((message: string, silent?: boolean) => Promise<void>) | null;
-  bot: Bot | null; // the Telegram bot those texts go through
+  bot: Bot | null; // the Telegram bot
+  messages: Messages | null; // iPhone Messages, through Photon
+  later(work: Promise<unknown>): void; // finish this after answering
   phone: Phone | null;
 };
 
@@ -24,6 +27,15 @@ export type Bot = {
   chatId(): Promise<string | null>;
   pair(chatId: string): Promise<void>;
   connect(): Promise<string>; // points the bot at Jarvis and gives back Zara's pairing link
+  say(message: string): Promise<void>;
+};
+
+export type Messages = {
+  secret: string; // part of the address Photon calls
+  claim(id: string): Promise<boolean>; // Photon can tell us twice: true only the first time
+  read(id: string): Promise<{ text: string | null } | null>; // null unless it is new and from Zara; text is null for a photo or voice message
+  send(message: string, once?: string): Promise<void>; // the same "once" never sends twice
+  connect(): Promise<void>;
 };
 
 export type Phone = {
@@ -75,7 +87,7 @@ async function mcp(deps: Deps, msg: Record<string, any>): Promise<Response> {
 
 async function telegram(req: Request, deps: Deps): Promise<Response> {
   const { bot } = deps;
-  if (!bot || !deps.text || req.headers.get("x-telegram-bot-api-secret-token") !== bot.secret) return json({ error: "Wrong key" }, 401);
+  if (!bot || req.headers.get("x-telegram-bot-api-secret-token") !== bot.secret) return json({ error: "Wrong key" }, 401);
   const raw = await req.text();
   if (raw.length > 100_000) return json({ error: "Too long" }, 413);
   const m = JSON.parse(raw)?.message;
@@ -93,7 +105,32 @@ async function telegram(req: Request, deps: Deps): Promise<Response> {
       answer = "Something went wrong on my side. Try again in a minute.";
     }
   }
-  await deps.text(answer);
+  await bot.say(answer);
+  return json({ ok: true });
+}
+
+// What Photon posts is only a hint. The message itself is read back from Photon with our own key, so a forged one gets nowhere.
+async function imessage(req: Request, deps: Deps): Promise<Response> {
+  const { messages } = deps;
+  if (!messages || new URL(req.url).searchParams.get("k") !== messages.secret) return json({ error: "Wrong key" }, 401);
+  const raw = await req.text();
+  if (raw.length > 200_000) return json({ error: "Too long" }, 413);
+  let event;
+  try { event = JSON.parse(raw); } catch { return json({ error: "Not JSON" }, 400); }
+  const id = event?.data?.object?.id;
+  if (event?.type !== "message.received" || typeof id !== "string" || !/^pho_msg_\w{10,60}$/.test(id)) return json({ ok: true });
+  deps.later((async () => {
+    const message = await messages.read(id);
+    if (!message || !(await messages.claim(id))) return;
+    let answer = "I can only read text messages for now.";
+    if (message.text) {
+      try { answer = (await think(deps.store, deps.chat, "imessage", message.text)).answer; } catch (e) {
+        console.error("imessage:", (e as Error).message);
+        answer = "Something went wrong on my side. Try again in a minute.";
+      }
+    }
+    await messages.send(answer, id);
+  })().catch((e) => console.error("imessage:", (e as Error).message)));
   return json({ ok: true });
 }
 
@@ -106,6 +143,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     return new Response(await duringCall(deps, deps.phone, new URL(req.url).searchParams, form), { headers: { "content-type": "text/xml" } });
   }
   if (route === "telegram") return telegram(req, deps);
+  if (route === "imessage") return imessage(req, deps);
   const bearer = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1] ?? null;
   const names = route === "ask" ? ["laptop", "hp"] : route === "mcp" ? ["muse"] : route === "notify" || route === "connect" ? ["notify"] : [];
   const device = await whichDevice(deps, bearer, names);
@@ -127,6 +165,11 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     return json({ heard: said, ...(await think(deps.store, deps.chat, device, said)) });
   }
 
+  if (route === "connect" && body?.for === "messages") {
+    if (!deps.messages) return json({ error: "No Photon key yet" }, 409);
+    await deps.messages.connect();
+    return json({ ok: true });
+  }
   if (route === "connect") return deps.bot ? json({ link: await deps.bot.connect() }) : json({ error: "No Telegram bot yet" }, 409);
 
   // notify: a job newly needs Zara, is newly stuck, or the team just finished it

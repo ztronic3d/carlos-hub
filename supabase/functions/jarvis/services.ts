@@ -1,4 +1,4 @@
-import { type Bot, type Deps, type Phone, sha256 } from "./app.ts";
+import { type Bot, type Deps, type Messages, type Phone, sha256 } from "./app.ts";
 import type { Chat, Store, Task, Turn } from "./brain.ts";
 
 // ---------- the hub's database ----------
@@ -82,8 +82,14 @@ export async function telegram(db: any, token: string, webhook: string): Promise
     if (error) throw new Error("Database: " + error.message);
     return data?.value ?? null;
   };
+  const text = async (text: string, silent = false) => {
+    const id = await chatId();
+    if (!id) return; // not paired yet
+    await api("sendMessage", { chat_id: id, text: text.slice(0, 4000), disable_notification: silent });
+  };
   return {
     bot: {
+      say: text,
       secret, pairCode, chatId,
       pair: async (id) => {
         const { error } = await db.from("jarvis_settings").insert({ name: "telegram_chat", value: id }); // insert, so a second pairing fails
@@ -94,11 +100,81 @@ export async function telegram(db: any, token: string, webhook: string): Promise
         return `https://t.me/${(await api("getMe", {})).username}?start=${pairCode}`;
       },
     },
-    text: async (text, silent = false) => {
-      const id = await chatId();
-      if (!id) return; // not paired yet
-      await api("sendMessage", { chat_id: id, text: text.slice(0, 4000), disable_notification: silent });
+    text,
+  };
+}
+
+// ---------- texts: iPhone Messages, through Photon's free shared number ----------
+// The only person Jarvis talks to is the one phone Zara added in Photon. A second phone there switches this off.
+// deno-lint-ignore no-explicit-any
+export async function photon(db: any, key: string, webhook: string): Promise<Messages> {
+  const secret = (await sha256("imessage:" + key)).slice(0, 40); // from the key, so there is nothing more to store
+  const project = async () => {
+    const { data, error } = await db.from("jarvis_settings").select("value").eq("name", "photon_project").maybeSingle();
+    if (error) throw new Error("Database: " + error.message);
+    if (!data) throw new Error("jarvis_settings has no photon_project");
+    return data.value as string;
+  };
+  // deno-lint-ignore no-explicit-any
+  const api = async (path: string, body?: unknown, once?: string): Promise<any> => {
+    const r = await fetch(`https://api.photon.codes/v1/projects/${await project()}${path}`, {
+      method: body ? "POST" : "GET", signal: AbortSignal.timeout(15_000), body: body ? JSON.stringify(body) : undefined,
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json", ...(once ? { "idempotency-key": once } : {}) },
+    });
+    if (r.status === 404) { await r.body?.cancel(); return null; }
+    if (!r.ok) throw new Error(`Photon answered ${r.status} to ${path.split("/")[1]}`);
+    return await r.json();
+  };
+  let found: Promise<{ zara: string; jarvis: string; space: string }> | null = null;
+  const find = async () => {
+    const [{ assignments }, users, spaces] = await Promise.all([api("/platforms/imessage/assignments"), api("/users"), api("/spaces")]);
+    if (assignments.length !== 1) throw new Error("Photon must have exactly one phone, Zara's");
+    // deno-lint-ignore no-explicit-any
+    const user = (kind: string, handle: string) => users.items.find((u: any) => u.kind === kind && u.handle === handle)?.id;
+    const zara = user("human", assignments[0].handle), jarvis = user("agent", assignments[0].assignedPhoneNumber);
+    // deno-lint-ignore no-explicit-any
+    const space = spaces.items.find((s: any) => s.kind === "direct" && s.participantIds.includes(zara) && s.participantIds.includes(jarvis))?.id;
+    if (!zara || !jarvis || !space) throw new Error("Zara hasn't texted Jarvis's number yet");
+    return { zara, jarvis, space };
+  };
+  const people = () => found ??= find().catch((e) => { found = null; throw e; });
+  return {
+    secret,
+    claim: async (id) => {
+      const { error } = await db.from("jarvis_settings").insert({ name: "photon_seen_" + id, value: "" });
+      if (error && error.code !== "23505") throw new Error("Database: " + error.message);
+      return !error;
     },
+    read: async (id) => {
+      const [m, { zara, space }] = await Promise.all([api("/messages/" + id), people()]);
+      if (m?.status !== "received" || m.sentBy?.id !== zara || m.space?.id !== space || Date.now() - Date.parse(m.createdAt) > 10 * 60_000) return null;
+      if (m.content?.type === "text") return { text: String(m.content.text ?? "").trim() || null };
+      return /reaction|typing|read|edit|unsend/i.test(m.content?.type ?? "") ? null : { text: null };
+    },
+    send: async (message, once) => {
+      const { jarvis, space } = await people();
+      if (!(await api("/messages", { content: { type: "text", format: "plain", text: message.slice(0, 4000) }, senderId: jarvis, spaceId: space }, once && "answer-" + once))) throw new Error("Photon answered 404 to messages");
+    },
+    connect: async () => {
+      const url = `${webhook}?k=${secret}`;
+      // deno-lint-ignore no-explicit-any
+      if ((await api("/webhooks/destinations")).destinations.some((d: any) => d.url === url)) return;
+      await api("/webhooks/destinations", { name: "Jarvis", url, apiVersion: "2026-07-01", enabledEvents: ["message.received"] });
+    },
+  };
+}
+
+// News goes to iPhone Messages. Telegram gets it when that fails, and at night, because only Telegram can arrive without a sound.
+export function textZara(messages: Pick<Messages, "send"> | null, telegram: Deps["text"]): Deps["text"] {
+  if (!messages) return telegram;
+  return async (text, silent = false) => {
+    if (!silent || !telegram) {
+      try { return await messages.send(text); } catch (e) {
+        if (!telegram) throw e;
+        console.error("Messages failed, using Telegram:", (e as Error).message);
+      }
+    }
+    await telegram!(text, silent);
   };
 }
 

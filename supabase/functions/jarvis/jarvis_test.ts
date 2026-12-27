@@ -3,7 +3,7 @@ import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
-import { telegram, twilio } from "./services.ts";
+import { photon, telegram, textZara, twilio } from "./services.ts";
 import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, type Task, think, type Turn } from "./brain.ts";
 import { type Deps, handle } from "./app.ts";
 
@@ -27,7 +27,7 @@ const noAi: Chat = () => { throw new Error("The AI must not be called here"); };
 const KEY = "k".repeat(64), hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 async function deps(over: Partial<Deps> = {}, device = "laptop") {
   const h = await hash(KEY);
-  return { store: fakeStore().store, chat: null, hear: null, text: null, bot: null, phone: null, keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
+  return { store: fakeStore().store, chat: null, hear: null, text: null, bot: null, messages: null, later: () => {}, phone: null, keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
 }
 const post = (route: string, body: unknown, headers: Record<string, string> = { authorization: "Bearer " + KEY }) =>
   new Request("http://x/functions/v1/jarvis/" + route, { method: "POST", headers, body: JSON.stringify(body) });
@@ -162,6 +162,55 @@ Deno.test("texts: one tap pairs Zara's chat, and nobody else is answered", async
       ["sendMessage", "42", "Jarvis here. Text me tasks, ideas or questions."],
       ["sendMessage", "42", "Added to your list: Test."],
     ]);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+Deno.test("iPhone Messages: only Zara's own new message is answered, once", async () => {
+  const f = fakeStore(), sent: [string, string | null][] = [], made: string[] = [], work: Promise<unknown>[] = [], realFetch = globalThis.fetch;
+  const settings = new Map([["photon_project", "pho_prj_1"]]);
+  const db = { from: () => ({
+    select: () => ({ eq: (_: string, name: string) => ({ maybeSingle: () => Promise.resolve({ data: settings.has(name) ? { value: settings.get(name) } : null, error: null }) }) }),
+    insert: (r: { name: string; value: string }) => { const again = settings.has(r.name); settings.set(r.name, r.value); return Promise.resolve({ error: again ? { code: "23505", message: "duplicate" } : null }); },
+  }) };
+  const phones = [{ handle: "+1555", assignedPhoneNumber: "+1666" }], space = { id: "pho_spc_1", kind: "direct", participantIds: ["zara", "jarvis"] };
+  const message = (text: string, more = {}) => ({ status: "received", createdAt: new Date().toISOString(), sentBy: { id: "zara" }, space, content: { type: "text", text }, ...more });
+  const inbox: Record<string, unknown> = {
+    pho_msg_aaaaaaaaaa1: message("add a task: test"), pho_msg_aaaaaaaaaa2: message("add a task: stranger", { sentBy: { id: "other" } }),
+    pho_msg_aaaaaaaaaa3: message("add a task: old", { createdAt: "2026-01-01T00:00:00Z" }), pho_msg_aaaaaaaaaa4: message("add a task: own", { status: "delivered" }),
+    pho_msg_aaaaaaaaaa5: message("", { content: { type: "attachment" } }), pho_msg_aaaaaaaaaa6: message("", { content: { type: "reaction" } }),
+  };
+  let down = false;
+  globalThis.fetch = ((url: string, init: RequestInit) => {
+    const path = url.split("/projects/pho_prj_1")[1], body = init.body ? JSON.parse(init.body as string) : null;
+    if (down) return Promise.resolve(new Response("", { status: 500 }));
+    if (path === "/messages") { sent.push([body.content.text, new Headers(init.headers).get("idempotency-key")]); assertEquals([body.senderId, body.spaceId], ["jarvis", "pho_spc_1"]); return Promise.resolve(Response.json({}, { status: 202 })); }
+    if (path === "/webhooks/destinations") { if (body) made.push(body.url); return Promise.resolve(Response.json({ destinations: made.map((url) => ({ url })) })); }
+    const found = path.startsWith("/messages/") ? inbox[path.slice(10)] : { "/platforms/imessage/assignments": { assignments: phones }, "/users": { items: [{ id: "zara", kind: "human", handle: "+1555" }, { id: "jarvis", kind: "agent", handle: "+1666" }] }, "/spaces": { items: [space] } }[path];
+    return Promise.resolve(found ? Response.json(found) : new Response("", { status: 404 }));
+  }) as typeof fetch;
+  try {
+    const messages = await photon(db, "photon-key", "https://x/jarvis/imessage");
+    const d = await deps({ store: f.store, messages, later: (w) => { work.push(w); } }, "notify");
+    for (let i = 0; i < 2; i++) assertEquals((await handle(post("connect", { for: "messages" }), d)).status, 200);
+    assertEquals(made, [`https://x/jarvis/imessage?k=${messages.secret}`]); // only one, however often it runs
+    const hook = async (id: string, k = messages.secret, type = "message.received") => {
+      const r = await handle(post(`imessage?k=${k}`, { type, data: { object: { id, content: { type: "text", text: "add a task: forged" } } } }, {}), d);
+      await Promise.all(work); return r.status;
+    };
+    assertEquals([await hook("pho_msg_aaaaaaaaaa1", "wrong"), await hook("pho_msg_aaaaaaaaaa1", messages.secret, "message.delivered"), await hook("../users")], [401, 200, 200]);
+    for (const n of [2, 3, 4, 6, 9]) await hook("pho_msg_aaaaaaaaaa" + n);
+    assertEquals([sent, f.added], [[], []]);
+    await hook("pho_msg_aaaaaaaaaa1"); await hook("pho_msg_aaaaaaaaaa1"); await hook("pho_msg_aaaaaaaaaa5");
+    assertEquals(sent, [["Added to your list: Test.", "answer-pho_msg_aaaaaaaaaa1"], ["I can only read text messages for now.", "answer-pho_msg_aaaaaaaaaa5"]]);
+    assertEquals(f.added.length, 1);
+
+    // news: Messages by day, Telegram at night or when Photon is down, and nothing if a second phone appears
+    const tg: string[] = [], news = textZara(messages, (t, silent) => { tg.push(t + (silent ? " quietly" : "")); return Promise.resolve(); })!;
+    await news("day"); await news("night", true);
+    down = true; await news("down"); down = false;
+    phones.push({ handle: "+1777", assignedPhoneNumber: "+1666" });
+    await textZara(await photon(db, "photon-key", "https://x"), (t) => { tg.push(t); return Promise.resolve(); })!("two phones");
+    assertEquals([sent.slice(2).map(([t]) => t), tg], [["day"], ["night quietly", "down", "two phones"]]);
   } finally { globalThis.fetch = realFetch; }
 });
 

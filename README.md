@@ -51,7 +51,8 @@ One assistant that Zara's devices all talk to. Code: `supabase/functions/jarvis/
 - **Room:** "pause the TV", "turn it up", "open Netflix on the TV", "turn off the lamp". No AI decides anything: the brain recognises fixed phrases and the laptop (`jarvis-laptop/room.py`) tells Home Assistant over Tailscale. Only the TV, switches and lights, by their names in Home Assistant. Connect it with `setup.ps1 -Room "https://<Home Assistant address>"`. The address and token stay in `home-key.txt` on that laptop.
 - **Team paused:** while `jarvis_settings` has `team_runs` = `off`, Jarvis says the runs are off instead of promising one. When the runs start again: `delete from jarvis_settings where name = 'team_runs';`
 - **Limits:** Jarvis can't send, post, buy or delete. Only Zara's own words can approve a job, never an AI.
-- **Texts (Telegram, free):** one when a job needs an OK, is stuck, or is finished. Silent from 10 PM to 7 AM. Reply `yes 12`, `no 12` or `change 12: ...`.
+- **Texts (iPhone Messages through Photon, free):** text Jarvis's number like anyone else. News comes there too. Telegram is the backup when Photon fails, and gets the news at night. Only the one phone added in Photon is answered; each message is read back from Photon, so a forged webhook does nothing. The Photon key lasts 90 days.
+- **News:** one text when a job needs an OK, is stuck, or is finished. Silent from 10 PM to 7 AM. Reply `yes 12`, `no 12` or `change 12: ...`.
 - **Calls (off):** need a paid Twilio number. Without the `TWILIO_` settings nothing ever calls.
 
 Going live, in order:
@@ -60,5 +61,6 @@ Going live, in order:
 3. Deploy the `jarvis` function with JWT checking off (`supabase/config.toml`). It checks its own key for each device.
 4. On each laptop, run `jarvis-laptop/setup.ps1` and store the hash it prints in `device_keys`.
 5. For texts, run `supabase/jarvis-texts.sql`, then call `/functions/v1/jarvis/connect` with the database's key. It connects the bot and gives back a link. Zara taps the link once, and Jarvis then answers only that chat.
+6. For iPhone Messages: in Photon (beta) make a project with a free shared number, add Zara's phone, and have Zara text the number once. Save the key as the secret `PHOTON_API_KEY` and the project's ID with `insert into jarvis_settings values ('photon_project', '<id>');`. Then call `/functions/v1/jarvis/connect` with `{"for": "messages"}` and the database's key.
 
 Tests: `deno test -A supabase/functions/jarvis` and `python jarvis-laptop/room_test.py`.
