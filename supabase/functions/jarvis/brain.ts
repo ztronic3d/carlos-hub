@@ -18,6 +18,7 @@ export interface Store {
   freeAnswersToday(): Promise<number>;
   saveTurn(turn: Turn): Promise<void>;
   callsToday(): Promise<number>;
+  spokenToday(device: string): Promise<number>; // characters answered to this device since the free allowance reset
   teamPaused(): Promise<boolean>; // the team's runs are switched off until Zara picks projects
   // Records Zara's answer on a job, only if it is still waiting for them. False if it isn't.
   decide(id: number, decision: "yes" | "no" | "change", words: string): Promise<string | null>;
@@ -27,10 +28,11 @@ export type Message = Record<string, unknown>;
 export type Reply = { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] };
 export type Chat = (messages: Message[], tools: unknown[]) => Promise<Reply>;
 export type Answer = { answer: string; used: "none" | "free"; open?: string; room?: Room };
-// Something to do in Zara's room. The laptop does it: only the laptop can reach Home Assistant and holds its key.
+// Something to do in Zara's room. The brain can't reach Home Assistant, so the laptop, or Home Assistant itself for the Echo, does it.
 export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status"; what: string[]; steps?: number };
 
 export const DAILY_FREE_ANSWERS = 80;
+const LAPTOPS = ["laptop", "hp"], IN_THE_ROOM = [...LAPTOPS, "echo"];
 const NAMES_CLAUDE = /\b(claude|cloud|the team|my team|ai team)\b/i; // speech-to-text often hears "cloud"
 
 const day = (d: string) =>
@@ -173,7 +175,7 @@ async function fixedCommand(store: Store, said: string): Promise<Answer | null> 
   if ((m = text.match(/^change(?: (?:number|job))? ?#?(\d+)[\s:,\u2013\u2014-]+(.{3,})$/is))) return free(await answerJob(store, +m[1], m[2], "change"));
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
   if (typeof room === "string") return free(room);
-  if (room) return { ...free("Update Jarvis on this laptop, and then I can control your room."), room }; // a laptop that knows how says its own words instead
+  if (room) return { ...free("Update Jarvis here, and then I can control your room."), room }; // a device that knows how says its own words instead
   if ((m = text.match(/^open (?:up )?(?:my |the )?([\w .'-]{2,40}?)\W*$/i))) return free(`Opening ${m[1]}.`, m[1].toLowerCase());
   return null;
 }
@@ -188,11 +190,12 @@ export async function think(store: Store, chat: Chat | null, device: string, sai
   said = said.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').trim().slice(0, 4000); // phones type curly quotes
   if (!said) return { answer: "I didn't catch that.", used: "none" };
   let result = await fixedCommand(store, said);
-  if (result?.room && device !== "laptop" && device !== "hp") result = { answer: "I can only control your room from your laptop for now.", used: "none" };
+  if (result?.room && !IN_THE_ROOM.includes(device)) result = { answer: "I can only control your room from your laptop for now.", used: "none" };
+  if (result?.open && !LAPTOPS.includes(device)) result = { answer: "I can only open pages on your laptop.", used: "none" };
   if (!result && !chat) result = { answer: "My free AI isn't connected yet, so I can only handle tasks, ideas and what's next.", used: "none" };
   if (!result && (await store.freeAnswersToday()) >= DAILY_FREE_ANSWERS) result = { answer: "I've used today's free answers. Tasks, ideas and what's next still work.", used: "none" };
   if (!result) result = await askFreeAi(store, chat!, device, said, now);
-  await store.saveTurn({ device, said, answered: result.room ? "(done on the laptop)" : result.answer, used: result.used });
+  await store.saveTurn({ device, said, answered: result.room ? "(done in the room)" : result.answer, used: result.used });
   return result;
 }
 

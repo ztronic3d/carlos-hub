@@ -2,6 +2,7 @@
 
 Home Assistant is only reachable on Zara's own devices (Tailscale), so this laptop talks to it directly.
 Its address and token are the two lines of home-key.txt, which setup.ps1 -Room makes. They never leave this laptop.
+The Echo uses this file too: jarvis-home copies it into Home Assistant and swaps call() for a direct one.
 """
 import json, re, urllib.error, urllib.request
 from pathlib import Path
@@ -148,5 +149,5 @@ def do(command):
             return "Nothing is playing on the TV."
         press(tv, f"media_{what}")
     else:
-        raise Problem("This laptop's Jarvis needs an update for that.")
+        raise Problem("Jarvis needs an update here for that.")
     return DONE[what]

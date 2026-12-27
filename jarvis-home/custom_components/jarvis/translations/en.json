@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Jarvis",
+        "description": "Home Assistant just made its own key for Jarvis. The key stays here. Jarvis needs this fingerprint of it, which is safe to share:\n\n`{fingerprint}`\n\nCopy it before you press Submit."
+      }
+    }
+  }
+}

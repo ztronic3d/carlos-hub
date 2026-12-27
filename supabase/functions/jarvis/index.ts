@@ -12,6 +12,7 @@ const deps: Deps = {
   ...supabaseStore(db),
   chat: ai?.chat ?? null,
   hear: ai?.hear ?? null,
+  speak: ai?.speak ?? null,
   text: textZara(messages, tg?.text ?? null),
   bot: tg?.bot ?? null,
   messages,

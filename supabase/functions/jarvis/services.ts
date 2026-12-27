@@ -1,7 +1,9 @@
-import { type Bot, type Deps, type Messages, type Phone, sha256 } from "./app.ts";
+import { Buffer } from "node:buffer";
+import { type Bot, type Deps, type Messages, type Phone, sha256, type Speak } from "./app.ts";
 import type { Chat, Store, Task, Turn } from "./brain.ts";
 
 // ---------- the hub's database ----------
+const midnight = () => new Date().toISOString().slice(0, 10) + "T00:00:00Z"; // Cloudflare's free allowance resets at 00:00 UTC
 // deno-lint-ignore no-explicit-any
 export function supabaseStore(db: any): { store: Store; keyHash(device: string): Promise<string | null> } {
   // deno-lint-ignore no-explicit-any
@@ -19,10 +21,10 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
       const since = new Date(Date.now() - 10 * 60_000).toISOString(); // a conversation goes quiet after 10 minutes
       return ((await must(db.from("jarvis_turns").select("device,said,answered,used").eq("device", device).gte("created_at", since).order("id", { ascending: false }).limit(4))).data as Turn[]).reverse();
     },
-    freeAnswersToday: async () => {
-      const midnight = new Date(); midnight.setUTCHours(0, 0, 0, 0); // Cloudflare's free allowance resets at 00:00 UTC
-      return (await must(db.from("jarvis_turns").select("id", { count: "exact", head: true }).eq("used", "free").gte("created_at", midnight.toISOString()))).count ?? 0;
-    },
+    freeAnswersToday: async () =>
+      (await must(db.from("jarvis_turns").select("id", { count: "exact", head: true }).eq("used", "free").gte("created_at", midnight()))).count ?? 0,
+    spokenToday: async (device) =>
+      (await must(db.from("jarvis_turns").select("answered").eq("device", device).gte("created_at", midnight()))).data.reduce((n: number, t: { answered: string }) => n + t.answered.length, 0),
     callsToday: async () => {
       const dayAgo = new Date(Date.now() - 24 * 3600_000).toISOString();
       return (await must(db.from("jarvis_turns").select("id", { count: "exact", head: true }).eq("device", "ringing").gte("created_at", dayAgo))).count ?? 0;
@@ -50,18 +52,23 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
 // ---------- the free AI: Cloudflare Workers AI ----------
 export function cloudflare(account: string, token: string) {
   const base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai`;
-  const call = async (path: string, body: unknown) => {
+  const send = async (path: string, body: unknown) => {
     const r = await fetch(base + path, {
       method: "POST", signal: AbortSignal.timeout(25_000),
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body),
     });
     if (!r.ok) throw new Error(`Free AI answered ${r.status}: ${(await r.text()).slice(0, 300)}`);
-    return await r.json();
+    return r;
   };
+  const call = async (path: string, body: unknown) => await (await send(path, body)).json();
   const chat: Chat = async (messages, tools) =>
     (await call("/v1/chat/completions", { model: "@cf/openai/gpt-oss-20b", messages, max_tokens: 700, ...(tools.length ? { tools } : {}) })).choices[0].message;
   const hear = async (audio: string) => String((await call("/run/@cf/openai/whisper-large-v3-turbo", { audio, language: "en" })).result?.text ?? "").trim();
-  return { chat, hear };
+  const speak: Speak = async (text, plain) => {
+    if (plain) return (await call("/run/@cf/myshell-ai/melotts", { prompt: text, lang: "en" })).result.audio;
+    return Buffer.from(await (await send("/run/@cf/deepgram/aura-1", { text, speaker: "helios", encoding: "mp3" })).arrayBuffer()).toString("base64"); // helios: a British man
+  };
+  return { chat, hear, speak };
 }
 
 // ---------- texts: a Telegram bot ----------

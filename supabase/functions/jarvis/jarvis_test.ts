@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/c
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
 import { photon, telegram, textZara, twilio } from "./services.ts";
 import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, type Task, think, type Turn } from "./brain.ts";
-import { type Deps, handle } from "./app.ts";
+import { type Deps, GOOD_VOICE_A_DAY, handle } from "./app.ts";
 
 function fakeStore(tasks: Partial<Task>[] = [], usedToday = 0, paused = false) {
   const added: NewTask[] = [], turns: Turn[] = [], facts: string[] = [], decided: unknown[] = [];
@@ -17,6 +17,7 @@ function fakeStore(tasks: Partial<Task>[] = [], usedToday = 0, paused = false) {
     recentTurns: () => Promise.resolve(turns.slice(-4)),
     freeAnswersToday: () => Promise.resolve(usedToday),
     callsToday: () => Promise.resolve(turns.filter((t) => t.device === "ringing").length),
+    spokenToday: (d) => Promise.resolve(turns.filter((t) => t.device === d).reduce((n, t) => n + t.answered.length, 0)),
     teamPaused: () => Promise.resolve(paused),
     decide: (id, d, w) => { decided.push([id, d, w]); return Promise.resolve(id === 12 ? "OK the calendar" : null); },
     saveTurn: (t) => { turns.push(t); return Promise.resolve(); },
@@ -27,7 +28,7 @@ const noAi: Chat = () => { throw new Error("The AI must not be called here"); };
 const KEY = "k".repeat(64), hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 async function deps(over: Partial<Deps> = {}, device = "laptop") {
   const h = await hash(KEY);
-  return { store: fakeStore().store, chat: null, hear: null, text: null, bot: null, messages: null, later: () => {}, phone: null, keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
+  return { store: fakeStore().store, chat: null, hear: null, speak: null, text: null, bot: null, messages: null, later: () => {}, phone: null, keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
 }
 const post = (route: string, body: unknown, headers: Record<string, string> = { authorization: "Bearer " + KEY }) =>
   new Request("http://x/functions/v1/jarvis/" + route, { method: "POST", headers, body: JSON.stringify(body) });
@@ -73,6 +74,27 @@ Deno.test("room commands need no AI, and nothing else is mistaken for one", asyn
   assertEquals((await ask("put call the library on my list")).room, undefined);
   const texted = await ask("pause the TV", "telegram");
   assertEquals([texted.room, texted.answer], [undefined, "I can only control your room from your laptop for now."]);
+});
+
+Deno.test("the Echo can use the room, and has its own voice with a daily limit", async () => {
+  const f = fakeStore(), voices: boolean[] = [];
+  let down = false;
+  const d = await deps({ store: f.store, speak: (_, plain) => { voices.push(plain); return down && !plain ? Promise.reject(new Error("full")) : Promise.resolve(plain ? "UklGRxxx" : "SUQz"); } }, "echo");
+  const call = async (route: string, body: unknown) => await (await handle(post(route, body), d)).json();
+  assertEquals((await call("ask", { text: "pause the TV" })).room, { do: "pause", what: ["tv"] });
+  const page = await call("ask", { text: "open my hub" });
+  assertEquals([page.open, page.answer], [undefined, "I can only open pages on your laptop."]);
+  assertEquals(await call("say", { text: "Paused." }), { audio: "SUQz", type: "mp3" });
+  down = true;
+  assertEquals(await call("say", { text: "Paused." }), { audio: "UklGRxxx", type: "wav" });
+  down = false;
+  f.turns.push({ device: "echo", said: "x", answered: "y".repeat(GOOD_VOICE_A_DAY), used: "free" });
+  assertEquals((await call("say", { text: "Hello" })).type, "wav");
+  assertEquals(voices, [false, false, true, true]);
+  assertEquals((await handle(post("hear", { audio: "xx" }), d)).status, 409);
+  assertEquals(await (await handle(post("hear", { audio: "xx" }), { ...d, hear: () => Promise.resolve("what's next") })).json(), { heard: "what's next" });
+  assertEquals((await handle(post("say", { text: " " }), d)).status, 400);
+  assertEquals((await handle(post("say", { text: "Hi" }), await deps({ speak: d.speak }))).status, 401); // a laptop's key
 });
 
 Deno.test("while the team's runs are off, Jarvis never promises a run", async () => {

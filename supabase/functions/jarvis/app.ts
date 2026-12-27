@@ -1,5 +1,8 @@
 // The web address every device talks to. Each device has its own key; the database keeps only a hash of it.
 //   POST /ask       laptops: {"text": "..."} or {"audio": "<base64 wav>"}
+//                   and Home Assistant, for the Echo ("echo")
+//   POST /hear      the Echo's ears: {"audio": "<base64 wav>"} gives {"heard": "..."}
+//   POST /say       the Echo's voice: {"text": "..."} gives {"audio": "<base64>", "type": "mp3" or "wav"}
 //   POST /mcp       Muse, as a custom connector (MCP, streamable HTTP, no sessions)
 //   POST /telegram  texts from Zara
 //   POST /imessage  Photon says Zara sent something in iPhone Messages
@@ -13,6 +16,7 @@ export type Deps = {
   store: Store;
   chat: Chat | null;
   hear: ((audio: string) => Promise<string>) | null;
+  speak: Speak | null;
   keyHash(device: string): Promise<string | null>;
   text: ((message: string, silent?: boolean) => Promise<void>) | null;
   bot: Bot | null; // the Telegram bot
@@ -20,6 +24,10 @@ export type Deps = {
   later(work: Promise<unknown>): void; // finish this after answering
   phone: Phone | null;
 };
+
+// Text to base64 sound. The plain voice costs almost none of the free allowance; the good one about 1,400 of the 10,000 units per 1,000 letters.
+export type Speak = (text: string, plain: boolean) => Promise<string>;
+export const GOOD_VOICE_A_DAY = 2500; // letters. The rest of the day's allowance is for hearing and answering
 
 export type Bot = {
   secret: string; // Telegram sends this back with every message, so nobody else can pretend to be Telegram
@@ -145,7 +153,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (route === "telegram") return telegram(req, deps);
   if (route === "imessage") return imessage(req, deps);
   const bearer = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1] ?? null;
-  const names = route === "ask" ? ["laptop", "hp"] : route === "mcp" ? ["muse"] : route === "notify" || route === "connect" ? ["notify"] : [];
+  const names = route === "ask" ? ["laptop", "hp", "echo"] : route === "say" || route === "hear" ? ["echo"] : route === "mcp" ? ["muse"] : route === "notify" || route === "connect" ? ["notify"] : [];
   const device = await whichDevice(deps, bearer, names);
   if (!device) return json({ error: "Wrong key" }, 401);
 
@@ -163,6 +171,20 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       said = await deps.hear(body.audio);
     }
     return json({ heard: said, ...(await think(deps.store, deps.chat, device, said)) });
+  }
+
+  if (route === "hear") return deps.hear ? json({ heard: typeof body?.audio === "string" ? await deps.hear(body.audio) : "" }) : json({ error: "No hearing connected" }, 409);
+
+  if (route === "say") {
+    const text = typeof body?.text === "string" ? body.text.trim().slice(0, 1500) : "";
+    if (!text) return json({ error: "Nothing to say" }, 400);
+    if (!deps.speak) return json({ error: "No voice connected" }, 409);
+    let audio = "";
+    if ((await deps.store.spokenToday(device)) <= GOOD_VOICE_A_DAY) {
+      try { audio = await deps.speak(text, false); } catch (e) { console.error("voice:", (e as Error).message); }
+    }
+    audio ||= await deps.speak(text, true);
+    return json({ audio, type: audio.startsWith("UklGR") ? "wav" : "mp3" }); // "RIFF" in base64
   }
 
   if (route === "connect" && body?.for === "messages") {
