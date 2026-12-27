@@ -129,7 +129,7 @@ const LATER = /\b(at (\d|noon|midnight)|in (a|an|half|\d+|one|two|three|five|ten
 
 // "Turn off the TV", "pause it", "open Netflix on the TV". A string is an answer for Zara, null means it isn't about the room.
 export function roomCommand(said: string): Room | string | null {
-  const t = said.toLowerCase().replace(/\bt\.\s?v\b\.?|\btelevision\b|\broku\b/g, TV).replace(/[.!?,]+/g, " ").replace(/\s+/g, " ").trim()
+  const t = said.toLowerCase().replace(/\bt\.\s?v\b\.?|\btelevision\b|\broku\b(?! channel)/g, TV).replace(/[.!?,]+/g, " ").replace(/\s+/g, " ").trim()
     .replace(/^(?:please|can you|could you|would you) /, "").replace(/ (?:please|for me|right now|now|thanks|thank you)$/g, "").trim();
   const tv = (what: Room["do"], more: Partial<Room> = {}): Room => ({ do: what, what: [TV], ...more });
   const theTv = "(?: (?:it|this|that|(?:the |my )?tv))?";

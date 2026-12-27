@@ -78,7 +78,9 @@ def find(things, wanted):
 def find_app(tv, wanted):
     apps, want = tv["attributes"].get("source_list") or [], "".join(words(wanted))
     flat = {app: "".join(words(app)) for app in apps}
-    return next((a for a in apps if flat[a] == want), None) or next((a for a in apps if len(want) > 2 and flat[a].startswith(want)), None)
+    return (next((a for a in apps if flat[a] == want), None)
+            or next((a for a in apps if len(want) > 2 and flat[a].startswith(want)), None)
+            or next((a for a in apps if want and set(words(wanted)) <= set(words(a))), None))
 
 
 def open_app(tv, app):
@@ -112,6 +114,8 @@ def status(thing, wanted):
     now, app = thing["state"], thing["attributes"].get("app_name") or thing["attributes"].get("source")
     if now in ("standby", "off"):
         return "The TV is off."
+    if now in ("idle", "home"):              # idle is Roku's screensaver
+        return "The TV is on, but nothing is playing."
     title = thing["attributes"].get("media_title")
     return f"The TV is on{f', showing {title}' if title else ''}{f' in {app}' if app and title else f', on {app}' if app else ''}{', paused' if now == 'paused' else ''}."
 
@@ -140,6 +144,8 @@ def do(command):
     elif what == "back":
         call("services/remote/send_command", {"entity_id": tv["entity_id"].replace("media_player.", "remote."), "command": "back"})
     elif what in ("pause", "play"):
+        if what == "pause" and tv["state"] in ("idle", "home"):
+            return "Nothing is playing on the TV."
         press(tv, f"media_{what}")
     else:
         raise Problem("This laptop's Jarvis needs an update for that.")

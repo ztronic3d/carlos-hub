@@ -61,6 +61,7 @@ Deno.test("room commands need no AI, and nothing else is mistaken for one", asyn
   for (const s of ["turn it up", "Turn up the volume", "volume up", "louder", "make it louder", "turn the TV up", "raise the volume"]) is(s, "up");
   is("turn it down by 5", "down", "tv", "5"); is("lower the volume", "down"); is("turn down the TV", "down");
   for (const s of ["Open Netflix on the TV", "play Netflix on my TV", "put on Netflix on the TV", "put Netflix on the TV"]) is(s, "app", "netflix");
+  is("open the Roku Channel on the TV", "app", "the roku channel"); is("pause the roku", "pause");
   for (const s of ["Turn off the TV.", "turn the TV off", "TV off", "shut off the TV", "power off my tv", "turn off the TV right now"]) is(s, "off");
   is("Turn on my lamp", "on", "lamp"); is("turn off the lights in my room", "off", "lights"); is("turn off the lamp and the TV", "off", "lamp", "tv"); is("is the lamp on?", "status", "lamp"); is("what's on TV?", "status");
   for (const s of ["turn off the TV in 20 minutes", "turn on the lamp at 7", "turn the lamp on when I get home", "turn off the TV tonight", "turn it off"]) assertEquals(typeof roomCommand(s), "string", s);
