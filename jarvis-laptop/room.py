@@ -4,10 +4,11 @@ Home Assistant is only reachable on Zara's own devices (Tailscale), so this lapt
 Its address and token are the two lines of home-key.txt, which setup.ps1 -Room makes. They never leave this laptop.
 The Echo uses this file too: jarvis-home copies it into Home Assistant and swaps call() for a direct one.
 """
-import json, re, urllib.error, urllib.request
+import json, re, threading, time, urllib.error, urllib.request
 from pathlib import Path
 
 KEY = Path(__file__).resolve().parent / "home-key.txt"
+XBOX_START = 20                          # seconds before its picture is there
 STEPS = 3                                # one press of volume is hard to hear
 DEAD = ("unavailable", "unknown")
 DONE = {"pause": "Paused.", "play": "Playing.", "mute": "I pressed mute on the TV.", "unmute": "I pressed mute on the TV.",
@@ -58,10 +59,49 @@ def find_tv(things):
     return tvs[0]
 
 
+def find_xbox(things):
+    xbox = next((t for t in things if t["entity_id"].startswith("media_player.") and "xbox" in (t["entity_id"] + name(t)).lower()), None)
+    if not xbox:
+        raise Problem("I can't find your Xbox in Home Assistant.")
+    if xbox["state"] in DEAD:
+        raise Problem("Your Xbox isn't answering. It has to be on Sleep, not fully shut down.")
+    return xbox
+
+
+def xbox_on_tv(things):
+    """Turn on the TV and the Xbox, and switch the TV to it. The switch waits for the Xbox, so Jarvis answers first."""
+    xbox, tv = find_xbox(things), find_tv(things)
+    starting = xbox["state"] in ("off", "standby")
+    if starting:
+        press(xbox, "turn_on")
+    if tv["state"] in ("off", "standby"):
+        press(tv, "turn_on")
+        starting = True
+    if starting:
+        threading.Thread(target=xbox_input, args=(XBOX_START,), daemon=True).start()
+    else:
+        xbox_input()
+    return starting
+
+
+def xbox_input(wait=0):
+    time.sleep(wait)
+    try:
+        tv = find_tv(call("states"))
+        source = find_app(tv, "xbox")
+        if source and tv["attributes"].get("source") != source:
+            press(tv, "select_source", source=source)
+    except Problem:
+        if not wait:                         # later on, nobody is listening for an answer any more
+            raise
+
+
 def find(things, wanted):
     """The switch or light Zara means. None if there isn't one."""
     if wanted == "tv":
         return find_tv(things)
+    if "xbox" in wanted:
+        return find_xbox(things)
     want = words(wanted)
     fits = [t for t in things if t["entity_id"].split(".")[0] in ("switch", "light") and want and set(want) <= set(words(name(t)))]
     if not fits:
@@ -94,6 +134,9 @@ def open_app(tv, app):
 def switch(things, on, wanted):
     try:
         thing = find(things, wanted)
+        if on and thing and "xbox" in wanted:
+            xbox_on_tv(things)
+            return "Xbox on."
         if thing:
             press(thing, "turn_on" if on else "turn_off")
             return f"{'TV' if wanted == 'tv' else name(thing)} {'on' if on else 'off'}."
@@ -129,6 +172,8 @@ def do(command):
     if what == "status":
         thing = find(things, wanted[0])
         return status(thing, wanted[0]) if thing else f"I don't have {wanted[0]} in Home Assistant."
+    if what == "show":                       # Home Assistant can't open Edge, but Edge comes back on Jarvis's page
+        return f"{'Give the Xbox twenty seconds, then open' if xbox_on_tv(things) else 'Open'} Edge, and I'll be there."
     tv = find_tv(things)
     if what == "app":
         app = find_app(tv, wanted[0])

@@ -29,7 +29,7 @@ export type Reply = { content?: string | null; tool_calls?: { id: string; functi
 export type Chat = (messages: Message[], tools: unknown[]) => Promise<Reply>;
 export type Answer = { answer: string; used: "none" | "free"; open?: string; room?: Room };
 // Something to do in Zara's room. The brain can't reach Home Assistant, so the laptop, or Home Assistant itself for the Echo, does it.
-export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status"; what: string[]; steps?: number };
+export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status" | "show"; what: string[]; steps?: number };
 
 export const DAILY_FREE_ANSWERS = 80;
 const LAPTOPS = ["laptop", "hp"], IN_THE_ROOM = [...LAPTOPS, "echo"];
@@ -145,6 +145,7 @@ export function roomCommand(said: string): Room | string | null {
   if (/^what(?:'s| is) (?:playing|on)(?: on)? (?:the |my )?tv$|^what(?:'s| is) playing$/.test(t)) return tv("status");
   if ((m = t.match(/^is (?:the |my )?(.{2,40}?) (?:on|off)$/))) return { do: "status", what: [m[1]] };
   if (/^(?:tv home|(?:go )?home on (?:the |my )?tv|(?:tv )?home ?screen)$/.test(t)) return tv("home");
+  if (/^(?:show (?:me )?(?:yourself|jarvis)(?: on (?:the |my )?tv)?|(?:show up|come up|get|appear) on (?:the |my )?tv)$/.test(t)) return tv("show"); // Jarvis's page, in Edge on the Xbox
   if (/^(?:tv back|(?:go )?back on (?:the |my )?tv)$/.test(t)) return tv("back");
   if ((m = t.match(/^(?:open|play|put|start|launch|watch|turn on|go to)(?: on)?(?: up)? (.{2,40}?) on (?:the |my )?tv$/))) return { do: "app", what: [m[1]] };
 

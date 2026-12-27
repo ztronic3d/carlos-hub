@@ -1,5 +1,5 @@
 """Room commands against a pretend Home Assistant. Run: python room_test.py"""
-import http.server, json, tempfile, threading, unittest
+import http.server, json, tempfile, threading, time, unittest
 from pathlib import Path
 
 import room
@@ -88,6 +88,29 @@ class Room(unittest.TestCase):
         self.tv("unavailable")
         with self.assertRaisesRegex(room.Problem, "isn't answering"):
             self.did("pause")
+
+    def test_show_yourself(self):
+        room.XBOX_START, tv = 0.3, "outside_outside_tv_quail"
+        on, tv_on, switch = ("media_player/turn_on", "xbox", None), ("media_player/turn_on", tv, None), ("media_player/select_source", tv, "Xbox One")
+
+        def later():
+            time.sleep(0.8)
+            return [(path, body["entity_id"].split(".")[1], body.get("source")) for path, body in HomeAssistant.calls]
+        said, calls = self.did("show")
+        self.assertEqual((said, calls), ("Give the Xbox twenty seconds, then open Edge, and I'll be there.", [on]))
+        self.assertEqual(later(), [on, switch])
+        self.tv("standby")
+        self.assertEqual(self.did("on", "xbox"), ("Xbox on.", [on, tv_on]))
+        self.assertEqual(later(), [on, tv_on, switch])
+        self.tv("playing")
+        HomeAssistant.things[0]["state"] = "idle"
+        self.assertEqual(self.did("show"), ("Open Edge, and I'll be there.", [switch]))
+        HomeAssistant.things[1]["attributes"]["source"] = "Xbox One"
+        self.assertEqual(self.did("show")[1], [])
+        self.assertEqual(self.did("off", "xbox"), ("Xbox off.", [("media_player/turn_off", "xbox", None)]))
+        HomeAssistant.things[0]["state"] = "unavailable"
+        with self.assertRaisesRegex(room.Problem, "Sleep"):
+            self.did("show")
 
     def test_plugs(self):
         self.assertEqual(self.did("on", "light"), ("Lamp on.", [("switch/turn_on", "lamp", None)]))
