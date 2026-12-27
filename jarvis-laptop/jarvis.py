@@ -9,6 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
+import room
+
 HERE = Path(__file__).resolve().parent
 URL = os.environ.get("JARVIS_URL", "https://lzqwpqivyihldrikccyq.supabase.co/functions/v1/jarvis/ask")
 PORT = 47125                         # only this laptop can reach it; also stops two copies running at once
@@ -328,6 +330,14 @@ class Jarvis:
                 webbrowser.open(OPEN[wanted])
             else:
                 answer = f"I don't have {wanted} on this laptop's list."
+        if reply.get("room"):
+            try:
+                answer = room.do(reply["room"])
+            except room.Problem as e:        # a plain sentence for Zara
+                answer = str(e)
+            except Exception as e:
+                log(f"The room failed: {type(e).__name__}: {e}")
+                answer = "Something went wrong with the room. The reason is in jarvis log."
         if answer:
             self.say(answer)
         return answer.rstrip().endswith("?")

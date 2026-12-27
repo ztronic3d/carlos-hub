@@ -26,7 +26,9 @@ export interface Store {
 export type Message = Record<string, unknown>;
 export type Reply = { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] };
 export type Chat = (messages: Message[], tools: unknown[]) => Promise<Reply>;
-export type Answer = { answer: string; used: "none" | "free"; open?: string };
+export type Answer = { answer: string; used: "none" | "free"; open?: string; room?: Room };
+// Something to do in Zara's room. The laptop does it: only the laptop can reach Home Assistant and holds its key.
+export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status"; what: string[]; steps?: number };
 
 export const DAILY_FREE_ANSWERS = 80;
 const NAMES_CLAUDE = /\b(claude|cloud|the team|my team|ai team)\b/i; // speech-to-text often hears "cloud"
@@ -122,6 +124,40 @@ export async function runTool(store: Store, name: string, args: Record<string, u
   return await tool.run(store, clean, by);
 }
 
+const TV = "tv";
+const LATER = /\b(at (\d|noon|midnight)|in (a|an|half|\d+|one|two|three|five|ten|fifteen|twenty|thirty) ?|after|until|when|if|tomorrow|tonight|later|every|for (a|an|\d+))\b/;
+
+// "Turn off the TV", "pause it", "open Netflix on the TV". A string is an answer for Zara, null means it isn't about the room.
+export function roomCommand(said: string): Room | string | null {
+  const t = said.toLowerCase().replace(/\bt\.\s?v\b\.?|\btelevision\b|\broku\b/g, TV).replace(/[.!?,]+/g, " ").replace(/\s+/g, " ").trim()
+    .replace(/^(?:please|can you|could you|would you) /, "").replace(/ (?:please|for me|right now|now|thanks|thank you)$/g, "").trim();
+  const tv = (what: Room["do"], more: Partial<Room> = {}): Room => ({ do: what, what: [TV], ...more });
+  const theTv = "(?: (?:it|this|that|(?:the |my )?tv))?";
+  let m;
+  if (new RegExp(`^(?:pause|stop)${theTv}$`).test(t) && t !== "stop") return tv("pause");
+  if (new RegExp(`^(?:unpause|resume|play)${theTv}$`).test(t)) return tv("play");
+  if (new RegExp(`^(mute|unmute)${theTv}$`).test(t)) return tv(t.startsWith("un") ? "unmute" : "mute");
+  const steps = (n?: string) => n ? { steps: Math.min(20, Math.max(1, +n)) } : {};
+  if ((m = t.match(/^(?:turn |make )?(?:it |(?:the |my )?tv |(?:the )?(?:tv )?volume )?(up|down|louder|quieter)(?: (?:the )?(?:tv|volume|tv volume))?(?: (?:by )?(\d{1,2}))?$/)) && t !== "up" && t !== "down") return tv(/up|louder/.test(m[1]) ? "up" : "down", steps(m[2]));
+  if ((m = t.match(/^(raise|lower) (?:the )?(?:tv )?volume(?: by (\d{1,2}))?$/))) return tv(m[1] === "raise" ? "up" : "down", steps(m[2]));
+  if (/^what(?:'s| is) (?:playing|on)(?: on)? (?:the |my )?tv$|^what(?:'s| is) playing$/.test(t)) return tv("status");
+  if ((m = t.match(/^is (?:the |my )?(.{2,40}?) (?:on|off)$/))) return { do: "status", what: [m[1]] };
+  if (/^(?:tv home|(?:go )?home on (?:the |my )?tv|(?:tv )?home ?screen)$/.test(t)) return tv("home");
+  if (/^(?:tv back|(?:go )?back on (?:the |my )?tv)$/.test(t)) return tv("back");
+  if ((m = t.match(/^(?:open|play|put|start|launch|watch|turn on|go to)(?: on)?(?: up)? (.{2,40}?) on (?:the |my )?tv$/))) return { do: "app", what: [m[1]] };
+
+  const verb = "(?:turn|switch|shut|power)";
+  let on: string, what: string;
+  if ((m = t.match(new RegExp(`^${verb} (on|off) (.+)$`)))) [, on, what] = m;
+  else if ((m = t.match(new RegExp(`^${verb} (.+?) (on|off)( .+)?$`)))) { on = m[2]; what = m[1] + (m[3] ?? ""); }
+  else if ((m = t.match(/^((?:the |my )?(?:\w+ )?(?:tv|lamp|lights?|plug|fan)) (on|off)$/))) [, what, on] = m;
+  else return null;
+  if (LATER.test(what)) return "I can only switch things right now, not later. Ask Alexa for a timer, or tell me when it's time.";
+  const names = what.replace(/ in (?:my|the) (?:bed)?room$/, "").split(/,| and /).map((w) => w.trim().replace(/^(?:the|my|both|all) /g, "").replace(/^(?:the|my) /, "")).filter(Boolean).slice(0, 5);
+  if (!names.length || names.some((n) => /^(?:it|this|that|them|everything|all)$/.test(n))) return `Tell me what to turn ${on}, like "turn ${on} the TV".`;
+  return { do: on as "on" | "off", what: names };
+}
+
 async function fixedCommand(store: Store, said: string): Promise<Answer | null> {
   const text = said.trim().replace(/^(hey,? |ok,? |okay,? )?jarvis\b[\s,.!?]*/i, "").replace(/^(hey|hi|hello|yo|ok|okay|so)\b[\s,.!]*/i, "").replace(/^(please|can you|could you)\s+/i, "");
   const free = (answer: string, open?: string): Answer => ({ answer, used: "none", open });
@@ -135,6 +171,9 @@ async function fixedCommand(store: Store, said: string): Promise<Answer | null> 
   if ((m = text.match(/^remember(?: that)?[\s:,]+(.{5,})$/is))) { await store.remember(m[1].trim().slice(0, 500)); return free("I'll remember that."); }
   if ((m = text.match(/^(yes|no|approve|drop)(?: (?:number|job|#))? ?#?(\d+)\W*$/i))) return free(await answerJob(store, +m[2], /^(yes|approve)$/i.test(m[1]) ? "yes" : "no"));
   if ((m = text.match(/^change(?: (?:number|job))? ?#?(\d+)[\s:,\u2013\u2014-]+(.{3,})$/is))) return free(await answerJob(store, +m[1], m[2], "change"));
+  const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
+  if (typeof room === "string") return free(room);
+  if (room) return { ...free("Update Jarvis on this laptop, and then I can control your room."), room }; // a laptop that knows how says its own words instead
   if ((m = text.match(/^open (?:up )?(?:my |the )?([\w .'-]{2,40}?)\W*$/i))) return free(`Opening ${m[1]}.`, m[1].toLowerCase());
   return null;
 }
@@ -142,16 +181,18 @@ async function fixedCommand(store: Store, said: string): Promise<Answer | null> 
 const RULES = `You are Jarvis, Zara's personal assistant. Zara uses they/them. Your answers are read aloud: use one to three short plain sentences, no lists, no markdown, no links.
 Be honest and direct. If an idea is weak, say so and why. If you don't know something or it could have changed since you were trained, say so; you can't search the web.
 Use your tools for Zara's tasks, team and memory, and never invent tasks, dates or results. Never say you did something unless a tool did it.
-You can't set alarms or timers (Alexa does that), send messages, post, buy or delete. For building, deep research or long writing, tell Zara they can say "give Claude" and then the job.`;
+You can't set alarms or timers (Alexa does that), send messages, post, buy or delete. For building, deep research or long writing, tell Zara they can say "give Claude" and then the job.
+You didn't understand a room command if you see one, and nothing moved: tell Zara to say it like "turn off the lamp", "pause the TV" or "open Netflix on the TV".`;
 
 export async function think(store: Store, chat: Chat | null, device: string, said: string, now = new Date()): Promise<Answer> {
   said = said.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').trim().slice(0, 4000); // phones type curly quotes
   if (!said) return { answer: "I didn't catch that.", used: "none" };
   let result = await fixedCommand(store, said);
+  if (result?.room && device !== "laptop" && device !== "hp") result = { answer: "I can only control your room from your laptop for now.", used: "none" };
   if (!result && !chat) result = { answer: "My free AI isn't connected yet, so I can only handle tasks, ideas and what's next.", used: "none" };
   if (!result && (await store.freeAnswersToday()) >= DAILY_FREE_ANSWERS) result = { answer: "I've used today's free answers. Tasks, ideas and what's next still work.", used: "none" };
   if (!result) result = await askFreeAi(store, chat!, device, said, now);
-  await store.saveTurn({ device, said, answered: result.answer, used: result.used });
+  await store.saveTurn({ device, said, answered: result.room ? "(done on the laptop)" : result.answer, used: result.used });
   return result;
 }
 

@@ -1,12 +1,15 @@
 # Puts Jarvis on this Windows laptop. Everything stays in this folder, plus two shortcuts: one on the desktop, one that starts it when you sign in.
 #   Set up:     powershell -ExecutionPolicy Bypass -File setup.ps1            (on the HP, add: -Device hp)
 #               Prints this laptop's key hash for the hub database. The key itself never leaves this laptop.
+#   Room:       add -Room "https://<Home Assistant address>" to let Jarvis control the TV, plugs and lights.
+#               It asks for a Home Assistant token, which also never leaves this laptop.
 #   Remove it:  powershell -ExecutionPolicy Bypass -File setup.ps1 -Remove
-param([ValidateSet('laptop', 'hp')][string]$Device = 'laptop', [switch]$Remove)
+param([ValidateSet('laptop', 'hp')][string]$Device = 'laptop', [string]$Room, [switch]$Remove)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'      # the progress bar makes downloads very slow
 
 $KeyFile  = Join-Path $PSScriptRoot 'jarvis-key.txt'      # never copy it into GitHub
+$RoomFile = Join-Path $PSScriptRoot 'home-key.txt'        # Home Assistant's address and token: never copy it anywhere either
 $Venv     = Join-Path $PSScriptRoot 'venv'
 $Models   = Join-Path $PSScriptRoot 'models'
 $Python   = Join-Path $Venv 'Scripts\python.exe'
@@ -19,10 +22,10 @@ Get-CimInstance Win32_Process -Filter "Name = 'python.exe' OR Name = 'pythonw.ex
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
 if ($Remove) {
-    foreach ($item in $Links + $Venv, $Models, $KeyFile, (Join-Path $PSScriptRoot 'window')) {
+    foreach ($item in $Links + $Venv, $Models, $KeyFile, $RoomFile, (Join-Path $PSScriptRoot 'window')) {
         if (Test-Path $item) { Remove-Item $item -Recurse -Force }
     }
-    Write-Output "Removed. To switch off the old key, delete '$Device' from device_keys."
+    Write-Output "Removed. To switch off the old key, delete '$Device' from device_keys. In Home Assistant, delete the Jarvis token on your profile's Security page."
     return
 }
 
@@ -103,6 +106,44 @@ if (-not (Test-Path $KeyFile)) {
 $key = (Get-Content $KeyFile -Raw).Trim()
 $sha = [Security.Cryptography.SHA256]::Create()
 $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($key)) | ForEach-Object { $_.ToString('x2') })
+
+# What Home Assistant answers: 200 the token works, 401 it is there but the token is wrong, 0 it can't be reached
+function Test-Room([string]$token) {
+    try { return [int](Invoke-WebRequest -Uri "$Room/api/" -Headers @{ Authorization = "Bearer $token" } -UseBasicParsing -TimeoutSec 15).StatusCode }
+    catch { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } else { return 0 } }
+}
+
+if ($Room) {
+    $Room = $Room.TrimEnd('/')
+    if ($Room -notmatch '^https://[\w.-]+(:\d+)?$') { throw 'The -Room address must look like https://name:port' }
+    $old = if (Test-Path $RoomFile) { @(Get-Content $RoomFile)[1] } else { 'none' }
+    $status = Test-Room $old
+    if ($status -eq 200) {
+        Set-Content -Path $RoomFile -Value $Room, $old -Encoding Ascii
+        Write-Output 'Your room is already connected.'
+    } elseif ($status -ne 401) {
+        Write-Output "ROOM NOT CONNECTED: this laptop can't reach Home Assistant (answer $status). Open Tailscale on this laptop, sign in with the same account as the HP, and check the HP is on. Then run this again."
+    } else {
+        Start-Process "$Room/profile/security"
+        Write-Output ''
+        Write-Output 'Home Assistant is opening. Sign in if it asks, then:'
+        Write-Output '  1. Scroll to the bottom and click Create token. Name it Jarvis.'
+        Write-Output '  2. Copy the token it shows. Do not paste it here or in any chat.'
+        for ($try = 1; $try -le 5; $try++) {
+            Read-Host '  3. Come back here and press Enter' | Out-Null
+            $token = "$(Get-Clipboard -Raw)".Trim()
+            if ($token -notmatch '^[\w-]+\.[\w-]+\.[\w-]+$') { Write-Output "That isn't the token yet. Copy it again."; continue }
+            $status = Test-Room $token
+            if ($status -eq 200) { break }
+            Write-Output "Home Assistant didn't accept that (answer $status). Copy the token again."
+        }
+        if ($status -eq 200) {
+            Set-Content -Path $RoomFile -Value $Room, $token -Encoding Ascii
+            Set-Clipboard -Value ' '                             # so the token isn't pasted somewhere by accident
+            Write-Output 'Your room is connected.'
+        } else { Write-Output 'ROOM NOT CONNECTED. Everything else still works. Run this again to retry.' }
+    }
+}
 
 foreach ($path in $Links) {
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)

@@ -48,6 +48,7 @@ How each agent reaches the board:
 One assistant that Zara's devices all talk to. Code: `supabase/functions/jarvis/` (the brain) and `jarvis-laptop/` ("Hey Jarvis" on Windows).
 - **Low Claude use:** common requests use no AI. Other questions go to Cloudflare's free AI, at most 80 answers a day. Claude gets a job only when Zara names Claude or the team, and it waits for the team's next run.
 - **On the laptop:** a window (`jarvis-laptop/screen/`) that Microsoft Edge shows and only that laptop can open. "Hey Jarvis" and the voice (Kokoro, free, voice "George") run on the laptop. Closing the window stops the microphone. Problems go to `jarvis-log.txt`, never what was said.
+- **Room:** "pause the TV", "turn it up", "open Netflix on the TV", "turn off the lamp". No AI decides anything: the brain recognises fixed phrases and the laptop (`jarvis-laptop/room.py`) tells Home Assistant over Tailscale. Only the TV, switches and lights, by their names in Home Assistant. Connect it with `setup.ps1 -Room "https://<Home Assistant address>"`. The address and token stay in `home-key.txt` on that laptop.
 - **Team paused:** while `jarvis_settings` has `team_runs` = `off`, Jarvis says the runs are off instead of promising one. When the runs start again: `delete from jarvis_settings where name = 'team_runs';`
 - **Limits:** Jarvis can't send, post, buy or delete. Only Zara's own words can approve a job, never an AI.
 - **Texts (Telegram, free):** one when a job needs an OK, is stuck, or is finished. Silent from 10 PM to 7 AM. Reply `yes 12`, `no 12` or `change 12: ...`.
@@ -60,4 +61,4 @@ Going live, in order:
 4. On each laptop, run `jarvis-laptop/setup.ps1` and store the hash it prints in `device_keys`.
 5. For texts, run `supabase/jarvis-texts.sql`, then call `/functions/v1/jarvis/connect` with the database's key. It connects the bot and gives back a link. Zara taps the link once, and Jarvis then answers only that chat.
 
-Tests: `deno test -A supabase/functions/jarvis`.
+Tests: `deno test -A supabase/functions/jarvis` and `python jarvis-laptop/room_test.py`.

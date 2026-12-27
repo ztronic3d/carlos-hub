@@ -4,7 +4,7 @@ import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
 import { telegram, twilio } from "./services.ts";
-import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, type Store, type Task, think, type Turn } from "./brain.ts";
+import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, type Task, think, type Turn } from "./brain.ts";
 import { type Deps, handle } from "./app.ts";
 
 function fakeStore(tasks: Partial<Task>[] = [], usedToday = 0, paused = false) {
@@ -47,6 +47,31 @@ Deno.test("simple requests never touch an AI", async () => {
   for (const typed of ["What\u2019s next", "whats next", "Hey what\u2019s next?", "WHAT\u2019S UP NEXT", "Ok jarvis, what\u2019s next"]) assertMatch((await ask(typed)).answer, /waiting on you/, typed);
   assertMatch((await ask("How\u2019s the team")).answer, /Working on/);
   assert(f.turns.every((t) => t.used === "none"));
+});
+
+Deno.test("room commands need no AI, and nothing else is mistaken for one", async () => {
+  const is = (said: string, what: string, ...names: string[]) => {
+    const r = roomCommand(said);
+    assert(r && typeof r === "object", said);
+    assertEquals([r.do, ...r.what, ...(r.steps ? [r.steps] : [])].join(), [what, ...(names.length ? names : ["tv"])].join(), said);
+  };
+  for (const s of ["Pause the TV.", "pause", "Pause it, please.", "stop the TV", "pause the T.V.", "Can you pause the television?"]) is(s, "pause");
+  for (const s of ["play", "resume the TV", "unpause"]) is(s, "play");
+  is("mute the TV", "mute"); is("Unmute.", "unmute"); is("go back on the TV", "back"); is("home on the TV", "home");
+  for (const s of ["turn it up", "Turn up the volume", "volume up", "louder", "make it louder", "turn the TV up", "raise the volume"]) is(s, "up");
+  is("turn it down by 5", "down", "tv", "5"); is("lower the volume", "down"); is("turn down the TV", "down");
+  for (const s of ["Open Netflix on the TV", "play Netflix on my TV", "put on Netflix on the TV", "put Netflix on the TV"]) is(s, "app", "netflix");
+  for (const s of ["Turn off the TV.", "turn the TV off", "TV off", "shut off the TV", "power off my tv", "turn off the TV right now"]) is(s, "off");
+  is("Turn on my lamp", "on", "lamp"); is("turn off the lights in my room", "off", "lights"); is("turn off the lamp and the TV", "off", "lamp", "tv"); is("is the lamp on?", "status", "lamp"); is("what's on TV?", "status");
+  for (const s of ["turn off the TV in 20 minutes", "turn on the lamp at 7", "turn the lamp on when I get home", "turn off the TV tonight", "turn it off"]) assertEquals(typeof roomCommand(s), "string", s);
+  for (const s of ["stop", "what's next", "what's on my list", "come on", "hold on", "play a trick on my brother", "open the hub", "is it going to rain", "give me an up", "don't turn off the TV", "should I turn off the TV", "home", "back", "put milk on my list"]) assertEquals(roomCommand(s), null, s);
+
+  const f = fakeStore(), ask = (s: string, device = "laptop") => think(f.store, noAi, device, s);
+  assertEquals((await ask("Hey Jarvis, open YouTube on the TV")).room, { do: "app", what: ["youtube"] });
+  assertEquals([(await ask("open youtube")).open, (await ask("open youtube")).room], ["youtube", undefined]);
+  assertEquals((await ask("put call the library on my list")).room, undefined);
+  const texted = await ask("pause the TV", "telegram");
+  assertEquals([texted.room, texted.answer], [undefined, "I can only control your room from your laptop for now."]);
 });
 
 Deno.test("while the team's runs are off, Jarvis never promises a run", async () => {
