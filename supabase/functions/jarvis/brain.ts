@@ -205,7 +205,8 @@ export const needsLaptop = (said: string) => OPEN.test(clean(said)) && !roomComm
 const PAGES: [RegExp, string, string][] = [[/^(?:jarvis|home|main)$/, "jarvis", "your main page"], [/^today$/, "today", "Today"], [/^(?:ai )?team$/, "ai", "your AI team"], [/^projects?$/, "projects", "your projects"],
   [/^content(?: stats)?$/, "content", "Content"], [/^(?:things )?to buy$/, "buy", "your things to buy"], [/^calendar$/, "cal", "your calendar"], [/^(?:you|me|level|goals)$/, "you", "your level and goals"]];
 export function hubPage(said: string): { page: string; say: string } | null {
-  const t = said.toLowerCase().replace(/[.!?,]+/g, " ").replace(/\bt\s?v\b/g, "tv").replace(/\s+/g, " ").trim().replace(/ (?:please|now)$/, ""), end = "(?: (?:on|in|of) (?:my |the )?hub)?(?: on (?:my |the )?tv)?$";
+  const t = said.toLowerCase().replace(/[.!?,]+/g, " ").replace(/\bt\s?v\b/g, "tv").replace(/\s+/g, " ").trim().replace(/ (?:please|now)$/, "")
+    .replace(/^(?:(?:they're|there|their|they|so|sure|sho|shall|shown|showed|showing) )?(?=my \S+(?: \S+)?$)/, "show "), end = "(?: (?:on|in|of) (?:my |the )?hub)?(?: on (?:my |the )?tv)?$";
   let m;
   if ((m = t.match(new RegExp("^(?:(?:go|switch) to |show(?: me)? )?(?:the )?(next|previous|last) (?:page|tab)" + end)))) return m[1] === "next" ? { page: "next", say: "Next page." } : { page: "back", say: "The page before." };
   if (!(m = t.match(new RegExp("^(show(?: me)?|(?:go|switch|change) to|switch(?: tabs?| pages?) to|pull up|bring up|open)(?: up)? (?:my |the )?(.{2,20}?)( page| tab)?(" + end.slice(0, -1) + ")$")))) return null;
