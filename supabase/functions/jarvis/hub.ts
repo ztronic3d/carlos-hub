@@ -2,6 +2,7 @@
 // And "help me prompt": two questions, then a finished prompt Zara can hand to Claude. That uses the free AI once per draft.
 // Jarvis remembers for a few minutes, per device, what it was just talking about, so "approve it" and "the second one" work.
 import { addTask, type Answer, answerJob, byDue, type Chat, day, FREE_USED_UP, DAILY_FREE_ANSWERS, giveClaude, needsZara, readDecision, type Store } from "./brain.ts";
+import type { Cooking, Place } from "./world.ts";
 
 export type Job = { kind: "task" | "item"; id: number; title: string; status: string; assigned_to: string; project: string | null; due: string | null; details: string; result: string; updated_at: string };
 export type Project = { slug: string; name: string; short: string; status: string };
@@ -17,6 +18,8 @@ export type State = {
   asked?: { verb: Verb; of?: Ref[]; extra?: string }; // Jarvis asked "which one?" or "what should change?"
   walk?: Ref[]; // still to come in "go through my hub"
   draft?: Draft;
+  place?: Place; // Zara's town, for the weather
+  cook?: Cooking; // the recipe being read out
   undo?: Ref & { title: string; before: Record<string, unknown>; at: string; hand?: Handed };
 };
 export type Handed = { id: number; at: string; details: string | null }; // the job that carries Zara's answer to an AI

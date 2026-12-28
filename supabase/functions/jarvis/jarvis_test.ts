@@ -4,11 +4,12 @@ import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
 import { photon, telegram, textZara, twilio } from "./services.ts";
-import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, type Task, think, type Turn } from "./brain.ts";
+import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, think, type Turn } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
+import { steps, web } from "./world.ts";
 import { type Deps, GOOD_VOICE_A_DAY, handle } from "./app.ts";
 
-function fakeStore(tasks: Partial<Task>[] = [], usedToday = 0, paused = false) {
+function fakeStore(tasks: Partial<Job>[] = [], usedToday = 0, paused = false) {
   const added: NewTask[] = [], turns: Turn[] = [], facts: string[] = [], decided: unknown[] = [];
   const all = tasks.map((t, i) => ({ kind: "task", id: i + 2, title: "Job", status: "todo", assigned_to: "Claude", project: null, due: null, details: "", result: "", updated_at: "v1", ...t })) as Job[];
   const states: Record<string, State> = {}, handed: string[] = [], log: string[] = [];
@@ -383,7 +384,7 @@ Deno.test("the hub: what was said long ago or on another device doesn't count, a
   await say("read the calendar");
   assertEquals([await talk(f, chat, "laptop")("yes"), await say("yes", 6 * 60_000), await say("approve it", 7 * 60_000)], ["AI", "AI", "Which one? Ask me what's next to hear them."]);
   assertEquals(f.decided, []);
-  for (const s of ["tell me about black holes", "I finished my homework", "start a story", "how's the weather", "dinner is done", "move over", "what is the capital of France", "more", "no", "set a timer for ten minutes"]) assertEquals(await say(s, 20 * 60_000), "AI", s);
+  for (const s of ["tell me about black holes", "I finished my homework", "start a story", "dinner is done", "move over", "what is the capital of France", "more", "no", "set a timer for ten minutes"]) assertEquals(await say(s, 20 * 60_000), "AI", s);
   // the room still works in the middle of a question
   await say("read the calendar");
   assertEquals((await think(f.store, chat, "echo", "turn off the fan", DEC27)).room, { do: "off", what: ["fan"] });
@@ -455,4 +456,51 @@ Deno.test("employees can be prompted and asked what they're doing", async () => 
   assertMatch(await say("yes"), /^Saved for Marketing/);
   assertEquals(f.added.at(-1)!.title, "Marketing: A poster");
   for (const s of ["tell me a joke", "what's the weather doing", "ask my mom to call", "get me a snack please"]) assertEquals(await say(s), "PROMPT", s);
+});
+
+Deno.test("weather, recipes and the shopping list need no AI", async () => {
+  const real = web.get, asked: string[] = [];
+  web.get = (url) => {
+    asked.push(url);
+    if (url.includes("geocoding")) return Promise.resolve(url.includes("Nowhere") ? {} : { results: [{ name: "Springfield", admin1: "Illinois", latitude: 39.8, longitude: -89.6 }] });
+    if (url.includes("forecast")) return Promise.resolve({ current: { temperature_2m: 30.4, apparent_temperature: 21, weather_code: 3 }, daily: { time: ["2026-12-27", "2026-12-28"], weather_code: [3, 73], temperature_2m_max: [35.2, 30], temperature_2m_min: [20, 11.6], precipitation_probability_max: [10, 80] } });
+    if (url.includes("search.php")) return Promise.resolve({ meals: url.includes("website") ? null : [{ strMeal: "Pancakes", strInstructions: "STEP 1\r\nMix it all.\r\n\r\n2. Fry them.", strIngredient1: "Flour", strMeasure1: "100g ", strIngredient2: "Eggs", strMeasure2: "2", strIngredient3: "" }] });
+    if (url.includes("filter.php")) return Promise.resolve({ meals: [{ strMeal: "Pie" }] });
+    throw new Error("unexpected " + url);
+  };
+  try {
+    const f = fakeStore([{ title: "Film clip 1", assigned_to: "Zara" }]), now = new Date("2026-12-28T02:00:00Z"); // still December 27 in Zara's evening
+    const ask = async (s: string) => { const r = await think(f.store, noAi, "echo", s, now); assertEquals(r.used, "none"); return r.answer; };
+    assertMatch(await ask("What's the weather?"), /my town is/);
+    assertEquals(await ask("My town is Springfield."), "Got it, Springfield, Illinois. Now you can ask me about the weather.");
+    for (const s of ["What's the weather?", "how's the weather today", "weather", "do I need a jacket", "Will it rain today?"]) assertEquals(await ask(s), "It's 30 and cloudy in Springfield, but it feels like 21. Today: high 35, low 20, 10% chance of rain.", s);
+    for (const s of ["What's the weather tomorrow?", "Is it going to snow tomorrow?", "what's the weather like on Monday", "forecast for tomorrow", "what's the weather in Boston tomorrow"]) assertEquals(await ask(s), "Monday, December 28 in Springfield: snowy, high 30, low 12, 80% chance of snow.", s);
+    assertMatch(asked.at(-2)!, /name=Boston$/);
+    assertMatch(await ask("weather in Nowhere"), /can't find a place/);
+
+    assertEquals(await ask("Find me a recipe for pancakes"), "I found Pancakes: 2 ingredients, 2 steps. Do you want the ingredients, or shall we start cooking?");
+    assertEquals(await ask("ingredients"), "For Pancakes: 100g Flour, 2 Eggs. Shall we start cooking?");
+    assertMatch(await ask("yes"), /^Step 1 of 2\. Mix it all\./);
+    assertEquals(await ask("next step"), "Step 2 of 2. Fry them.");
+    assertMatch(await ask("repeat that"), /^Step 2/); assertMatch(await ask("go back"), /^Step 1/);
+    assertMatch(await ask("what's next"), /Film clip 1/); // still the hub
+    assertMatch(await ask("add the ingredients to my shopping list"), /ingredients for Pancakes/);
+    assertEquals(f.added.at(-1)!.details, "100g Flour\n2 Eggs");
+    await ask("next step"); assertMatch(await ask("next step"), /last step/);
+    assertEquals(await ask("what can I make with apples"), 'You could make Pie. Say "recipe for" and the one you want.');
+
+    const g = fakeStore([{ title: "Shopping list", assigned_to: "Zara", details: "Milk" }]);
+    assertEquals((await think(g.store, noAi, "echo", "Add bread and milk to my shopping list", now)).answer, "Added bread and milk to your shopping list.");
+    assertEquals((await think(g.store, noAi, "echo", "What's on my shopping list?", now)).answer, "On your shopping list: Milk, bread.");
+    const ai: Chat = () => Promise.resolve({ content: "Start with a page." });
+    assertEquals((await think(g.store, ai, "echo", "how do I make a website", now)).used, "free");
+    web.get = () => Promise.reject(new Error("down"));
+    assertMatch(await ask("what's the weather"), /can't reach that right now/);
+  } finally { web.get = real; }
+});
+
+Deno.test("recipe steps are short enough to hear", () => {
+  assertEquals(steps("step 1\nHeat to 180.5 degrees.\n\nstep 2\n2 eggs go in."), ["Heat to 180.5 degrees.", "2 eggs go in."]);
+  const long = steps("Chop the onions very finely and set them aside for later. ".repeat(12));
+  assert(long.length > 2 && long.every((s) => s.length <= 261 && s.endsWith(".")));
 });

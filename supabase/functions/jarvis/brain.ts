@@ -6,6 +6,7 @@
 // Nothing here can send, post, buy or delete.
 
 import { addFromWords, type Deadline, type Handed, HUB_TOOLS, hubCommand, type Job, type Project, type State } from "./hub.ts";
+import { WORLD_TOOLS, worldCommand } from "./world.ts";
 
 export type Task = { id: number; title: string; status: string; assigned_to: string; due: string | null };
 export type NewTask = { title: string; details: string; assigned_to: string; created_by: string; project?: string | null; due?: string | null };
@@ -188,8 +189,12 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   if (typeof room === "string") return free(room);
   if (room) return { ...free("Update Jarvis here, and then I can control your room."), room }; // a device that knows how says its own words instead
   if (/^(what'?s|what is|how'?s|how is) (the|my) (ai )?team\b/i.test(text)) return free(await teamStatus(store));
+  const early = await worldCommand(store, text, now, true);
+  if (early) return free(early);
   const hub = await hubCommand(store, chat, device, text, now);
   if (hub) return hub;
+  const late = await worldCommand(store, text, now, false);
+  if (late) return free(late);
   if ((m = text.match(/^(?:give|tell|ask|have) (?:claude|cloud|the team|my team)(?: this| to)?[\s:,]+(.{8,})$/is))) return free(await giveClaude(store, m[1], "Zara"));
   if ((m = text.match(/^(?:add|put)(?: a)?(?: new)? (?:task|to-?do)(?: to)?[\s:,]+(.{3,})$/is) ?? text.match(/^(?:add|put) (.{3,}?) (?:to|on) my (?:to-?do )?list\W*$/is))) return free(await addFromWords(store, m[1], "Zara", now));
   if ((m = text.match(/^(?:save (?:an|this) idea|(?:i have an|new) idea)[\s:,.]+(.{5,})$/is))) return free(await saveIdea(store, m[1], "Zara"));
@@ -198,8 +203,10 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   return null;
 }
 
-const RULES = `You are Jarvis, Zara's personal assistant. Zara uses they/them. Your answers are read aloud: use one to three short plain sentences, no lists, no markdown, no links.
-Be honest and direct. If an idea is weak, say so and why. If you don't know something or it could have changed since you were trained, say so; you can't search the web.
+const RULES = `You are Jarvis, Zara's personal assistant. Zara uses they/them. Your answers are read aloud: use one to three short plain sentences, no lists, no markdown, no links. A story or a joke can be up to eight sentences.
+You have a dry, warm wit, like a very capable butler. Keep it light, and never let a joke get in the way of the answer.
+Be honest and direct. If an idea is weak, say so and why. If you don't know something or it could have changed since you were trained, say so. You can't search the web, but look_up reads Wikipedia, and you have the weather and recipes.
+For a quiz or a game, ask one question at a time, say if the last answer was right, and end with the next question.
 Use your tools for Zara's tasks, team and memory, and never invent tasks, dates or results. Never say you did something unless a tool did it.
 You can't set alarms or timers (Alexa does that), send messages, post, buy or delete. For building, deep research or long writing, tell Zara they can say "give Claude" and then the job, or "help me prompt" to work out the words first.
 You can't approve, finish or move anything on Zara's hub yourself: tell Zara to say it like "approve the calendar", "mark the email done" or "move the email to Friday".
@@ -225,7 +232,7 @@ async function askFreeAi(store: Store, chat: Chat, device: string, said: string,
   for (const t of await store.recentTurns(device)) messages.push({ role: "user", content: t.said }, { role: "assistant", content: t.answered });
   messages.push({ role: "user", content: said });
   // The free AI can't spend Zara's Claude plan on its own idea: it only sees that tool when Zara named Claude or the team.
-  const allowed = [...TOOLS, ...HUB_TOOLS as Tool[]].filter((t) => t.name !== "recall" && (t.name !== "give_claude" || NAMES_CLAUDE.test(said)));
+  const allowed = [...TOOLS, ...HUB_TOOLS as Tool[], ...WORLD_TOOLS].filter((t) => t.name !== "recall" && (t.name !== "give_claude" || NAMES_CLAUDE.test(said)));
   const tools = allowed.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } }));
   for (let step = 0; step < 4; step++) {
     const reply = await chat(messages, step < 3 ? tools : []);
