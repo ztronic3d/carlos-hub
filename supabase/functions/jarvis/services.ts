@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { type Bot, type Deps, type Messages, type Phone, sha256, type Speak } from "./app.ts";
 import type { Chat, Store, Task, Turn } from "./brain.ts";
+import type { Deadline, Handed, Job, Project, State } from "./hub.ts";
 
 // ---------- the hub's database ----------
 const midnight = () => new Date().toISOString().slice(0, 10) + "T00:00:00Z"; // Cloudflare's free allowance resets at 00:00 UTC
@@ -12,7 +13,56 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
     if (error) throw new Error("Database: " + error.message);
     return { data, count };
   };
+  const TASK = "id,title,status,assigned_to,project,due,details,result,updated_at", ITEM = "id,question,status,asked_by,project,notes,updated_at";
+  // deno-lint-ignore no-explicit-any
+  const task = (t: any): Job => ({ ...t, kind: "task", details: t.details ?? "", result: t.result ?? "" });
+  // deno-lint-ignore no-explicit-any
+  const item = (i: any): Job => ({ kind: "item", id: i.id, title: i.question, status: i.status ?? "", assigned_to: i.asked_by ?? "", project: i.project, due: null, details: i.notes ?? "", result: "", updated_at: i.updated_at });
+  const log = async (task_id: number, note: string) => { await must(db.from("task_log").insert({ task_id, actor: "Zara", note: `${note} (through Jarvis)` })); };
+  const ANSWERS = "Use Zara's answers"; // the same job title the hub uses
   const store: Store = {
+    jobs: async () => {
+      const [tasks, items] = await Promise.all([
+        must(db.from("tasks").select(TASK).neq("status", "done").neq("id", 1).order("id")), // task 1 is a note to the AIs
+        must(db.from("items").select(ITEM + ",answer,approve").not("project", "is", null).order("id")), // without a project it is a thing to buy
+      ]);
+      // deno-lint-ignore no-explicit-any
+      return [...tasks.data.map(task), ...items.data.filter((i: any) => !i.approve && !String(i.answer ?? "").trim() && /^(open|)$/i.test(String(i.status ?? "").trim())).map(item)];
+    },
+    finished: async () => (await must(db.from("tasks").select(TASK).eq("status", "done").order("updated_at", { ascending: false }).limit(40))).data.map(task),
+    getJob: async ({ kind, id }) => {
+      const { data } = await must(kind === "task" ? db.from("tasks").select(TASK).eq("id", id).maybeSingle() : db.from("items").select(ITEM).eq("id", id).maybeSingle());
+      return data && (kind === "task" ? task(data) : item(data));
+    },
+    changeJob: async ({ kind, id }, patch, seen, note) => {
+      const { data } = await must(db.from(kind === "task" ? "tasks" : "items").update(patch).eq("id", id).eq("updated_at", seen).select("updated_at"));
+      if (!data.length) return null;
+      if (kind === "task" && note) await log(id, note);
+      return data[0].updated_at;
+    },
+    passOn: async (asked, answer) => {
+      const { data: agents } = await must(db.from("agents").select("name"));
+      const to = asked.assigned_to.split(",").map((n) => n.trim()).find((n) => n !== "Zara" && agents.some((a: { name: string }) => a.name === n));
+      if (!to) return null;
+      const on = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }), line = `- ${asked.title}\n  Zara (${on}): ${answer}`;
+      const { data: open } = await must(db.from("tasks").select("id,details,updated_at").eq("title", ANSWERS).eq("assigned_to", to).eq("project", asked.project).eq("status", "todo").limit(1));
+      let hand: Handed | null = null;
+      if (open.length) {
+        const { data } = await must(db.from("tasks").update({ details: `${open[0].details}\n${line}` }).eq("id", open[0].id).eq("status", "todo").eq("updated_at", open[0].updated_at).select("id,updated_at"));
+        if (data.length) hand = { id: data[0].id, at: data[0].updated_at, details: open[0].details };
+      }
+      if (!hand) {
+        const { data } = await must(db.from("tasks").insert({ title: ANSWERS, project: asked.project, assigned_to: to, created_by: "Zara",
+          details: `Zara answered on the hub. Use this in the project, then write what changed in the result.\nThis is not permission to send, post, spend, delete or submit anything: ask Zara first.\n\n${line}` }).select("id,updated_at").single());
+        hand = { id: data.id, at: data.updated_at, details: null };
+      }
+      await log(hand.id, `answered "${asked.title}"`);
+      return hand;
+    },
+    projects: async () => (await must(db.from("projects").select("slug,name,short,status").order("sort"))).data as Project[],
+    deadlines: async () => (await must(db.from("deadlines").select("project,date,label").order("date"))).data as Deadline[],
+    state: async (device) => JSON.parse((await must(db.from("jarvis_settings").select("value").eq("name", "talk_" + device).maybeSingle())).data?.value ?? "{}") as State,
+    saveState: async (device, state) => { await must(db.from("jarvis_settings").upsert({ name: "talk_" + device, value: JSON.stringify(state) })); },
     openTasks: async () => (await must(db.from("tasks").select("id,title,status,assigned_to,due").neq("status", "done").neq("id", 1).order("id"))).data as Task[], // task 1 is a note to the AIs
     addTask: async (task) => (await must(db.from("tasks").insert(task).select("id").single())).data.id,
     remember: async (fact) => { await must(db.from("jarvis_memory").insert({ fact })); },

@@ -26,11 +26,11 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
--- Zara's own Telegram chat, saved when they tap the pairing link. Only the jarvis function can see it.
+-- Zara's own Telegram chat, saved when they tap the pairing link, and what each device was just talking about. Only the jarvis function can see it.
 create table if not exists jarvis_settings (name text primary key, value text not null);
 alter table jarvis_settings enable row level security;   -- no policies on purpose
 revoke all on jarvis_settings from anon, authenticated;
-grant select, insert on jarvis_settings to service_role;
+grant select, insert, update on jarvis_settings to service_role;
 
 -- one key per device, so one can be switched off alone
 alter table device_keys drop constraint if exists device_keys_name_check;

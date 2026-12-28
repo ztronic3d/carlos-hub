@@ -5,8 +5,10 @@
 // Zara's yes, no or change is saved on the job for the team's next run. Only Zara's own words can do that, never an AI.
 // Nothing here can send, post, buy or delete.
 
+import { addFromWords, type Deadline, type Handed, HUB_TOOLS, hubCommand, type Job, type Project, type State } from "./hub.ts";
+
 export type Task = { id: number; title: string; status: string; assigned_to: string; due: string | null };
-export type NewTask = { title: string; details: string; assigned_to: string; created_by: string };
+export type NewTask = { title: string; details: string; assigned_to: string; created_by: string; project?: string | null; due?: string | null };
 export type Turn = { device: string; said: string; answered: string; used: "none" | "free" };
 
 export interface Store {
@@ -21,6 +23,16 @@ export interface Store {
   spokenToday(device: string): Promise<number>; // characters answered to this device since the free allowance reset
   teamPaused(): Promise<boolean>; // the team's runs are switched off until Zara picks projects
   // Records Zara's answer on a job, only if it is still waiting for them. False if it isn't.
+  jobs(): Promise<Job[]>; // everything open on the hub: jobs, and questions for Zara
+  finished(): Promise<Job[]>; // the latest finished jobs, newest first
+  getJob(ref: Pick<Job, "kind" | "id">): Promise<Job | null>;
+  // Changes one thing only if nobody changed it since "seen". Gives back its new updated_at, or null. An empty note isn't logged.
+  changeJob(ref: Pick<Job, "kind" | "id">, patch: Record<string, unknown>, seen: string, note: string): Promise<string | null>;
+  passOn(item: Job, answer: string): Promise<Handed | null>; // puts Zara's answer on the board for the AI that asked
+  projects(): Promise<Project[]>;
+  deadlines(): Promise<Deadline[]>;
+  state(device: string): Promise<State>;
+  saveState(device: string, state: State): Promise<void>;
   decide(id: number, decision: "yes" | "no" | "change", words: string): Promise<string | null>;
 }
 
@@ -32,14 +44,15 @@ export type Answer = { answer: string; used: "none" | "free"; open?: string; roo
 export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status" | "show"; what: string[]; steps?: number };
 
 export const DAILY_FREE_ANSWERS = 80;
+export const FREE_USED_UP = "I've used today's free answers. Your hub, tasks, ideas and room still work.";
 const LAPTOPS = ["laptop", "hp"], IN_THE_ROOM = [...LAPTOPS, "echo"];
 const NAMES_CLAUDE = /\b(claude|cloud|the team|my team|ai team)\b/i; // speech-to-text often hears "cloud"
 
-const day = (d: string) =>
+export const day = (d: string) =>
   new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
-const needsZara = (t: Task) => t.status === "needs_approval" || (t.assigned_to === "Zara" && t.status !== "done");
+export const needsZara = (t: Pick<Task, "status" | "assigned_to">) => t.status === "needs_approval" || (t.assigned_to === "Zara" && t.status !== "done");
 const line = (t: Task) => t.title + (t.due ? `, due ${day(t.due)}` : "");
-const byDue = (a: Task, b: Task) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.id - b.id;
+export const byDue = (a: Pick<Task, "due" | "id">, b: Pick<Task, "due" | "id">) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.id - b.id;
 
 export async function whatsNext(store: Store): Promise<string> {
   const mine = (await store.openTasks()).filter(needsZara).sort(byDue);
@@ -69,18 +82,21 @@ const title = (s: string) => {
   return cut.charAt(0).toUpperCase() + cut.slice(1);
 };
 
-export async function addTask(store: Store, text: string, by: string): Promise<string> {
-  await store.addTask({ title: title(text), details: text.length > 110 ? text : "", assigned_to: "Zara", created_by: by });
-  return `Added to your list: ${title(text)}.`;
+export async function addTask(store: Store, text: string, by: string, project: string | null = null, due: string | null = null): Promise<string> {
+  await store.addTask({ title: title(text), details: text.length > 110 ? text : "", assigned_to: "Zara", created_by: by, ...(project ? { project } : {}), ...(due ? { due } : {}) });
+  return `Added to your list: ${title(text)}${due ? `, due ${day(due)}` : ""}.`;
 }
 const FOR_THE_TEAM = "\n\nFinish in needs_approval. Prepare anything that sends, posts, spends, deletes or submits, but don't do it.";
 export async function saveIdea(store: Store, text: string, by: string): Promise<string> {
   await store.addTask({ title: "Idea: " + title(text), details: `${text}\n\nDevelop the idea, don't build it yet.${FOR_THE_TEAM}`, assigned_to: "Claude", created_by: by });
   return await store.teamPaused() ? `Idea saved. ${PAUSED}` : "Idea saved. The team will develop it, not build it.";
 }
-export async function giveClaude(store: Store, text: string, by: string): Promise<string> {
-  await store.addTask({ title: title(text), details: text + FOR_THE_TEAM, assigned_to: "Claude", created_by: by });
-  return await store.teamPaused() ? `Saved for Claude, but it won't start yet. ${PAUSED}` : "Handed to Claude. It starts at the team's next run.";
+export async function giveClaude(store: Store, text: string, by: string, name = text, to?: { n: string; dept: string; chat?: boolean }): Promise<string> {
+  const paused = await store.teamPaused();
+  // "Dept: title" and "For: name" are how the hub and the team know whose job it is
+  await store.addTask({ title: (to?.dept ? to.dept + ": " : "") + title(name), details: (to ? `For: ${to.n}\n\n` : "") + text + FOR_THE_TEAM, assigned_to: "Claude", created_by: by });
+  if (to) return `Saved for ${to.n}. ${paused ? to.chat ? "Open their chat and type go to start it." : "It waits, because the team's runs are off." : "It starts at the team's next run."}`;
+  return paused ? `Saved for Claude, but it won't start yet. ${PAUSED}` : "Handed to Claude. It starts at the team's next run.";
 }
 
 // A plain yes or no counts as one. "Yes, but not today" is a change, and the whole sentence is kept.
@@ -114,8 +130,8 @@ export const TOOLS: Tool[] = [
   { name: "give_claude", description: "Hand a big job (building, deep research, long writing) to Claude. It uses Zara's limited Claude plan, so call it only when Zara clearly asks for Claude or the team.", schema: one("job", "The whole job in Zara's words"), run: (s, a, by) => giveClaude(s, a.job, by) },
 ];
 
-export async function runTool(store: Store, name: string, args: Record<string, unknown>, by: string): Promise<string> {
-  const tool = TOOLS.find((t) => t.name === name);
+export async function runTool(store: Store, name: string, args: Record<string, unknown>, by: string, tools = TOOLS): Promise<string> {
+  const tool = tools.find((t) => t.name === name);
   if (!tool) throw new Error(`No tool called ${name}`);
   const clean: Record<string, string> = {};
   for (const key of (tool.schema as { required?: string[] }).required ?? []) {
@@ -163,22 +179,21 @@ export function roomCommand(said: string): Room | string | null {
   return { do: on as "on" | "off", what: names };
 }
 
-async function fixedCommand(store: Store, said: string): Promise<Answer | null> {
+async function fixedCommand(store: Store, chat: Chat | null, device: string, said: string, now: Date): Promise<Answer | null> {
   const text = said.trim().replace(/^(hey,? |ok,? |okay,? )?jarvis\b[\s,.!?]*/i, "").replace(/^(hey|hi|hello|yo|ok|okay|so)\b[\s,.!]*/i, "").replace(/^(please|can you|could you)\s+/i, "");
   const free = (answer: string, open?: string): Answer => ({ answer, used: "none", open });
   let m;
   if (!text) return free("Yes?"); // only the name: the laptop hears the question mark and keeps listening
-  if (/^(what'?s|what is|show me what'?s) (next|up next|waiting( on me)?|on my (list|plate))\b|^what needs me\b|^what do i (need|have) to (do|approve)( next| today)?\W*$/i.test(text)) return free(await whatsNext(store));
-  if (/^(what'?s|what is|how'?s|how is) (the|my) (ai )?team\b/i.test(text)) return free(await teamStatus(store));
-  if ((m = text.match(/^(?:give|tell|ask|have) (?:claude|cloud|the team|my team)(?: this| to)?[\s:,]+(.{8,})$/is))) return free(await giveClaude(store, m[1], "Zara"));
-  if ((m = text.match(/^(?:add|put)(?: a)?(?: new)? (?:task|to-?do)(?: to)?[\s:,]+(.{3,})$/is) ?? text.match(/^(?:add|put) (.{3,}?) (?:to|on) my (?:to-?do )?list\W*$/is))) return free(await addTask(store, m[1], "Zara"));
-  if ((m = text.match(/^(?:save (?:an|this) idea|(?:i have an|new) idea)[\s:,.]+(.{5,})$/is))) return free(await saveIdea(store, m[1], "Zara"));
-  if ((m = text.match(/^remember(?: that)?[\s:,]+(.{5,})$/is))) { await store.remember(m[1].trim().slice(0, 500)); return free("I'll remember that."); }
-  if ((m = text.match(/^(yes|no|approve|drop)(?: (?:number|job|#))? ?#?(\d+)\W*$/i))) return free(await answerJob(store, +m[2], /^(yes|approve)$/i.test(m[1]) ? "yes" : "no"));
-  if ((m = text.match(/^change(?: (?:number|job))? ?#?(\d+)[\s:,\u2013\u2014-]+(.{3,})$/is))) return free(await answerJob(store, +m[1], m[2], "change"));
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
   if (typeof room === "string") return free(room);
   if (room) return { ...free("Update Jarvis here, and then I can control your room."), room }; // a device that knows how says its own words instead
+  if (/^(what'?s|what is|how'?s|how is) (the|my) (ai )?team\b/i.test(text)) return free(await teamStatus(store));
+  const hub = await hubCommand(store, chat, device, text, now);
+  if (hub) return hub;
+  if ((m = text.match(/^(?:give|tell|ask|have) (?:claude|cloud|the team|my team)(?: this| to)?[\s:,]+(.{8,})$/is))) return free(await giveClaude(store, m[1], "Zara"));
+  if ((m = text.match(/^(?:add|put)(?: a)?(?: new)? (?:task|to-?do)(?: to)?[\s:,]+(.{3,})$/is) ?? text.match(/^(?:add|put) (.{3,}?) (?:to|on) my (?:to-?do )?list\W*$/is))) return free(await addFromWords(store, m[1], "Zara", now));
+  if ((m = text.match(/^(?:save (?:an|this) idea|(?:i have an|new) idea)[\s:,.]+(.{5,})$/is))) return free(await saveIdea(store, m[1], "Zara"));
+  if ((m = text.match(/^remember(?: that)?[\s:,]+(.{5,})$/is))) { await store.remember(m[1].trim().slice(0, 500)); return free("I'll remember that."); }
   if ((m = text.match(/^open (?:up )?(?:my |the )?([\w .'-]{2,40}?)\W*$/i))) return free(`Opening ${m[1]}.`, m[1].toLowerCase());
   return null;
 }
@@ -186,17 +201,18 @@ async function fixedCommand(store: Store, said: string): Promise<Answer | null> 
 const RULES = `You are Jarvis, Zara's personal assistant. Zara uses they/them. Your answers are read aloud: use one to three short plain sentences, no lists, no markdown, no links.
 Be honest and direct. If an idea is weak, say so and why. If you don't know something or it could have changed since you were trained, say so; you can't search the web.
 Use your tools for Zara's tasks, team and memory, and never invent tasks, dates or results. Never say you did something unless a tool did it.
-You can't set alarms or timers (Alexa does that), send messages, post, buy or delete. For building, deep research or long writing, tell Zara they can say "give Claude" and then the job.
+You can't set alarms or timers (Alexa does that), send messages, post, buy or delete. For building, deep research or long writing, tell Zara they can say "give Claude" and then the job, or "help me prompt" to work out the words first.
+You can't approve, finish or move anything on Zara's hub yourself: tell Zara to say it like "approve the calendar", "mark the email done" or "move the email to Friday".
 You didn't understand a room command if you see one, and nothing moved: tell Zara to say it like "turn off the lamp", "pause the TV" or "open Netflix on the TV".`;
 
 export async function think(store: Store, chat: Chat | null, device: string, said: string, now = new Date()): Promise<Answer> {
   said = said.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').trim().slice(0, 4000); // phones type curly quotes
   if (!said) return { answer: "I didn't catch that.", used: "none" };
-  let result = await fixedCommand(store, said);
+  let result = await fixedCommand(store, chat, device, said, now);
   if (result?.room && !IN_THE_ROOM.includes(device)) result = { answer: "I can only control your room from your laptop for now.", used: "none" };
   if (result?.open && !LAPTOPS.includes(device)) result = { answer: "I can only open pages on your laptop.", used: "none" };
   if (!result && !chat) result = { answer: "My free AI isn't connected yet, so I can only handle tasks, ideas and what's next.", used: "none" };
-  if (!result && (await store.freeAnswersToday()) >= DAILY_FREE_ANSWERS) result = { answer: "I've used today's free answers. Tasks, ideas and what's next still work.", used: "none" };
+  if (!result && (await store.freeAnswersToday()) >= DAILY_FREE_ANSWERS) result = { answer: FREE_USED_UP, used: "none" };
   if (!result) result = await askFreeAi(store, chat!, device, said, now);
   await store.saveTurn({ device, said, answered: result.room ? "(done in the room)" : result.answer, used: result.used });
   return result;
@@ -209,7 +225,7 @@ async function askFreeAi(store: Store, chat: Chat, device: string, said: string,
   for (const t of await store.recentTurns(device)) messages.push({ role: "user", content: t.said }, { role: "assistant", content: t.answered });
   messages.push({ role: "user", content: said });
   // The free AI can't spend Zara's Claude plan on its own idea: it only sees that tool when Zara named Claude or the team.
-  const allowed = TOOLS.filter((t) => t.name !== "recall" && (t.name !== "give_claude" || NAMES_CLAUDE.test(said)));
+  const allowed = [...TOOLS, ...HUB_TOOLS as Tool[]].filter((t) => t.name !== "recall" && (t.name !== "give_claude" || NAMES_CLAUDE.test(said)));
   const tools = allowed.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } }));
   for (let step = 0; step < 4; step++) {
     const reply = await chat(messages, step < 3 ? tools : []);
@@ -219,7 +235,7 @@ async function askFreeAi(store: Store, chat: Chat, device: string, said: string,
       let content: string;
       try {
         if (!allowed.some((t) => t.name === call.function.name)) throw new Error("That tool isn't available");
-        content = await runTool(store, call.function.name, JSON.parse(call.function.arguments || "{}"), "Zara");
+        content = await runTool(store, call.function.name, JSON.parse(call.function.arguments || "{}"), "Zara", allowed);
       } catch (e) { content = "Failed: " + (e as Error).message; }
       messages.push({ role: "tool", tool_call_id: call.id, content });
     }

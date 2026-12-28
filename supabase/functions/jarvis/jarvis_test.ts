@@ -5,12 +5,33 @@ import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/c
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
 import { photon, telegram, textZara, twilio } from "./services.ts";
 import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, type Task, think, type Turn } from "./brain.ts";
+import { type Job, readDay, type State } from "./hub.ts";
 import { type Deps, GOOD_VOICE_A_DAY, handle } from "./app.ts";
 
 function fakeStore(tasks: Partial<Task>[] = [], usedToday = 0, paused = false) {
   const added: NewTask[] = [], turns: Turn[] = [], facts: string[] = [], decided: unknown[] = [];
+  const all = tasks.map((t, i) => ({ kind: "task", id: i + 2, title: "Job", status: "todo", assigned_to: "Claude", project: null, due: null, details: "", result: "", updated_at: "v1", ...t })) as Job[];
+  const states: Record<string, State> = {}, handed: string[] = [], log: string[] = [];
+  let version = 1;
+  const same = (r: { kind: string; id: number }) => all.find((j) => j.kind === r.kind && j.id === r.id);
+  const answers = new Set<Job>(); // questions Zara already answered
   const store: Store = {
-    openTasks: () => Promise.resolve(tasks.map((t, i) => ({ id: i + 2, title: "Job", status: "todo", assigned_to: "Claude", due: null, ...t }))),
+    jobs: () => Promise.resolve(structuredClone(all.filter((j) => !/^done$/i.test(j.status) && !answers.has(j)))),
+    finished: () => Promise.resolve(all.filter((j) => j.kind === "task" && j.status === "done")),
+    getJob: (r) => Promise.resolve(structuredClone(same(r) ?? null)),
+    changeJob: (r, patch, seen, note) => {
+      const j = same(r);
+      if (!j || j.updated_at !== seen) return Promise.resolve(null);
+      if (patch.answer || patch.approve) answers.add(j); else if ("answer" in patch || "approve" in patch) answers.delete(j);
+      Object.assign(j, patch, { updated_at: "v" + ++version }); log.push(note);
+      return Promise.resolve(j.updated_at);
+    },
+    passOn: (i, a) => { handed.push(`${i.title} ${a}`); return Promise.resolve(null); },
+    projects: () => Promise.resolve([{ slug: "speaking", name: "Speaking business", short: "Speaking", status: "Stays local for now." }, { slug: "snow", name: "Snow app (RallyHands)", short: "Snow app", status: "Demo made." }]),
+    deadlines: () => Promise.resolve([{ project: "speaking", date: "2020-01-01", label: "Old one" }, { project: "speaking", date: "2027-01-11", label: "Scholarship" }]),
+    state: (d) => Promise.resolve(structuredClone(states[d] ?? {})),
+    saveState: (d, s) => { states[d] = structuredClone(s); return Promise.resolve(); },
+    openTasks: () => Promise.resolve(all.filter((j) => j.kind === "task" && j.status !== "done")),
     addTask: (t) => Promise.resolve(added.push(t)),
     remember: (f) => { facts.push(f); return Promise.resolve(); },
     memories: () => Promise.resolve(facts),
@@ -19,10 +40,15 @@ function fakeStore(tasks: Partial<Task>[] = [], usedToday = 0, paused = false) {
     callsToday: () => Promise.resolve(turns.filter((t) => t.device === "ringing").length),
     spokenToday: (d) => Promise.resolve(turns.filter((t) => t.device === d).reduce((n, t) => n + t.answered.length, 0)),
     teamPaused: () => Promise.resolve(paused),
-    decide: (id, d, w) => { decided.push([id, d, w]); return Promise.resolve(id === 12 ? "OK the calendar" : null); },
+    decide: (id, d, w) => { decided.push([id, d, w]);
+      const j = same({ kind: "task", id });
+      if (j?.status !== "needs_approval") return Promise.resolve(null);
+      Object.assign(j, { status: d === "change" ? "todo" : "done", updated_at: "v" + ++version });
+      return Promise.resolve(j.title);
+    },
     saveTurn: (t) => { turns.push(t); return Promise.resolve(); },
   };
-  return { store, added, turns, facts, decided };
+  return { store, added, turns, facts, decided, all, handed, log };
 }
 const noAi: Chat = () => { throw new Error("The AI must not be called here"); };
 const KEY = "k".repeat(64), hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -36,7 +62,7 @@ const post = (route: string, body: unknown, headers: Record<string, string> = { 
 Deno.test("simple requests never touch an AI", async () => {
   const f = fakeStore([{ title: "OK the January calendar", status: "needs_approval" }, { title: "Film clip 1", assigned_to: "Zara", due: "2026-12-28" }, { title: "Team job", status: "doing" }]);
   const ask = (s: string) => think(f.store, noAi, "laptop", s);
-  assertEquals((await ask("Hey Jarvis, what's next?")).answer, "2 things are waiting on you. 1: Film clip 1, due Monday, December 28. 2: OK the January calendar.");
+  assertEquals((await ask("Hey Jarvis, what's next?")).answer, "2 things are waiting on you. First: Film clip 1, due Monday, December 28. Second: OK the January calendar, needs your OK.");
   assertMatch((await ask("How's my team doing?")).answer, /Working on: Team job\. No jobs are waiting\./);
   await ask("Add a task: buy a tripod."); await ask("put call the library on my list"); await ask("Save this idea: a video about my suit");
   await ask("Give Claude this: build a page for my speaking talks"); await ask("Remember that my talks are 20 minutes long");
@@ -101,7 +127,7 @@ Deno.test("the Echo can use the room, and has its own voice with a daily limit",
 });
 
 Deno.test("while the team's runs are off, Jarvis never promises a run", async () => {
-  const f = fakeStore([{ title: "Team job" }], 0, true);
+  const f = fakeStore([{ id: 12, title: "Team job", status: "needs_approval" }], 0, true);
   const said = [];
   for (const s of ["Give Claude this: build a page for my talks", "Save this idea: a video about my suit", "How's the team?", "change 12: make it shorter"]) said.push((await think(f.store, noAi, "laptop", s)).answer);
   for (const answer of said) { assertMatch(answer, /runs are off until you pick projects/); assert(!/next run|starts at|will develop/.test(answer), answer); }
@@ -267,12 +293,12 @@ Deno.test("Muse's side works with the official MCP client", async () => {
 
 Deno.test("Zara's yes, no or change is read strictly and saved", async () => {
   assertEquals(["Yes.", "yeah", "Yes, but not today", "No", "No, make it blue", "I guess so", "yes yes no"].map(readDecision), ["yes", "yes", "change", "no", "change", "change", "change"]);
-  const f = fakeStore();
-  assertMatch((await think(f.store, noAi, "telegram", "yes 12")).answer, /^Approved: OK the calendar\. Nothing gets sent/);
-  assertMatch((await think(f.store, noAi, "telegram", "Change 12: move Monday to Tuesday")).answer, /saved your change/);
+  const f = fakeStore([{ id: 12, title: "OK the calendar", status: "needs_approval" }]), again = () => { f.all[0].status = "needs_approval"; };
+  assertMatch((await think(f.store, noAi, "telegram", "yes 12")).answer, /^Approved: OK the calendar\. Nothing gets sent/); again();
+  assertMatch((await think(f.store, noAi, "telegram", "Change 12: move Monday to Tuesday")).answer, /saved your change/); again();
   assertMatch((await think(f.store, noAi, "telegram", "change 12 \u2014 move Monday to Tuesday")).answer, /saved your change/);
   assertMatch((await think(f.store, noAi, "telegram", "no 99")).answer, /isn't waiting/);
-  assertEquals(f.decided, [[12, "yes", "yes"], [12, "change", "move Monday to Tuesday"], [12, "change", "move Monday to Tuesday"], [99, "no", "no"]]);
+  assertEquals(f.decided, [[12, "yes", "yes"], [12, "change", "move Monday to Tuesday"], [12, "change", "move Monday to Tuesday"]]);
 });
 
 Deno.test("calls: only big things, never at night or in school hours, and a daily limit", async () => {
@@ -285,7 +311,7 @@ Deno.test("calls: only big things, never at night or in school hours, and a dail
 });
 
 Deno.test("a whole phone call, with real signature checks", async () => {
-  const f = fakeStore(), rung: string[] = [], url = "https://p.supabase.co/functions/v1/jarvis/call";
+  const f = fakeStore([{ id: 12, title: "OK the calendar", status: "needs_approval" }]), rung: string[] = [], url = "https://p.supabase.co/functions/v1/jarvis/call";
   const phone = { ...twilio("AC1", "secret", "+15550000001", "+15550000002", url), ring: (x: string) => { rung.push(x); return Promise.resolve(); } };
   const d = await deps({ store: f.store, phone });
   const twilioSays = async (query: string, fields: Record<string, string>, token = "secret") => {
@@ -305,4 +331,128 @@ Deno.test("a whole phone call, with real signature checks", async () => {
   assertMatch(await (await twilioSays("", { Direction: "inbound", From: "+15550000002" })).text(), /<Reject\/>/);
   assertEquals(rung.length, 1);
   assertMatch(rung[0], /it&#39;s Jarvis\. You called me/);
+});
+
+const DEC27 = new Date("2026-12-28T00:30:00Z"); // Sunday evening, December 27, in New York
+const talk = (f: ReturnType<typeof fakeStore>, chat: Chat = noAi, device = "echo") => async (s: string, later = 0) => (await think(f.store, chat, device, s, new Date(DEC27.getTime() + later))).answer;
+
+Deno.test("the hub by voice: hear it, read it, decide, undo, all without AI", async () => {
+  const f = fakeStore([
+    { id: 3, title: "Turn the post ideas into a 4-week calendar", status: "needs_approval", result: "Week 1: suit clip.\nWeek 2: talk." } as Partial<Job>,
+    { id: 5, title: "Networking: draft a first email and one follow-up", status: "needs_approval", due: "2026-12-30" },
+    { id: 8, title: "Email the library", assigned_to: "Zara" }, { id: 9, title: "CFO: money plan", project: "speaking" } as Partial<Job>,
+    { kind: "item", id: 20, title: "Which platforms do you want to focus on?", status: "Open", project: "content", assigned_to: "Claude" } as Partial<Job>,
+  ]);
+  const say = talk(f);
+  assertEquals(await say("What's next?"), "4 things are waiting on you. First: Networking: draft a first email and one follow-up, due Wednesday, December 30, needs your OK. Second: Turn the post ideas into a 4-week calendar, needs your OK. Third: Email the library. Say what else for more.");
+  assertEquals(await say("What else?"), "Which platforms do you want to focus on?");
+  assertEquals(await say("Read the calendar."), "Turn the post ideas into a 4-week calendar. Week 1: suit clip. Week 2: talk. Do you approve it?");
+  assertEquals(await say("No."), "Okay, I left it waiting. Say drop it if you don't want it.");
+  assertMatch(await say("Approve it"), /^Approved: Turn the post ideas/);
+  assertEquals(f.all[0].status, "done");
+  assertMatch(await say("Undo that."), /^Undone\. Turn the post ideas/);
+  assertEquals(f.all[0].status, "needs_approval");
+  assertMatch(await say("undo"), /nothing to undo/);
+
+  // two emails: the one waiting for an OK is meant, and a plain "email" asks which
+  assertMatch(await say("approve the email"), /^Approved: Networking/);
+  await say("undo");
+  assertMatch(await say("mark the email done"), /^I found 2: .* Which one\?$/);
+  assertEquals(await say("the library one"), "Done: Email the library.");
+  await say("undo");
+  assertEquals(await say("I finished emailing the library"), "Done: Email the library.");
+
+  assertEquals(await say("change the calendar"), "What should change in Turn the post ideas into a 4-week calendar?");
+  assertMatch(await say("Make the captions shorter."), /saved your change/);
+  assertEquals(f.decided.at(-1), [3, "change", "Make the captions shorter"]);
+  assertEquals(await say("move the money plan to next Friday"), "Moved CFO: money plan to Friday, January 8.");
+  assertEquals(f.all[3].due, "2027-01-08");
+  assertMatch(await say("read the platforms question"), /What's your answer\?$/);
+  assertMatch(await say("TikTok and Instagram"), /^Saved your answer/);
+  assertEquals(f.handed, ["Which platforms do you want to focus on? TikTok and Instagram"]);
+  assertMatch(await say("approve the spaceship"), /can't find spaceship/);
+  assertMatch(await say("How's the speaking project going?"), /^Speaking: Stays local for now\. Nothing there needs you\. Next date: Scholarship, Monday, January 11\.$/);
+  assertEquals(await say("what's coming up"), "Wednesday, December 30: Networking: draft a first email and one follow-up. Monday, January 11: Scholarship.");
+  assertMatch(await say("brief me"), /^One thing is waiting on you.*Coming up:/);
+  assert(f.turns.every((t) => t.used === "none"));
+});
+
+Deno.test("the hub: what was said long ago or on another device doesn't count, and everyday talk goes to the AI", async () => {
+  const f = fakeStore([{ id: 3, title: "Calendar", status: "needs_approval" }]), chat: Chat = () => Promise.resolve({ content: "AI" });
+  const say = talk(f, chat);
+  await say("read the calendar");
+  assertEquals([await talk(f, chat, "laptop")("yes"), await say("yes", 6 * 60_000), await say("approve it", 7 * 60_000)], ["AI", "AI", "Which one? Ask me what's next to hear them."]);
+  assertEquals(f.decided, []);
+  for (const s of ["tell me about black holes", "I finished my homework", "start a story", "how's the weather", "dinner is done", "move over", "what is the capital of France", "more", "no", "set a timer for ten minutes"]) assertEquals(await say(s, 20 * 60_000), "AI", s);
+  // the room still works in the middle of a question
+  await say("read the calendar");
+  assertEquals((await think(f.store, chat, "echo", "turn off the fan", DEC27)).room, { do: "off", what: ["fan"] });
+  assertMatch(await say("yes"), /^Approved: Calendar/);
+});
+
+Deno.test("help me prompt: two questions, one draft, changes, and Claude only gets it after a yes", async () => {
+  const f = fakeStore([], 0, true), seen: string[] = [];
+  const chat: Chat = (m) => { seen.push(String(m.at(-1)!.content)); return Promise.resolve({ content: "Make a one-page site about my suit" + (seen.length > 1 ? " in blue." : ".") }); };
+  const say = talk(f, chat);
+  assertEquals(await say("Help me prompt a website about my suit."), "What should it look like when it's done?");
+  assertEquals(await say("One page with photos"), "Is there anything it must include or avoid?");
+  assertMatch(await say("No."), /^Here's your prompt\. Make a one-page site about my suit\.\nShould I save it for Claude, or what should I change\?$/);
+  assertMatch(await say("make it blue"), /in blue\./);
+  assertMatch(seen[1], /wants this changed: make it blue/);
+  assertEquals(f.added, []);
+  assertMatch(await say("Yes"), /^Saved for Claude, but it won't start yet/);
+  assertEquals([f.added[0].title, f.added[0].assigned_to], ["A website about my suit", "Claude"]);
+  assertMatch(f.added[0].details, /^Make a one-page site about my suit in blue\./);
+  // the free AI is down: Zara's own words, in order
+  const broken = talk(f, () => Promise.reject(new Error("down")));
+  assertEquals(await broken("help me with a prompt"), "What do you want made or done?");
+  await broken("a poster"); await broken("it fits on one page");
+  assertMatch(await broken("no logos"), /a poster\nDone when: it fits on one page\nInclude or avoid: no logos/);
+  assertEquals(await broken("never mind"), "Okay, I threw that prompt away.");
+  assertEquals(f.added.length, 1);
+});
+
+Deno.test("new tasks can have a project and a day", async () => {
+  const f = fakeStore(), say = talk(f);
+  assertEquals(await say("Add a task to speaking: call the library by Friday."), "Added to your list: Call the library, due Friday, January 1.");
+  assertEquals([f.added[0].project, f.added[0].due], ["speaking", "2027-01-01"]);
+  await say("add a task: stand by me");
+  assertEquals([f.added[1].title, f.added[1].due], ["Stand by me", undefined]);
+  assertEquals(["today", "tomorrow", "sunday", "next monday", "Jan 5th", "december 1", "february 31", "soon"].map((d) => readDay(d, DEC27)), ["2026-12-27", "2026-12-28", "2027-01-03", "2027-01-04", "2027-01-05", "2027-12-01", null, null]);
+});
+
+Deno.test("going through the hub one job at a time", async () => {
+  const f = fakeStore([
+    { id: 3, title: "Calendar", status: "needs_approval", result: "Four weeks." } as Partial<Job>, { id: 4, title: "Email", status: "needs_approval" }, { id: 5, title: "Budget", status: "needs_approval" },
+    { id: 6, title: "Film clip 1", assigned_to: "Zara" }, { kind: "item", id: 7, title: "Which platforms?", status: "Open", assigned_to: "Claude" } as Partial<Job>,
+  ]), say = talk(f);
+  assertEquals(await say("Go through my hub."), "5 to go through. Calendar. Four weeks. Yes, no, change or skip?");
+  assertMatch(await say("Yes."), /^Approved: Calendar\. Nothing gets sent, posted or bought from that\. Email\. Yes, no, change or skip\?$/);
+  assertEquals(await say("Skip."), "Skipped. Budget. Yes, no, change or skip?");
+  assertEquals(await say("Change it."), "What should change in Budget?");
+  assertMatch(await say("Use last month's numbers"), /saved your change.* Film clip 1\. Is it done, or skip\?$/);
+  assertEquals(await say("Done."), "Done: Film clip 1. Which platforms? What's your answer, or skip?");
+  assertEquals(await say("Never mind."), "Okay, I left it alone.");
+  assertEquals(f.all.map((j) => j.status), ["done", "needs_approval", "todo", "done", "Open"]);
+  await say("walk me through my hub"); await say("what's coming up");
+  assertEquals(f.all[1].status, "needs_approval");
+});
+
+Deno.test("employees can be prompted and asked what they're doing", async () => {
+  const f = fakeStore([
+    { id: 6, title: "CFO: one-page money plan", status: "doing" }, { id: 7, title: "Marketing: captions", details: "For: Content producer" } as Partial<Job>,
+    { id: 8, title: "Building: fix the hub", status: "done", result: "Fixed the menu." } as Partial<Job>, { id: 9, title: "Marketing: emails", status: "blocked" },
+  ], 0, true), say = talk(f, () => Promise.resolve({ content: "PROMPT" }));
+  assertEquals(await say("What's the CFO working on?"), "CFO. Working on: one-page money plan.");
+  assertEquals(await say("What is my developer doing?"), "Developer. Nothing right now. The last job finished was: fix the hub. Fixed the menu.");
+  assertEquals([await say("How's marketing doing?"), await say("what's the content producer up to")], ["Marketing. Stuck on: emails.", "Content producer. Not started yet: captions."]);
+  assertMatch(await say("Tell the developer to make my site faster."), /^Saved for Developer\. Open their chat and type go to start it\.$/);
+  assertEquals([f.added[0].title, f.added[0].assigned_to, f.added[0].details.split("\n")[0]], ["Building: Make my site faster", "Claude", "For: Developer"]);
+  await say("ask the C.F.O. what the Kindle trial costs"); await say("tell the chief of staff to plan my week");
+  assertEquals(f.added.slice(1).map((t) => t.title), ["CFO: What the Kindle trial costs", "Plan my week"]);
+  assertEquals(await say("help me prompt the marketing manager"), "What do you want Marketing to do?");
+  await say("a poster"); await say("one page"); assertMatch(await say("no"), /save it for Marketing/);
+  assertMatch(await say("yes"), /^Saved for Marketing/);
+  assertEquals(f.added.at(-1)!.title, "Marketing: A poster");
+  for (const s of ["tell me a joke", "what's the weather doing", "ask my mom to call", "get me a snack please"]) assertEquals(await say(s), "PROMPT", s);
 });
