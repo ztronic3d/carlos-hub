@@ -39,7 +39,7 @@ export interface Store {
   saveState(device: string, state: State): Promise<void>;
   setting(name: string): Promise<string | null>;
   saveSetting(name: string, value: string): Promise<void>;
-  showPage(page: string): Promise<boolean>; // turns the hub on the TV to a page. False if the hub isn't open there
+  showPage(page: string, wait?: boolean): Promise<boolean>; // turns the hub on the TV to a page. False if the hub isn't open there
   swapSetting(name: string, old: string | null, value: string): Promise<boolean>; // false if someone else changed it first
   decide(id: number, decision: "yes" | "no" | "change", words: string): Promise<string | null>;
 }
@@ -199,7 +199,22 @@ export function roomCommand(said: string): Room | string | null {
 // Jarvis can hear the end of someone else's sentence first: only what comes after the last "hey Jarvis" was meant for him.
 const clean = (said: string) => said.trim().replace(/^.*\bhey,? jarvis\b[\s,.!?]*(?=\w)/is, "").replace(/^(hey,? |ok,? |okay,? )?jarvis\b[\s,.!?]*/i, "").replace(/^(hey|hi|hello|yo|ok|okay|so)\b[\s,.!]*/i, "").replace(/^(please|can you|could you)\s+/i, "");
 const OPEN = /^open (?:up )?(?:my |the )?([\w .'-]{2,40}?)\W*$/i;
-export const needsLaptop = (said: string) => OPEN.test(clean(said)) && !roomCommand(clean(said)); // apps and pages open there only
+const WAKE = /^wake up(?:,? (?:jarvis|buddy|sir))?[\s.!]*$/i;
+export const needsLaptop = (said: string) => WAKE.test(clean(said)) || OPEN.test(clean(said)) && !roomCommand(clean(said)); // apps and pages open there only
+
+// "Wake up": the TV and Xbox come on, the hub goes to Today, and the first time each day Jarvis says what is on it.
+async function wakeUp(store: Store, chat: Chat | null, device: string, now: Date): Promise<Answer> {
+  const day = new Date(now.getTime() - 4 * 3_600_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }); // Zara works late, so a day starts at 4 AM
+  let say = "I'm up, Zara.";
+  if ((await store.setting("woke_day")) !== day) {
+    const due = (await hubCommand(store, chat, device, "what's due today", now))?.answer ?? "";
+    const next = (await hubCommand(store, chat, device, "what's next", now))?.answer ?? "";
+    say = ["Welcome back, Zara.", due.startsWith("Nothing is due") ? "" : `Today: ${due}`, next].filter(Boolean).join(" ");
+    await store.saveSetting("woke_day", day);
+  }
+  await store.showPage("today", false); // a hub that is still opening reads this when it loads
+  return { answer: say, used: "none", open: LAPTOPS.includes(device) ? "hub" : undefined, room: { do: "scene", what: [], on: ["tv", "xbox"], say } };
+}
 
 // "Show my projects", "switch to the content tab", "next page": the pages of the hub that is open on the TV, by the names in index.html.
 const PAGES: [RegExp, string, string][] = [[/^(?:jarvis|home|main)$/, "jarvis", "your main page"], [/^today$/, "today", "Today"], [/^(?:ai )?team$/, "ai", "your AI team"], [/^projects?$/, "projects", "your projects"],
@@ -231,6 +246,7 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
     await sleep(store, now);
     return IN_THE_ROOM.includes(device) ? { ...free("Goodnight, Zara."), room: GOODNIGHT } : free("Goodnight, Zara. I can only switch your room when you say it to the Echo or your laptop.");
   }
+  if (IN_THE_ROOM.includes(device) && WAKE.test(text)) return await wakeUp(store, chat, device, now);
   const page = IN_THE_ROOM.includes(device) ? hubPage(text) : null; // before the room, because of "open my projects on the TV"
   if (page) return free((await store.showPage(page.page)) ? page.say : "Your hub isn't open on the TV. Say \"show yourself\" first.");
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV

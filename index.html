@@ -1216,7 +1216,7 @@ const calmRender = () => { if (typing()) waitingToPaint=true; else render(); };
 function paintLive(){ const el=document.getElementById("live"); if(el){ el.className="live"+(J.live?" on":""); el.innerHTML=liveText(); } }
 async function quietRefresh(){ if (!live) return; try { await load(); calmRender(); } catch { J.live=false; paintLive(); } }   // keep what's on screen if the internet drops
 app.addEventListener("focusout", ()=>setTimeout(()=>{ if (waitingToPaint && !typing()) { waitingToPaint=false; render(); } }, 300));
-document.addEventListener("visibilitychange", ()=>{ if (!document.hidden) { lastSeen=localStorage.getItem("zh-seen")||lastSeen; quietRefresh(); } });
+document.addEventListener("visibilitychange", ()=>{ if (!document.hidden) { lastSeen=localStorage.getItem("zh-seen")||lastSeen; quietRefresh(); tvPage(); } });
 setInterval(()=>{ if (!document.hidden) quietRefresh(); }, 3e5);
 setInterval(()=>{ const el=document.getElementById("clock"); if (el) el.textContent=clockText(); core.once(); }, 15e3);
 async function refresh(){ try { await load(); render(); } catch(err) { app.innerHTML=`<div class="wrap"><h1>Could not load the hub</h1><p>${esc(err.message)}</p><p class="small">If you just signed up, check that your email is in the app_owners table.</p><button class="ghost" data-act="logout">Log out</button></div>`; } }
@@ -1237,7 +1237,7 @@ sb.auth.onAuthStateChange((ev,session)=>{
   if (!session) { live?.unsubscribe(); live=null; tv?.unsubscribe(); tv=null; D.tasks=[]; loginScreen(); return; }
   if (ev==="INITIAL_SESSION"||ev==="SIGNED_IN") {
     if (app.querySelector(".login")) { core.move(); J.enter=true; }
-    refresh();
+    refresh().then(tvPage);
     if (!tv) tv=sb.channel("hub-tv").on("broadcast",{event:"look"},tvPage).subscribe();
     if (!live) live=sb.channel("hub").on("postgres_changes",{event:"*",schema:"public"},()=>{ clearTimeout(rt); rt=setTimeout(quietRefresh,600); }).subscribe(st=>{ const was=J.live; J.live=st==="SUBSCRIBED"; paintLive(); if (J.live && !was) quietRefresh(); });
   }

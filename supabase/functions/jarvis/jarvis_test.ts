@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/c
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
 import { type Clock, myTurn, readWoke, woke } from "./who.ts";
 import { cloudflare, groqFirst, photon, supabaseStore, telegram, claudeTask, textZara, twilio } from "./services.ts";
-import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, type Turn } from "./brain.ts";
+import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, type Turn, needsLaptop } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
 import { news } from "./news.ts";
@@ -876,7 +876,7 @@ Deno.test("hub pages on the TV by voice", async () => {
   const d = await deps({ store: f.store, isZara: (l) => Promise.resolve(l === "zara") }), tv = async (login: string) => { const r = await handle(new Request("https://x/jarvis/hub", { method: "POST", headers: { authorization: "Bearer " + login }, body: '{"tv":true}' }), d); return [r.status, await r.json()]; };
   const at = Date.now(); await f.store.saveSetting("tv_page", JSON.stringify({ page: "content", at }));
   assertEquals([(await tv("someone"))[0], await tv("zara"), await f.store.setting("tv_seen")], [401, [200, { page: "content", at }], String(at)]);
-  await f.store.saveSetting("tv_page", JSON.stringify({ page: "content", at: at - 60_000 }));
+  await f.store.saveSetting("tv_page", JSON.stringify({ page: "content", at: at - 180_000 }));
   assertEquals((await tv("zara"))[1], {}); // an old wish
 });
 
@@ -884,4 +884,17 @@ Deno.test("a sound test is said once, at any hour", async () => {
   const f = fakeStore(), night = new Date("2026-12-28T08:00:00Z");
   await f.store.saveSetting("say_once", "Testing.");
   assertEquals([await news(f.store, night), await news(f.store, night)], [{ say: "Testing.", again: 60 }, { again: 600 }]);
+});
+
+Deno.test("wake up: the room, the Today page, and the day's jobs only once", async () => {
+  const f = fakeStore([{ id: 1, title: "Check the calendar", status: "needs_approval" }]);
+  const at = (d: string, time: string) => think(f.store, noAi, d, "Hey Jarvis, wake up.", new Date(`2026-12-29T${time}Z`));
+  const first = await at("laptop", "14:00:00");
+  assertEquals([first.open, first.room?.do, first.room?.on], ["hub", "scene", ["tv", "xbox"]]);
+  assert(first.answer.includes("waiting on you"), first.answer);
+  const again = await at("echo", "22:00:00");
+  assertEquals([again.answer, again.open, again.room?.say], ["I'm up, Zara.", undefined, "I'm up, Zara."]);
+  const late = await think(f.store, noAi, "laptop", "wake up", new Date("2026-12-30T08:00:00Z"));
+  assertEquals(late.answer, "I'm up, Zara."); // 3 AM is still the night before
+  assertEquals([needsLaptop("wake up"), needsLaptop("wake up at 7")], [true, false]);
 });
