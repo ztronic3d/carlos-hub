@@ -92,6 +92,8 @@ Deno.test("room commands need no AI, and nothing else is mistaken for one", asyn
   is("open the Roku Channel on the TV", "app", "the roku channel"); is("pause the roku", "pause");
   for (const s of ["Turn off the TV.", "turn the TV off", "TV off", "shut off the TV", "power off my tv", "turn off the TV right now"]) is(s, "off");
   is("show yourself", "show"); is("Show yourself on my TV.", "show"); is("get on the TV", "show"); is("turn on my Xbox", "on", "xbox");
+  is("Let's play GTA.", "game", "gta"); is("play Minecraft on the Xbox", "game", "minecraft"); is("I wanna play Call of Duty", "game", "call of duty"); is("what games do I have?", "games", "xbox");
+  for (const s of ["let's play a game", "let's play twenty questions", "let's play trivia", "I want to play some music"]) assertEquals(roomCommand(s), null, s);
   // what the Lenovo really heard on December 27
   is("Yes, turn off the bed lights.", "off", "bed lights"); is("off the bed lights.", "off", "bed lights"); is("Turn off the bed lights.", "off", "bed lights"); is("are the bed lights on", "status", "bed lights"); is("bed lights off", "off", "bed lights"); is("Okay, and turn on the fan", "on", "fan");
   is("Turn on my lamp", "on", "lamp"); is("turn off the lights in my room", "off", "lights"); is("turn off the lamp and the TV", "off", "lamp", "tv"); is("is the lamp on?", "status", "lamp"); is("what's on TV?", "status");

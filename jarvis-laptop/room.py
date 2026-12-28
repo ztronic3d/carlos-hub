@@ -4,11 +4,12 @@ Home Assistant is only reachable on Zara's own devices (Tailscale), so this lapt
 Its address and token are the two lines of home-key.txt, which setup.ps1 -Room makes. They never leave this laptop.
 The Echo uses this file too: jarvis-home copies it into Home Assistant and swaps call() for a direct one.
 """
-import json, re, threading, time, urllib.error, urllib.request
+import json, re, threading, time, unicodedata, urllib.error, urllib.request
 from pathlib import Path
 
 KEY = Path(__file__).resolve().parent / "home-key.txt"
 XBOX_START = 20                          # seconds before its picture is there
+GAME_WAIT = 90                           # the longest wait for the Xbox to wake before giving up on a game
 STEPS = 3                                # one press of volume is hard to hear
 DEAD = ("unavailable", "unknown")
 DONE = {"pause": "Paused.", "play": "Playing.", "mute": "I pressed mute on the TV.", "unmute": "I pressed mute on the TV.",
@@ -96,6 +97,73 @@ def xbox_input(wait=0):
             raise
 
 
+NUMBERS = {w: str(n) for n, w in enumerate("one two three four five six seven eight nine ten".split(), 1)} | {r: str(n) for n, r in enumerate("ii iii iv v vi vii viii ix x".split(), 2)}
+
+
+def plain(title):
+    """"Grand Theft Auto V" and "grand theft auto five" become the same words."""
+    flat = "".join(c for c in unicodedata.normalize("NFD", title.lower()) if not unicodedata.combining(c)).replace("'", "").replace("\u2019", "")
+    return [NUMBERS.get(w, w) for w in re.findall(r"[a-z0-9]+", flat) if w not in ("the", "a", "of", "and")]
+
+
+def installed(xbox, kinds=("game",)):
+    """What is on the Xbox, by name. Looking doesn't turn it on."""
+    def look(**where):
+        found = call("services/media_player/browse_media?return_response", {"entity_id": xbox["entity_id"], **where})
+        return (found["service_response"].get(xbox["entity_id"]) or {}).get("children") or []
+    folders = {f["media_content_type"]: f for f in look() if f.get("can_expand")}
+    return [g for k in kinds if k in folders for g in look(media_content_type=k, media_content_id=folders[k]["media_content_id"])]
+
+
+def find_games(games, wanted):
+    want, best = plain(wanted), []
+    if not want:
+        return []
+    for g in games:
+        has = plain(g["title"])
+        # "GTA" is short for Grand Theft Auto, "COD" for Call of Duty
+        first = [w[0] for w in re.findall(r"[a-z0-9]+", g["title"].lower())]
+        short = ["".join(first), "".join(w if w.isdigit() else w[0] for w in has)]
+        joined, said = "".join(has), "".join(want)
+        rank = (0 if joined == said else 1 if joined.startswith(said) and len(said) > 2 else 2 if all(w in has or (len(w) > 1 and w[0].isdigit() and any(h.startswith(w) for h in has)) for w in want)  # "2K"
+                else 3 if len(said) > 1 and any(s.startswith(said) for s in short) else None)
+        if rank is not None:
+            best.append((rank, g))
+    top = min((r for r, _ in best), default=0)
+    return list({g["title"]: g for r, g in best if r == top}.values())
+
+
+def play_game(things, wanted):
+    xbox = find_xbox(things)
+    found = find_games(installed(xbox), wanted) or find_games(installed(xbox, ("app",)), wanted)
+    if not found:
+        return f"I can't find {wanted} on your Xbox. It has to be installed there."
+    if len(found) > 1:
+        return f"Which one: {', or '.join(g['title'] for g in found[:4])}? Say let's play and its whole name."
+    starting = xbox_on_tv(things)
+    if xbox["state"] in ("off", "standby"):
+        threading.Thread(target=start_when_awake, args=(found[0],), daemon=True).start()
+    else:
+        start(xbox, found[0])
+    return f"Starting {found[0]['title']}.{' Give the Xbox a minute to wake up.' if starting else ''}"
+
+
+def start(xbox, game):
+    press(xbox, "play_media", media_content_type=game["media_content_type"], media_content_id=game["media_content_id"])
+
+
+def start_when_awake(game):
+    for _ in range(GAME_WAIT // 5):
+        time.sleep(5)
+        try:
+            xbox = find_xbox(call("states"))
+            if xbox["state"] not in ("off", "standby"):
+                time.sleep(5)                # it answers a little before it can open anything
+                return start(xbox, game)
+        except Problem:                      # it can drop out while it wakes, and nobody is listening for an answer any more
+            pass
+
+
 def find(things, wanted):
     """The switch or light Zara means. None if there isn't one."""
     if wanted == "tv":
@@ -174,6 +242,11 @@ def do(command):
         return status(thing, wanted[0]) if thing else f"I don't have {wanted[0]} in Home Assistant."
     if what == "show":                       # Home Assistant can't open Edge, but Edge comes back on Jarvis's page
         return f"{'Give the Xbox twenty seconds, then open' if xbox_on_tv(things) else 'Open'} Edge, and I'll be there."
+    if what == "game":
+        return play_game(things, wanted[0])
+    if what == "games":                      # nothing turns on for this
+        games = sorted({g["title"] for g in installed(find_xbox(things))})
+        return f"You have {len(games)} {'game' if len(games) == 1 else 'games'} installed: {', '.join(games[:8])}{', and more' if len(games) > 8 else ''}." if games else "I can't see any games on your Xbox."
     tv = find_tv(things)
     if what == "app":
         app = find_app(tv, wanted[0])

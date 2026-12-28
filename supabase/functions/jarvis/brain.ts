@@ -42,7 +42,7 @@ export type Reply = { content?: string | null; tool_calls?: { id: string; functi
 export type Chat = (messages: Message[], tools: unknown[]) => Promise<Reply>;
 export type Answer = { answer: string; used: "none" | "free"; open?: string; room?: Room };
 // Something to do in Zara's room. The brain can't reach Home Assistant, so the laptop, or Home Assistant itself for the Echo, does it.
-export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status" | "show"; what: string[]; steps?: number };
+export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status" | "show" | "game" | "games"; what: string[]; steps?: number };
 
 export const DAILY_FREE_ANSWERS = 80;
 export const FREE_USED_UP = "I've used today's free answers. Your hub, tasks, ideas and room still work.";
@@ -163,6 +163,9 @@ export function roomCommand(said: string): Room | string | null {
   if ((m = t.match(/^(?:is|are) (?:the |my )?(.{2,40}?) (?:on|off)$/))) return { do: "status", what: [m[1]] };
   if (/^(?:tv home|(?:go )?home on (?:the |my )?tv|(?:tv )?home ?screen)$/.test(t)) return tv("home");
   if (/^(?:show (?:me )?(?:yourself|jarvis)(?: on (?:the |my )?tv)?|(?:show up|come up|get|appear) on (?:the |my )?tv)$/.test(t)) return tv("show"); // Jarvis's page, in Edge on the Xbox
+  if (/^(?:what|which) (?:xbox )?games (?:do i have|are (?:installed|on (?:my |the )?xbox))(?: (?:installed|on (?:my |the )?xbox))?$/.test(t)) return { do: "games", what: ["xbox"] };
+  if ((m = t.match(/^(?:let's |lets |i want to |i wanna )?(?:play|open|start|launch|put on) (.{2,40}?) on (?:the |my )?xbox$/) ?? t.match(/^(?:let's|lets|i want to|i wanna) play (.{2,40}?)$/)) &&
+    !/^(?:a|an|another|some|with|it|that|this|the tv|music|something)\b|\b(?:games?|trivia|quiz|questions|riddles?|hangman|i spy|would you rather|truth or dare|chess|song|playlist|spotify)\b/.test(m[1])) return { do: "game", what: [m[1]] };
   if (/^(?:tv back|(?:go )?back on (?:the |my )?tv)$/.test(t)) return tv("back");
   if ((m = t.match(/^(?:open|play|put|start|launch|watch|turn on|go to)(?: on)?(?: up)? (.{2,40}?) on (?:the |my )?tv$/))) return { do: "app", what: [m[1]] };
 

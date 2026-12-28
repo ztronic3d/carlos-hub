@@ -60,10 +60,13 @@ class Brain:
             return [{"entity_id": s.entity_id, "state": s.state, "attributes": dict(s.attributes)}
                     for s in self.hass.states.async_all(("media_player", "switch", "light"))]
         _, domain, service = path.split("/")
+        service, _, answer = service.partition("?")
         try:
-            await self.hass.services.async_call(domain, service, body, blocking=True)
+            found = await self.hass.services.async_call(domain, service, body, blocking=True, return_response=bool(answer))
         except HomeAssistantError as e:
             raise room.Problem("Home Assistant couldn't do that. The device may be off.") from e
+        # the same shape as Home Assistant gives the laptop over the network
+        return {"service_response": {k: v.as_dict() if hasattr(v, "as_dict") else v for k, v in (found or {}).items()}}
 
 
 async def async_setup_entry(hass, entry):

@@ -6,6 +6,8 @@ import room
 
 APPS = ["Home", "Netflix", "YouTube", "YouTube TV", "Disney Plus", "Prime Video", "The Roku Channel", "Live\xa0TV", "HBO Max", "Pluto TV - Free Movies & Shows", "Xbox One", "Xbox One"]  # as on the real TV
 
+GAMES = ["Grand Theft Auto V", "Minecraft", "Minecraft Dungeons", "Call of Duty\u00ae", "NBA 2K26", "Forza Horizon 5", "Forza Motorsport", "Pok\u00e9mon"]
+
 
 def thing(entity_id, state, friendly, **more):
     return {"entity_id": entity_id, "state": state, "attributes": {"friendly_name": friendly, **more}}
@@ -28,6 +30,13 @@ class HomeAssistant(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.calls.append((self.path.removeprefix("/api/services/"), body))
+        if "browse_media" in self.path:
+            folder = lambda t, k: {"title": t, "media_content_type": k, "media_content_id": t[:-1], "can_expand": True}
+            items = {None: [{"title": "Home", "media_content_type": "app", "media_content_id": "Home", "can_expand": False}, folder("Apps", "app"), folder("Games", "game")],
+                     "Game": [{"title": t, "media_content_type": "game", "media_content_id": f"id {t}", "can_expand": False} for t in GAMES],
+                     "App": [{"title": "Netflix", "media_content_type": "app", "media_content_id": "id Netflix", "can_expand": False}]}
+            self.calls.pop()
+            return self.reply(200, {"changed_states": [], "service_response": {body["entity_id"]: {"children": items[body.get("media_content_id")]}}})
         self.reply(500 if self.broken else 200, [])
 
 
@@ -111,6 +120,32 @@ class Room(unittest.TestCase):
         HomeAssistant.things[0]["state"] = "unavailable"
         with self.assertRaisesRegex(room.Problem, "Sleep"):
             self.did("show")
+
+    def test_games(self):
+        for said, title in {"gta": GAMES[0], "GTA five": GAMES[0], "grand theft auto": GAMES[0], "grand theft auto 5": GAMES[0], "minecraft": GAMES[1], "dungeons": GAMES[2],
+                            "cod": GAMES[3], "call of duty": GAMES[3], "2k": GAMES[4], "forza five": GAMES[5], "pokemon": GAMES[7]}.items():
+            self.assertEqual([g["title"] for g in room.find_games([{"title": t} for t in GAMES], said)], [title], said)
+        self.assertEqual(self.did("games"), ("You have 8 games installed: " + ", ".join(sorted(GAMES)) + ".", []))
+        self.assertIn("can't find halo", self.did("game", "halo")[0])
+        self.assertEqual(self.did("game", "forza"), ("Which one: Forza Horizon 5, or Forza Motorsport? Say let's play and its whole name.", []))
+        HomeAssistant.things[0]["state"] = "idle"
+        HomeAssistant.things[1]["attributes"]["source"] = "Xbox One"
+        self.assertEqual(self.did("game", "gta"), ("Starting Grand Theft Auto V.", [("media_player/play_media", "xbox", None)]))
+        self.assertEqual(HomeAssistant.calls[0][1]["media_content_id"], "id Grand Theft Auto V")
+        self.assertEqual(self.did("game", "netflix")[0], "Starting Netflix.")
+
+    def test_game_waits_for_the_xbox(self):
+        sleep, room.time.sleep = room.time.sleep, lambda s: sleep(s / 100)
+        try:
+            said, calls = self.did("game", "minecraft")
+            self.assertEqual(said, "Starting Minecraft. Give the Xbox a minute to wake up.")
+            self.assertNotIn("media_player/play_media", [c[0] for c in calls])
+            sleep(.12)
+            HomeAssistant.things[0]["state"] = "on"
+            sleep(.4)
+            self.assertEqual([c[1]["media_content_id"] for c in HomeAssistant.calls if c[0] == "media_player/play_media"], ["id Minecraft"])
+        finally:
+            room.time.sleep = sleep
 
     def test_plugs(self):
         self.assertEqual(self.did("on", "light"), ("Lamp on.", [("switch/turn_on", "lamp", None)]))
