@@ -194,7 +194,8 @@ export function roomCommand(said: string): Room | string | null {
 }
 
 async function fixedCommand(store: Store, chat: Chat | null, device: string, said: string, now: Date): Promise<Answer | null> {
-  const text = said.trim().replace(/^(hey,? |ok,? |okay,? )?jarvis\b[\s,.!?]*/i, "").replace(/^(hey|hi|hello|yo|ok|okay|so)\b[\s,.!]*/i, "").replace(/^(please|can you|could you)\s+/i, "");
+  // Jarvis can hear the end of someone else's sentence first: only what comes after the last "hey Jarvis" was meant for him.
+  const text = said.trim().replace(/^.*\bhey,? jarvis\b[\s,.!?]*(?=\w)/is, "").replace(/^(hey,? |ok,? |okay,? )?jarvis\b[\s,.!?]*/i, "").replace(/^(hey|hi|hello|yo|ok|okay|so)\b[\s,.!]*/i, "").replace(/^(please|can you|could you)\s+/i, "");
   const free = (answer: string, open?: string): Answer => ({ answer, used: "none", open });
   let m;
   if (!text) return free("Yes?"); // only the name: the laptop hears the question mark and keeps listening
@@ -233,7 +234,8 @@ Use your tools for Zara's tasks, team and memory, and never invent tasks, dates 
 You can't set alarms or timers (Alexa does that), send messages, post, buy or delete. For building, deep research or long writing, tell Zara they can say "give Claude" and then the job, or "help me prompt" to work out the words first.
 You can't save an answer to a job yourself, so never say you did: give Zara the words to reply from the list.
 You can't approve, finish or move anything on Zara's hub yourself: tell Zara to say it like "approve the calendar", "mark the email done" or "move the email to Friday".
-You didn't understand a room command if you see one, and nothing moved: tell Zara to say it like "turn off the lamp", "pause the TV" or "open Netflix on the TV".`;
+You didn't understand a room command if you see one, and nothing moved: tell Zara to say it like "turn off the lamp", "pause the TV" or "open Netflix on the TV".
+Apps on Zara's laptop open when they say "open" and the app's name to the laptop, like "open Spotify". If they seem to want an app there, tell them to say just that.`;
 
 export async function think(store: Store, chat: Chat | null, device: string, said: string, now = new Date()): Promise<Answer> {
   said = said.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').trim().slice(0, 4000); // phones type curly quotes

@@ -118,11 +118,12 @@ export function groqFirst(key: string, backup: Chat): Chat {
     if (!r.ok) throw new Error(`Groq answered ${r.status}`);
     const reply = (await r.json()).choices?.[0]?.message;
     if (!reply?.content?.trim() && !reply?.tool_calls?.length) throw new Error("Groq gave no answer");
+    console.log("Groq answered"); // so the logs show which brain it was, never what was said
     return reply;
   };
   return Object.assign<Chat, { outside: boolean }>(async (messages, tools, privately) => {
     if (privately) return await backup(messages, tools);
-    try { return await groq(messages, tools); } catch (e) { console.error((e as Error).message); return await backup(messages, tools); }
+    try { return await groq(messages, tools); } catch (e) { console.error("The backup brain answers:", (e as Error).message); return await backup(messages, tools); }
   }, { outside: true });
 }
 
