@@ -278,6 +278,18 @@ export function textZara(messages: Pick<Messages, "send"> | null, telegram: Deps
   };
 }
 
+// ---------- Zara's Company: one scheduled task in Claude, started only from here ----------
+export function claudeTask(url: string, key: string): (jobId: number) => Promise<void> {
+  if (!/^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/trig_\w+\/fire$/.test(url)) throw new Error("COMPANY_START_URL isn't a Claude scheduled task");
+  return async (jobId) => {
+    const r = await fetch(url, {
+      method: "POST", signal: AbortSignal.timeout(10_000),
+      headers: { authorization: `Bearer ${key}`, "anthropic-version": "2026-10-21", "content-type": "application/json" }, body: JSON.stringify({ text: `Job ${jobId} was answered.` }),
+    });
+    if (!r.ok) throw new Error(`Claude answered ${r.status}`);
+  };
+}
+
 // ---------- calls: Twilio ----------
 export function twilio(sid: string, token: string, from: string, zara: string, callUrl: string): Phone {
   return {

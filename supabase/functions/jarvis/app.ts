@@ -32,6 +32,7 @@ export type Deps = {
   messages: Messages | null; // iPhone Messages, through Photon
   later(work: Promise<unknown>): void; // finish this after answering
   phone: Phone | null;
+  startWork: ((jobId: number) => Promise<void>) | null; // wakes Zara's Company. Zara said yes to one start per answered job
 };
 
 // Text to base64 sound. The plain voice costs almost none of the free allowance; the good one about 1,400 of the 10,000 units per 1,000 letters.
@@ -245,6 +246,13 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   // notify: a job newly needs Zara, is newly stuck, or the team just finished it
   const now = body?.record, before = body?.old_record;
   if (typeof now?.title !== "string" || now.status === before?.status || /^hire:/i.test(now.title)) return json({ ok: true });
+  if (deps.startWork && now.status === "todo" && before?.status === "blocked" && /^Claude/.test(now.assigned_to ?? "") && now.details !== before.details && /^Answer \d+ from Zara\b/m.test(now.details ?? "")) {
+    try { await deps.startWork(now.id); } catch (e) { // never tried twice: every try that lands is a run on Zara's plan
+      console.error("start:", (e as Error).message);
+      await deps.text?.(`Your answer on "${now.title}" is saved, but I couldn't start your company. Open Zara's Company and type go.`);
+    }
+    return json({ ok: true });
+  }
   const finished = now.status === "done" && now.assigned_to !== "Zara" && before?.status !== "needs_approval" && // not Zara's own answer coming back
     !/^part of: #/im.test(now.details ?? "") && !/^dropped:/i.test(now.result ?? "");
   const news = alertFor({ ...now, details: now.details ?? "", result: now.result ?? "" }, finished);

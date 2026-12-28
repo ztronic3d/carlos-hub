@@ -147,7 +147,7 @@ async function reply(store: Store, state: State, job: Job, said: string, now: Da
   const saved = answers.length > 1 ? `Saved ${answers.length} answers.` : `Saved: "${answers[0].words.trim()}".`;
   if (left.length) { state.asked = { verb: "reply", of: [ref] }; return `${saved}${gap(state)}${askNext({ ...job, ...patch } as Job, !!state.screen)}`; }
   const e = workerOf(job);
-  return `${saved}${gap(state)}${name(job)} isn't stuck any more. ${await store.teamPaused() ? `It won't start by itself: open Zara's Company and type go to ${e?.n ?? "the team"}.` : "The team picks it up at its next run."}`;
+  return `${saved}${gap(state)}${name(job)} isn't stuck any more. ${(await store.setting("start_on_answer")) === "on" ? "Your company starts on it now." : await store.teamPaused() ? `It won't start by itself: open Zara's Company and type go to ${e?.n ?? "the team"}.` : "The team picks it up at its next run."}`;
 }
 // A plain text can be the answer to what Jarvis just asked, but not when it is a question, a command or small talk.
 const NOT_AN_ANSWER = /^(what|why|how|who|where|which|undo|read|brief|help me|add|put|remember|save|open|give|tell|ask|prompt|move|mark|set|approve|drop|go through|check in|start|turn|play|send|good (morning|night))\b|^(yes|no|change|answer) (?:number |job )?#?\d+\b|^(hi|hey|hello|thanks|thank you|ty|lol|cool|nice|great|wow|bye|hmm+|wait)\b[^:]{0,15}$/i;

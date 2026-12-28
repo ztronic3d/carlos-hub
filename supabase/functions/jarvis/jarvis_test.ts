@@ -3,7 +3,7 @@ import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
-import { cloudflare, photon, supabaseStore, telegram, textZara, twilio } from "./services.ts";
+import { cloudflare, photon, supabaseStore, telegram, claudeTask, textZara, twilio } from "./services.ts";
 import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, think, type Turn } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
@@ -61,7 +61,7 @@ const noAi: Chat = () => { throw new Error("The AI must not be called here"); };
 const KEY = "k".repeat(64), hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 async function deps(over: Partial<Deps> = {}, device = "laptop") {
   const h = await hash(KEY);
-  return { store: fakeStore().store, chat: null, hear: null, speak: null, sight: null, text: null, bot: null, messages: null, later: () => {}, phone: null, isZara: () => Promise.resolve(false), keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
+  return { store: fakeStore().store, chat: null, hear: null, speak: null, sight: null, text: null, bot: null, messages: null, later: () => {}, phone: null, startWork: null, isZara: () => Promise.resolve(false), keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
 }
 const post = (route: string, body: unknown, headers: Record<string, string> = { authorization: "Bearer " + KEY }) =>
   new Request("http://x/functions/v1/jarvis/" + route, { method: "POST", headers, body: JSON.stringify(body) });
@@ -732,4 +732,27 @@ Deno.test("an alert says what to decide and how to reply, and Jarvis remembers s
   assertEquals(sent[1], 'Building: Fair app demo fixes needs your OK.\nThe new demo passed testing.\nYes means: the draft becomes the demo.\nLook at it: https://example.com/demo\nReply "yes 9", "no 9" or "change 9: what to change".');
   assertEquals(sent[2], 'I need your answer. Quality checks: Fair app needs answers.\nQuestion 1 of 3:\nWho drives us there?\nReply "11: your answer".');
   assertEquals(f.turns.map((t) => [t.device, t.answered]), sent.map((t) => ["imessage", t]));
+});
+
+Deno.test("the last answer starts Zara's Company once, and nothing else does", async () => {
+  const started: number[] = [], sent: string[] = [];
+  let fails = false;
+  const d = await deps({ text: (t) => { sent.push(t); return Promise.resolve(); }, startWork: (id) => { started.push(id); return fails ? Promise.reject(new Error("401")) : Promise.resolve(); } }, "notify");
+  const change = (before: Record<string, unknown> | null, now: Record<string, unknown>) => handle(post("notify", { record: { id: 11, title: "Job", assigned_to: "Claude", details: STUCK, ...now }, old_record: before && { details: STUCK, ...before } }), d);
+  const answered = STUCK + "\nAnswer 3 from Zara (Dec 27): yes";
+  await change({ status: "blocked" }, { status: "todo", details: answered });
+  assertEquals([started, sent], [[11], []]);
+  await change({ status: "blocked" }, { status: "blocked", details: answered }); // more questions to go
+  await change({ status: "blocked" }, { status: "todo" }); // unstuck by someone else
+  await change({ status: "blocked", details: answered }, { status: "todo", details: answered });
+  await change({ status: "needs_approval" }, { status: "todo", details: answered });
+  await change(null, { status: "todo", details: answered });
+  await change({ status: "blocked" }, { status: "todo", details: answered, assigned_to: "Zara" });
+  assertEquals(started, [11]);
+  fails = true;
+  await change({ status: "blocked" }, { status: "todo", details: answered });
+  assertEquals([started.length, sent.length], [2, 1]);
+  assertMatch(sent[0], /is saved, but I couldn't start your company/);
+  let bad = ""; try { claudeTask("https://evil.example/fire", "k"); } catch (e) { bad = (e as Error).message; }
+  assertMatch(bad, /isn't a Claude scheduled task/);
 });
