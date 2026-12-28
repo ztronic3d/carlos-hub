@@ -4,12 +4,12 @@ Listening for "Hey Jarvis" happens on this laptop. Nothing is sent anywhere unti
 then only that one request goes to Zara's own Jarvis (and its free AI, to turn speech into text).
 Jarvis's voice is made on this laptop too. Closing the window stops everything.
 """
-import base64, http.server, io, json, os, queue, re, secrets, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, wave
+import base64, http.server, io, json, math, os, queue, re, secrets, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, wave
 from pathlib import Path
 
 import numpy as np
 
-import room
+import apps, room
 
 HERE = Path(__file__).resolve().parent
 URL = os.environ.get("JARVIS_URL", "https://lzqwpqivyihldrikccyq.supabase.co/functions/v1/jarvis/ask")
@@ -20,7 +20,7 @@ MAX_SECONDS, QUIET_SECONDS, START_SECONDS = 20, 1.2, 5
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 VOICE = 9                            # in the Kokoro voice pack: 9 = George, 10 = Lewis
 
-# "Open ..." only works for things on this list. Add your own lines: name = web address.
+# "Open ..." opens these pages, or an app from the Start menu (apps.py). Add your own lines: name = web address.
 OPEN = {
     "hub": "https://carlos-hub-blond.vercel.app",
     "schoology": "https://app.schoology.com",
@@ -36,6 +36,21 @@ def log(problem):
     file = HERE / "jarvis-log.txt"
     old = file.read_text("utf-8")[-20000:] if file.exists() else ""
     file.write_text(f"{old}{time.strftime('%Y-%m-%d %H:%M:%S')} {problem}\n", "utf-8")
+
+
+def awake(key):
+    """Tell Jarvis's brain this laptop is listening, in case the Echo is too. Only the one that heard Zara best answers."""
+    req = urllib.request.Request(URL.rsplit("/", 1)[0] + "/wake", b"{}", {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=10).close()
+    except (urllib.error.URLError, OSError):
+        pass                                 # then the answer decides alone
+
+
+def clearness(samples):
+    """How far a voice stands out from the room, in decibels. The Echo's copy of this in stt.py must stay the same."""
+    pieces = np.sort([loudness(samples[i:i + FRAME]) for i in range(0, len(samples) - FRAME + 1, FRAME)] or [0.0])
+    return round(20 * math.log10((pieces[int(len(pieces) * 0.9)] + 1) / (pieces[int(len(pieces) * 0.1)] + 1)), 1)
 
 
 def ask(key, **body):
@@ -325,11 +340,16 @@ class Jarvis:
             self.screen.show(you=reply["heard"])
         answer, wanted = reply.get("answer", ""), reply.get("open")
         if wanted:
-            if wanted in OPEN:
+            page = apps.same(wanted, OPEN)
+            if page:
                 import webbrowser
-                webbrowser.open(OPEN[wanted])
+                webbrowser.open(OPEN[page])
             else:
-                answer = f"I don't have {wanted} on this laptop's list."
+                try:
+                    answer = apps.open_app(wanted)
+                except Exception as e:
+                    log(f"Opening an app failed: {type(e).__name__}: {e}")
+                    answer = "I couldn't open that. The reason is in jarvis log."
         if reply.get("room"):
             try:
                 answer = room.do(reply["room"])
@@ -378,6 +398,9 @@ class Jarvis:
             while mic.active and not self.screen.muted:
                 frame = next_frame()
                 called = max(model.predict(frame).values()) >= WAKE_SCORE
+                woke = time.monotonic() if called else None      # only a spoken "Hey Jarvis" can also wake the Echo
+                if called:
+                    threading.Thread(target=awake, args=(self.key,), daemon=True).start()
                 if not called:
                     noise = 0.98 * noise + 0.02 * min(loudness(frame), 1500)
                     if self.screen.pressed.empty():
@@ -388,7 +411,8 @@ class Jarvis:
                     time.sleep(0.25)             # let the chime finish, so it isn't recorded
                     fresh()
                     said = record(heard_frame, noise)
-                    called = said is not None and self.answer(audio=base64.b64encode(wav(said, RATE)).decode())
+                    extra = {"woke": {"ago": round((time.monotonic() - woke) * 1000), "level": clearness(said)}} if woke and said is not None else {}
+                    called, woke = said is not None and self.answer(audio=base64.b64encode(wav(said, RATE)).decode(), **extra), None
                 self.screen.show(state="ready")
                 fresh()
 

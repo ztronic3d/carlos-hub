@@ -121,6 +121,19 @@ class Room(unittest.TestCase):
         with self.assertRaisesRegex(room.Problem, "Sleep"):
             self.did("show")
 
+    def test_goodnight(self):
+        scene = {"off": ["tv", "bed lights"], "on": ["fan"], "say": "Goodnight, Zara."}
+        plugs = [thing("switch.bed_lights_socket", "on", "bed lights Socket"), thing("switch.fan_socket", "off", "Fan")]
+        HomeAssistant.things += plugs
+        off = [("switch/turn_off", "bed_lights_socket", None), ("switch/turn_on", "fan_socket", None)]
+        self.assertEqual(self.did("scene", **scene), ("Goodnight, Zara. TV and bed lights off, fan on.", [("media_player/turn_off", "outside_outside_tv_quail", None), *off]))
+        for state in ("standby", "off", "unavailable"):
+            self.tv(state)
+            HomeAssistant.things += plugs
+            self.assertEqual(self.did("scene", **scene), ("Goodnight, Zara. Bed lights off, fan on.", off), state)
+        plugs[0]["state"] = "unavailable"
+        self.assertEqual(self.did("scene", **scene), ("Goodnight, Zara. Fan on. bed lights Socket isn't answering. Check that it's plugged in.", off[1:]))
+
     def test_games(self):
         for said, title in {"gta": GAMES[0], "GTA five": GAMES[0], "grand theft auto": GAMES[0], "grand theft auto 5": GAMES[0], "minecraft": GAMES[1], "dungeons": GAMES[2],
                             "cod": GAMES[3], "call of duty": GAMES[3], "2k": GAMES[4], "forza five": GAMES[5], "pokemon": GAMES[7]}.items():

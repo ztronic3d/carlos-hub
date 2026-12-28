@@ -1,8 +1,10 @@
 // The web address every device talks to. Each device has its own key; the database keeps only a hash of it.
 //   POST /ask       laptops: {"text": "..."} or {"audio": "<base64 wav>"}
 //                   and Home Assistant, for the Echo ("echo")
+//   POST /wake      a device heard "Hey Jarvis" and is listening. With "woke" in /ask or /hear, only the device that heard Zara best answers (who.ts)
 //   POST /hear      the Echo's ears: {"audio": "<base64 wav>"} gives {"heard": "..."}
 //   POST /say       the Echo's voice: {"text": "..."} gives {"audio": "<base64>", "type": "mp3" or "wav"}
+//   POST /news      Home Assistant asks every minute if the Echo has something to say first: gives {"say": "...", "again": seconds}
 //   POST /hub       Zara's Hub, with Zara's own hub login instead of a key: {"text": "...", "files": ["<base64>"]}
 //   POST /mcp       Muse, as a custom connector (MCP, streamable HTTP, no sessions)
 //   POST /telegram  texts from Zara
@@ -11,9 +13,12 @@
 //   POST /notify    the database calls this when a job needs Zara or is finished: a text, plus a call for big things
 //   POST /checkin   the database asks every 15 minutes if it is time for the morning check-in
 //   POST /call      the phone company, during a call
-import { bigThing, bedtime, callZara, duringCall, mayCallNow } from "./calls.ts";
+import { alertFor } from "./jobs.ts";
+import { bigThing, callZara, duringCall, mayCallNow } from "./calls.ts";
 import { morningCheckIn } from "./checkin.ts";
+import { news as speakFirst } from "./news.ts";
 import { type Fetched, seeFiles, type Sight } from "./sight.ts";
+import { LISTENERS, myTurn, readWoke, woke } from "./who.ts";
 import { type Chat, runTool, type Store, think, TOOLS } from "./brain.ts";
 
 export type Deps = {
@@ -24,16 +29,17 @@ export type Deps = {
   sight: Sight | null; // reads photos and PDFs
   isZara(login: string): Promise<boolean>; // a hub login that belongs to an owner of the hub
   keyHash(device: string): Promise<string | null>;
-  text: ((message: string, silent?: boolean) => Promise<void>) | null;
+  text: ((message: string) => Promise<void>) | null;
   bot: Bot | null; // the Telegram bot
   messages: Messages | null; // iPhone Messages, through Photon
   later(work: Promise<unknown>): void; // finish this after answering
   phone: Phone | null;
+  startWork: ((jobId: number) => Promise<void>) | null; // wakes Zara's Company. Zara said yes to one start per answered job
 };
 
-// Text to base64 sound. The plain voice costs almost none of the free allowance; the good one about 1,400 of the 10,000 units per 1,000 letters.
-export type Speak = (text: string, plain: boolean) => Promise<string>;
-export const GOOD_VOICE_A_DAY = 2500; // letters. The rest of the day's allowance is for hearing and answering
+// Text to base64 sound. It costs about 1,400 of the 10,000 free units a day per 1,000 letters.
+export type Speak = (text: string) => Promise<string>;
+export const FULL_ANSWERS_A_DAY = 5000; // letters read out in full. After that only the first sentence, so there is something left for hearing and answering
 
 export type Bot = {
   secret: string; // Telegram sends this back with every message, so nobody else can pretend to be Telegram
@@ -167,6 +173,12 @@ async function hub(req: Request, deps: Deps): Promise<Response> {
   if (raw.length > MAX_HUB_BODY) return reply({ error: "Too big" }, 413);
   let body;
   try { body = JSON.parse(raw); } catch { return reply({ error: "Not JSON" }, 400); }
+  if (body?.tv) { // the hub on the TV asks which page Zara wants to see
+    const { page, at } = JSON.parse((await deps.store.setting("tv_page")) ?? "{}");
+    if (!page || Date.now() - at > 30_000) return reply({});
+    await deps.store.saveSetting("tv_seen", String(at));
+    return reply({ page, at });
+  }
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const files: string[] = Array.isArray(body?.files) ? body.files.filter((f: unknown) => typeof f === "string") : [];
   if (!text && !files.length) return reply({ error: "Nothing to answer" }, 400);
@@ -194,7 +206,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (route === "telegram") return telegram(req, deps);
   if (route === "imessage") return imessage(req, deps);
   const bearer = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1] ?? null;
-  const names = route === "ask" ? ["laptop", "hp", "echo"] : route === "say" || route === "hear" ? ["echo"] : route === "mcp" ? ["muse"] : ["notify", "connect", "checkin"].includes(route ?? "") ? ["notify"] : [];
+  const names = ["ask", "wake"].includes(route ?? "") ? LISTENERS : ["say", "hear", "news"].includes(route ?? "") ? ["echo"] : route === "mcp" ? ["muse"] : ["notify", "connect", "checkin"].includes(route ?? "") ? ["notify"] : [];
   const device = await whichDevice(deps, bearer, names);
   if (!device) return json({ error: "Wrong key" }, 401);
 
@@ -205,28 +217,38 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
 
   if (route === "mcp") return mcp(deps, body);
 
+  if (route === "wake") {
+    await woke(deps.store, device);
+    return json({ ok: true });
+  }
+  const heardWake = readWoke(body?.woke);
+
   if (route === "ask") {
     let said = typeof body?.text === "string" ? body.text : "";
     if (!said && typeof body?.audio === "string") {
       if (!deps.hear) return json({ heard: "", answer: "My hearing isn't connected yet. Type to me instead." });
       said = await deps.hear(body.audio);
+      if (heardWake && !(await myTurn(deps.store, device, heardWake, said))) return json({ heard: "", answer: "", quiet: true });
     }
     return json({ heard: said, ...(await think(deps.store, deps.chat, device, said)) });
   }
 
-  if (route === "hear") return deps.hear ? json({ heard: typeof body?.audio === "string" ? await deps.hear(body.audio) : "" }) : json({ error: "No hearing connected" }, 409);
+  if (route === "hear") {
+    if (!deps.hear) return json({ error: "No hearing connected" }, 409);
+    const said = typeof body?.audio === "string" ? await deps.hear(body.audio) : "";
+    return json(!heardWake || (await myTurn(deps.store, device, heardWake, said)) ? { heard: said } : { heard: "", quiet: true });
+  }
 
   if (route === "say") {
     const text = typeof body?.text === "string" ? body.text.trim().slice(0, 1500) : "";
     if (!text) return json({ error: "Nothing to say" }, 400);
     if (!deps.speak) return json({ error: "No voice connected" }, 409);
-    let audio = "";
-    if ((await deps.store.spokenToday(device)) <= GOOD_VOICE_A_DAY) {
-      try { audio = await deps.speak(text, false); } catch (e) { console.error("voice:", (e as Error).message); }
-    }
-    audio ||= await deps.speak(text, true);
+    const short = (await deps.store.spokenToday(device)) > FULL_ANSWERS_A_DAY;
+    const audio = await deps.speak(short ? text.match(/^.{15,200}?[.!?](?=\s|$)/s)?.[0] ?? text.slice(0, 200) : text);
     return json({ audio, type: audio.startsWith("UklGR") ? "wav" : "mp3" }); // "RIFF" in base64
   }
+
+  if (route === "news") return json(await speakFirst(deps.store));
 
   if (route === "checkin") return json({ checkin: deps.text ? await morningCheckIn(deps.store, deps.text) : "not now" });
 
@@ -240,16 +262,25 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   // notify: a job newly needs Zara, is newly stuck, or the team just finished it
   const now = body?.record, before = body?.old_record;
   if (typeof now?.title !== "string" || now.status === before?.status || /^hire:/i.test(now.title)) return json({ ok: true });
+  if (deps.startWork && now.status === "todo" && before?.status === "blocked" && /^Claude/.test(now.assigned_to ?? "") && now.details !== before.details && /^Answer \d+ from Zara\b/m.test(now.details ?? "")) {
+    try { await deps.startWork(now.id); } catch (e) { // never tried twice: every try that lands is a run on Zara's plan
+      console.error("start:", (e as Error).message);
+      await deps.text?.(`Your answer on "${now.title}" is saved, but I couldn't start your company. Open Zara's Company and type go.`);
+    }
+    return json({ ok: true });
+  }
   const finished = now.status === "done" && now.assigned_to !== "Zara" && before?.status !== "needs_approval" && // not Zara's own answer coming back
     !/^part of: #/im.test(now.details ?? "") && !/^dropped:/i.test(now.result ?? "");
-  const word = now.status === "needs_approval" ? "needs your OK" : now.status === "blocked" ? "is stuck" : finished ? "is finished" : null;
-  if (!word) return json({ ok: true });
-  const news = `${now.title} ${word}.`;
-  const how = now.status === "needs_approval" ? `\nReply "yes ${now.id}", "no ${now.id}" or "change ${now.id}: what to change".` : now.status === "blocked" ? "\nOpen your hub to see why." : "";
+  const news = alertFor({ ...now, details: now.details ?? "", result: now.result ?? "" }, finished);
+  if (!news) return json({ ok: true });
   const sent = await Promise.allSettled([
-    deps.text?.(news + how, bedtime()),
     (async () => {
-      if (!finished && deps.phone && bigThing(now) && (await mayCallNow(deps.store))) await callZara(deps, deps.phone, news, now.status === "needs_approval" ? now.id : null);
+      if (!deps.text) return;
+      await deps.text(news);
+      await deps.store.saveTurn({ device: "imessage", said: "(Jarvis texted first)", answered: news, used: "none" }); // so Jarvis knows what Zara is replying to
+    })(),
+    (async () => {
+      if (!finished && deps.phone && bigThing(now) && (await mayCallNow(deps.store))) await callZara(deps, deps.phone, news.split("\n")[0], now.status === "needs_approval" ? now.id : null);
     })(),
   ]);
   for (const s of sent) if (s.status === "rejected") console.error("notify:", (s.reason as Error).message); // one failing must not stop the other

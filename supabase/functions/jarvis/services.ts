@@ -66,6 +66,25 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
     saveState: async (device, state) => { await must(db.from("jarvis_settings").upsert({ name: "talk_" + device, value: JSON.stringify(state) })); },
     setting: async (name) => (await must(db.from("jarvis_settings").select("value").eq("name", name).maybeSingle())).data?.value ?? null,
     saveSetting: async (name, value) => { await must(db.from("jarvis_settings").upsert({ name, value })); },
+    showPage: async (page) => {
+      const at = Date.now();
+      await store.saveSetting("tv_page", JSON.stringify({ page, at }));
+      // Only a nudge, because anyone could send one: the hub then asks /hub which page, with Zara's own login.
+      const r = await fetch(db.supabaseUrl + "/realtime/v1/api/broadcast", { method: "POST", signal: AbortSignal.timeout(5000), headers: { apikey: db.supabaseKey, "content-type": "application/json" },
+        body: JSON.stringify({ messages: [{ topic: "hub-tv", event: "look", payload: {} }] }) });
+      if (!r.ok) console.error("The TV nudge got", r.status);
+      for (let i = 0; i < 10; i++) {
+        if (Number(await store.setting("tv_seen")) >= at) return true;
+        await new Promise((done) => setTimeout(done, 300));
+      }
+      return false;
+    },
+    swapSetting: async (name, old, value) => {
+      if (old !== null) return (await must(db.from("jarvis_settings").update({ value }).eq("name", name).eq("value", old).select("name"))).data.length > 0;
+      const { error } = await db.from("jarvis_settings").insert({ name, value });
+      if (error && error.code !== "23505") throw new Error("Database: " + error.message);
+      return !error;
+    },
     openTasks: async () => (await must(db.from("tasks").select("id,title,status,assigned_to,due").neq("status", "done").neq("id", 1).order("id"))).data as Task[], // task 1 is a note to the AIs
     addTask: async (task) => (await must(db.from("tasks").insert(task).select("id").single())).data.id,
     remember: async (fact) => { await must(db.from("jarvis_memory").insert({ fact })); },
@@ -108,7 +127,26 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
   return { store, isZara, keyHash: async (device) => (await must(db.from("device_keys").select("key_hash").eq("name", device).maybeSingle())).data?.key_hash ?? null };
 }
 
-// ---------- the free AI: Cloudflare Workers AI ----------
+// ---------- the main brain: Groq's free plan (gpt-oss-120b). Whatever goes wrong there, the backup answers ----------
+export function groqFirst(key: string, backup: Chat): Chat {
+  const groq: Chat = async (messages, tools) => {
+    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST", signal: AbortSignal.timeout(12_000), headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: "openai/gpt-oss-120b", messages, max_completion_tokens: 1500, reasoning_effort: "medium", include_reasoning: false, ...(tools.length ? { tools } : {}) }),
+    });
+    if (!r.ok) throw new Error(`Groq answered ${r.status}`);
+    const reply = (await r.json()).choices?.[0]?.message;
+    if (!reply?.content?.trim() && !reply?.tool_calls?.length) throw new Error("Groq gave no answer");
+    console.log("Groq answered"); // so the logs show which brain it was, never what was said
+    return reply;
+  };
+  return Object.assign<Chat, { outside: boolean }>(async (messages, tools, privately) => {
+    if (privately) return await backup(messages, tools);
+    try { return await groq(messages, tools); } catch (e) { console.error("The backup brain answers:", (e as Error).message); return await backup(messages, tools); }
+  }, { outside: true });
+}
+
+// ---------- the backup brain, hearing, voice and photos: Cloudflare Workers AI ----------
 export function cloudflare(account: string, token: string) {
   const base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai`;
   const send = async (path: string, body: unknown) => {
@@ -123,10 +161,8 @@ export function cloudflare(account: string, token: string) {
   const chat: Chat = async (messages, tools) =>
     (await call("/v1/chat/completions", { model: "@cf/openai/gpt-oss-20b", messages, max_tokens: 700, ...(tools.length ? { tools } : {}) })).choices[0].message;
   const hear = async (audio: string) => String((await call("/run/@cf/openai/whisper-large-v3-turbo", { audio, language: "en" })).result?.text ?? "").trim();
-  const speak: Speak = async (text, plain) => {
-    if (plain) return (await call("/run/@cf/myshell-ai/melotts", { prompt: text, lang: "en" })).result.audio;
-    return Buffer.from(await (await send("/run/@cf/deepgram/aura-1", { text, speaker: "helios", encoding: "mp3" })).arrayBuffer()).toString("base64"); // helios: a British man
-  };
+  const speak: Speak = async (text) =>
+    Buffer.from(await (await send("/run/@cf/deepgram/aura-1", { text, speaker: "helios", encoding: "mp3" })).arrayBuffer()).toString("base64"); // helios: a British man. Cloudflare switched off its cheap voice (MeloTTS) in November 2026
   const sight: Sight = {
     // Gemma 4 can see, and is the cheapest one here that can: a photo should cost well under 1% of the free day
     look: async (system, words, pictures) => String((await call("/v1/chat/completions", {
@@ -164,10 +200,10 @@ export async function telegram(db: any, token: string, webhook: string): Promise
     if (error) throw new Error("Database: " + error.message);
     return data?.value ?? null;
   };
-  const text = async (text: string, silent = false) => {
+  const text = async (text: string) => {
     const id = await chatId();
     if (!id) return; // not paired yet
-    await api("sendMessage", { chat_id: id, text: text.slice(0, 4000), disable_notification: silent });
+    await api("sendMessage", { chat_id: id, text: text.slice(0, 4000) });
   };
   return {
     bot: {
@@ -266,17 +302,27 @@ export async function photon(db: any, key: string, webhook: string): Promise<Mes
   };
 }
 
-// News goes to iPhone Messages. Telegram gets it when that fails, and at night, because only Telegram can arrive without a sound.
+// News goes to iPhone Messages. at any hour, because Zara works late. Telegram gets it when that fails.
 export function textZara(messages: Pick<Messages, "send"> | null, telegram: Deps["text"]): Deps["text"] {
   if (!messages) return telegram;
-  return async (text, silent = false) => {
-    if (!silent || !telegram) {
-      try { return await messages.send(text); } catch (e) {
-        if (!telegram) throw e;
-        console.error("Messages failed, using Telegram:", (e as Error).message);
-      }
+  return async (text) => {
+    try { return await messages.send(text); } catch (e) {
+      if (!telegram) throw e;
+      console.error("Messages failed, using Telegram:", (e as Error).message);
     }
-    await telegram!(text, silent);
+    await telegram(text);
+  };
+}
+
+// ---------- Zara's Company: one scheduled task in Claude, started only from here ----------
+export function claudeTask(url: string, key: string): (jobId: number) => Promise<void> {
+  if (!/^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/trig_\w+\/fire$/.test(url)) throw new Error("COMPANY_START_URL isn't a Claude scheduled task");
+  return async (jobId) => {
+    const r = await fetch(url, {
+      method: "POST", signal: AbortSignal.timeout(10_000),
+      headers: { authorization: `Bearer ${key}`, "anthropic-version": "2026-10-21", "content-type": "application/json" }, body: JSON.stringify({ text: `Job ${jobId} was answered.` }),
+    });
+    if (!r.ok) throw new Error(`Claude answered ${r.status}`);
   };
 }
 

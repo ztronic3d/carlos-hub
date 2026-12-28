@@ -220,6 +220,27 @@ def switch(things, on, wanted):
         return str(e)
 
 
+def scene(things, command):
+    """Several things at once, like "goodnight". What is already right is left alone, and one failing doesn't stop the others."""
+    said, wrong = {"off": [], "on": []}, []
+    for way in ("off", "on"):
+        for wanted in command.get(way) or []:
+            try:
+                thing = find(things, wanted)
+                if not thing:
+                    raise Problem(f"I don't have {wanted} in Home Assistant.")
+                if wanted == "tv" and way == "off" and thing["state"] in ("standby", "off"):
+                    continue
+                press(thing, f"turn_{way}")
+                said[way].append("TV" if wanted == "tv" else wanted)
+            except Problem as e:
+                if wanted != "tv" or way != "off":   # a TV that doesn't answer is as good as off
+                    wrong.append(str(e))
+    done = [f"{' and '.join(names)} {way}" for way, names in said.items() if names]
+    line = ", ".join(done)
+    return " ".join(filter(None, [command.get("say"), line and line[0].upper() + line[1:] + ".", *dict.fromkeys(wrong)]))
+
+
 def status(thing, wanted):
     if wanted != "tv":
         return f"{name(thing)} is {thing['state']}."
@@ -237,6 +258,8 @@ def do(command):
     what, wanted, things = command["do"], command["what"], call("states")
     if what in ("on", "off"):
         return " ".join(dict.fromkeys(switch(things, what == "on", w) for w in wanted))
+    if what == "scene":
+        return scene(things, command)
     if what == "status":
         thing = find(things, wanted[0])
         return status(thing, wanted[0]) if thing else f"I don't have {wanted[0]} in Home Assistant."

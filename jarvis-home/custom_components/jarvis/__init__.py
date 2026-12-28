@@ -6,11 +6,14 @@ import asyncio
 import logging
 
 import aiohttp
+from homeassistant.components.tts import generate_media_source_id
 from homeassistant.const import Platform
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import room
+from .const import DOMAIN
 
 LOG = logging.getLogger(__name__)
 URL = "https://lzqwpqivyihldrikccyq.supabase.co/functions/v1/jarvis/"
@@ -51,6 +54,31 @@ class Brain:
             LOG.exception("The room failed")
             return "Something went wrong with the room."
 
+    async def speak_first(self):
+        """Ask the brain now and then if there is something to say, and say it on the Echo. The brain keeps it quiet at night."""
+        await asyncio.sleep(60)              # let the Echo connect after a restart
+        while True:
+            again = 300                      # after a problem, wait a bit longer
+            try:
+                news = await self.post("news")
+                again = min(3600, max(30, int(news.get("again") or 300)))
+                echoes = [s.entity_id for s in self.hass.states.async_all("assist_satellite")
+                          if s.state == "idle" and s.attributes.get("supported_features", 0) & 1]      # 1: it can announce
+                if news.get("say") and echoes:
+                    await self.hass.services.async_call("assist_satellite", "announce", {"entity_id": echoes, **self.as_sound(news["say"])}, blocking=True)
+                elif news.get("say"):
+                    LOG.warning("There was news, but no Echo was free to say it")
+            except (aiohttp.ClientError, TimeoutError, HomeAssistantError) as e:
+                LOG.warning("Speaking first failed: %s", e)
+            except Exception:
+                LOG.exception("Speaking first failed")
+            await asyncio.sleep(again)
+
+    def as_sound(self, words):
+        """The words as a sound link. Home Assistant converts links to the sound the Echo can play, but sends plain words as MP3, which the Echo turns into noise."""
+        voice = next((e.entity_id for e in er.async_get(self.hass).entities.values() if e.domain == "tts" and e.platform == DOMAIN), None)
+        return {"media_id": generate_media_source_id(self.hass, words, engine=voice)} if voice else {"message": words}
+
     def home(self, path, body=None):
         """What room.py asks of Home Assistant. Runs in a worker thread."""
         return asyncio.run_coroutine_threadsafe(self.home_async(path, body), self.hass.loop).result(timeout=15)
@@ -72,6 +100,7 @@ class Brain:
 async def async_setup_entry(hass, entry):
     entry.runtime_data = Brain(hass, entry.data["key"])
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_create_background_task(hass, entry.runtime_data.speak_first(), "jarvis speaks first")
     return True
 
 
