@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="FeedTask" extends="Task">
+    <interface>
+        <field id="url" type="string" />
+        <field id="apiKey" type="string" />
+        <field id="deviceKey" type="string" />
+        <field id="refresh" type="boolean" alwaysNotify="true" />
+        <field id="result" type="assocarray" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="FeedTask.brs" />
+</component>
