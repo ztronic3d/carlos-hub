@@ -37,6 +37,9 @@ p{margin:0}
 .corner{position:absolute;z-index:3;right:32px;top:26px;display:flex;align-items:center;gap:18px;text-align:right}
 .clock{font-size:30px;font-weight:300;line-height:1}
 .live{display:flex;gap:7px;align-items:center;justify-content:flex-end;font-size:14px;color:var(--muted);margin-top:5px}.live i{width:8px;height:8px;border-radius:50%;background:var(--coral)}.live.on i{background:var(--cy)}
+.bar7{display:flex;gap:2px}.bar7 button{border:0;background:none;color:var(--muted);padding:8px 10px;min-height:44px;border-bottom:2px solid transparent}.bar7 button:hover{color:#fff}.bar7 button[aria-current]{color:#fff;border-color:var(--cy)}
+@media (max-width:1240px){.bar7{display:none}}
+.buy .li{padding-top:0;border:0}.buy .li>span:last-child{color:#F6FDFF;font-size:19px}.buy .why{margin:2px 0 8px;color:var(--soft)}a.btn{text-decoration:none;display:inline-flex;align-items:center}a.btn.go{color:#02202C}
 .menu{width:50px;height:50px;border:1px solid var(--dim);border-radius:50%;background:rgba(4,20,32,.75);display:grid;place-items:center}
 .menu i{width:18px;height:2px;background:var(--cy);box-shadow:0 6px var(--cy),0 -6px var(--cy)}
 /* glass panel: two corner marks, no box */
@@ -111,8 +114,9 @@ details>summary{cursor:pointer;color:var(--cy);min-height:32px;font-weight:500}d
 dialog{border:0;color:var(--ink);background-color:rgba(3,16,26,.96);max-width:none;max-height:none}dialog::backdrop{background:rgba(1,4,8,.35)}
 #tell{background-color:#04141F;width:min(660px,100%);margin:auto auto 0;padding:22px 26px}.chat{max-height:38vh;overflow:auto;margin:0 0 14px;display:grid;gap:6px}.chat p{white-space:pre-line}.chat .small{margin-top:8px}#tell [hidden]{display:none}.btn.file{position:relative;overflow:hidden;cursor:pointer}.btn.file input{position:absolute;inset:0;opacity:0;cursor:pointer}.btn.file:focus-within{outline:2px solid var(--cy);outline-offset:2px}#tell[open]{animation:up .35s cubic-bezier(.2,.8,.2,1)}
 #nav{width:100%;height:100%;margin:0;padding:34px clamp(24px,7vw,110px);background:rgba(2,8,15,.94)}#nav[open]{animation:fade .2s}
-#nav .big{display:block;border:0;background:none;font-size:clamp(34px,5.6vh,52px);font-weight:300;line-height:1.2;padding:5px 0;text-align:left;min-height:48px;color:var(--soft)}#nav .big:hover,#nav .big[aria-current]{color:#fff}#nav .big[aria-current]:before{content:"";display:inline-block;width:26px;height:4px;background:#E03A4E;vertical-align:middle;margin-right:14px}
+#nav .big{display:block;border:0;background:none;font-size:clamp(28px,4.2vh,40px);font-weight:300;line-height:1.15;padding:6px 0;text-align:left;min-height:48px;color:var(--soft)}#nav .big:hover,#nav .big[aria-current]{color:#fff}#nav .big[aria-current]:before{content:"";display:inline-block;width:26px;height:4px;background:#E03A4E;vertical-align:middle;margin-right:14px}
 #nav .cols{display:flex;gap:clamp(40px,9vw,150px);flex-wrap:wrap;margin-top:18px}#nav[open] .big{animation:in .4s calc(var(--i)*45ms) cubic-bezier(.2,.8,.2,1) both}
+#nav .big small{display:block;font-size:16px;font-weight:400;color:var(--muted)}
 /* moves: only when a page opens, or when something Zara did changes */
 .enter .pan,.enter .day,.enter .ask-out{animation:wipe .5s calc(var(--d,0ms) + var(--i,0)*55ms) cubic-bezier(.2,.8,.2,1) backwards}
 .enter .top>div:last-child,.enter .lab,.enter #say,.enter .hi{animation:fade .5s calc(var(--d,0ms) + .15s) backwards}
@@ -173,7 +177,7 @@ const STATS = [["Money","income, spending, saving"],["Wellbeing","sleep, mood, s
 const FIT = {"Claude":"planning, writing and checking","Claude Code":"code and this hub","ChatGPT":"brainstorming and images","Grok":"live trends and news","Muse":"reminders, calendar and briefs","Zara":"approvals, money, signing and things only you can do"};
 
 // A task's department is the word before the colon in its title ("CFO: one-page money plan"), so any AI can set it.
-const DEPTS = ["Marketing","Networking","CFO","Building","Troubleshooting","Quality checks"];
+const DEPTS = ["Marketing","Networking","CFO","Building","Troubleshooting","Quality checks","3D printing"];
 /* A recommended employee is a task called "Hire: <role>": details say what they would do, result says why now.
    It lives only in the corner of the AI team page, so it never counts as a job or as something that needs an OK. */
 const isHire = t => /^Hire:\s*\S/i.test(t.title), hireName = t => t.title.replace(/^Hire:\s*/i,"");
@@ -342,7 +346,9 @@ const core = (()=>{
 
 /* ---------------- views ---------------- */
 // Six pages. "ok" (everything that needs Zara) opens from the Jarvis page, "proj" from Projects, "check" from You.
-const TABS = [["jarvis","Jarvis"],["today","Today"],["ai","AI team"],["projects","Projects"],["cal","Calendar"],["you","You"]];
+const TABS = [["jarvis","Jarvis","Start here. What needs you right now"],["today","Today","Your top three, habits and a timer"],["ai","AI team","Watch them work and give them jobs"],["projects","Projects","Everything you're building"],["buy","To buy","Things worth getting, with prices"],["cal","Calendar","Deadlines and steps you booked"],["you","You","Your level, goals and Stat Check"]];
+const GUIDE = "https://claude.ai/artifact/Jf8gfSDVBoy9rWqNhgRKWm";   // private to Zara
+const here = () => ({ok:"jarvis",proj:"projects",check:"you"})[UI.tab]||UI.tab;   // which page name to light up
 const bare = s => String(s).replace(/^[^\p{L}\p{N}]+/u,"");      // saved answers start with an emoji: show them without
 const pan = (title, body, x="") => `<section class="pan ${x}">${title?`<h2>${title}</h2>`:""}${body}</section>`;
 const fold = (id, title, body, x="") => `<details class="${x}" data-d="${id}" ${J.open.has(id)?"open":""}><summary>${title}</summary>${body}</details>`;
@@ -354,7 +360,7 @@ const clockText = () => nowNY().toLocaleTimeString("en-US",{hour:"numeric",minut
 
 function shell(M, body){
   return `<div class="wrap ${UI.tab==="jarvis"?"wide has-stage":""}">
-  <div class="corner"><div class="t"><div class="clock" id="clock">${clockText()}</div><div class="live ${J.live?"on":""}" id="live" ${J.at?`title="Updated ${timeOf(J.at)}"`:""}>${liveText()}</div></div><button class="menu" data-act="menu" aria-label="Menu" aria-haspopup="dialog"><i></i></button></div>
+  <div class="corner"><nav class="bar7" aria-label="Pages">${TABS.map(([k,l])=>`<button data-tab="${k}" ${here()===k?'aria-current="page"':""}>${l}</button>`).join("")}</nav><div class="t"><div class="clock" id="clock">${clockText()}</div><div class="live ${J.live?"on":""}" id="live" ${J.at?`title="Updated ${timeOf(J.at)}"`:""}>${liveText()}</div></div><button class="menu" data-act="menu" aria-label="Menu" aria-haspopup="dialog"><i></i></button></div>
   ${body}</div>`;
 }
 const notes = () => `${UI.low?`<div class="banner" role="status">Low-energy day. Do your first task and your non-negotiables: ${esc(P.nn.filter(x=>x.trim()).join(", ").toLowerCase()||"whatever you can manage")}. That still counts as a win.</div>`:""}
@@ -444,6 +450,24 @@ function okPage(M){
   ${list.length>show.length||(J.all&&list.length>5)?`<button class="btn" data-act="show-all" style="align-self:flex-start">${J.all?"Show fewer":`Show all ${list.length}`}</button>`:""}</div>`;
 }
 
+/* ---- things to buy: rows in items with no project ----
+   status "To buy", "Bought" or "Skipped", so they never count as a question or as something that needs Zara.
+   num is the order, lowest first. notes hold the reason, then "Price: ..." and "Link: https://..." on their own lines. */
+const buysOf = st => D.items.filter(i=>(i.status||"").toLowerCase()===st).sort((a,b)=>a.num-b.num||a.id-b.id);
+function buyInfo(i){
+  const line = k => (new RegExp(`^${k}:[ \\t]*(.+)$`,"mi").exec((i.notes||"").replace(/\r/g,""))||[])[1]?.trim()||"", link=line("Link");
+  return {price:line("Price"), link:/^https:\/\/[^\s"'<>]+$/i.test(link)?link:"", why:(i.notes||"").replace(/\r/g,"").replace(/^(Price|Link):.*$/gmi,"").trim()};
+}
+function buy(){
+  const list=buysOf("to buy"), old=[...buysOf("bought"),...buysOf("skipped")];
+  return `${head("Things to buy",list.length?"Most useful first. Only you buy, and prices change, so check before you pay.":"Nothing to buy right now.")}
+  <div class="stack" style="max-width:860px">
+  ${list.map(i=>{ const b=buyInfo(i); return `<section class="pan buy"><div class="li"><h3>${esc(i.question)}</h3><span>${esc(b.price)}</span></div>${b.why?`<p class="why">${linkify(b.why)}</p>`:""}<p class="small">${i.asked_by===ME?"You added this":`Picked by ${esc(i.asked_by||"Claude")}`}</p>
+    <div class="row" style="margin-top:12px">${b.link?`<a class="btn go" href="${esc(b.link)}" target="_blank" rel="noopener">See it</a>`:""}<button class="btn" data-act="bought" data-id="${i.id}">I bought it</button><button class="btn" data-act="skip" data-id="${i.id}">No thanks</button></div></section>`; }).join("")}
+  ${pan("Add something you want",`<form class="row" data-form="buy" style="flex-wrap:nowrap"><input class="field" name="t" aria-label="Something you want to buy" placeholder="A light for filming"><button class="btn">Add</button></form>`)}
+  ${old.length?fold("oldbuys",`Bought or skipped (${old.length})`,old.map(i=>`<div class="li"><span>${esc(i.question)}</span><span>${esc(i.status)} <button class="btn sm" data-act="rebuy" data-id="${i.id}">Put back</button></span></div>`).join(""),"pan"):""}</div>`;
+}
+
 /* ---- the AI team ----
    A job belongs to an employee by the department in its title. Two pairs share a department, so a job given on this page
    also says "For: <employee>" in its details, and that wins. */
@@ -455,6 +479,7 @@ const TEAM = [
   {n:"Content producer",icon:"M3 5h18v14H3zM10 9l5 3-5 3z",d:"Marketing",shares:true,job:"Scripts, clips and graphics"},
   {n:"CFO",icon:"M5 20v-8M12 20V5M19 20V9M3 20h18",d:"CFO",job:"Costs, budget and AI usage"},
   {n:"Developer",icon:"M8 7l-5 5 5 5M16 7l5 5-5 5M13 5l-2 14",d:"Building",job:"Websites, the hub and the Snow app"},
+  {n:"3D printing",icon:"M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",d:"3D printing",job:"Makes models, preps prints, suggests gear"},
   {n:"Checker",icon:"M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L21 21M8 10.5l2 2 3.5-4",d:"Quality checks",also:"Troubleshooting",job:"Finds mistakes before you do"},
   {n:"Legal research",icon:"M12 4v16M7 20h10M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z",d:"Quality checks",shares:true,job:"Questions for a real lawyer, not legal advice"}];
 function worker(t){
@@ -611,14 +636,14 @@ function cal(M){
   const cells=[]; for(let i=0;i<lead;i++) cells.push('<div class="void" aria-hidden="true"></div>');
   for(let n=1;n<=dim;n++){ const iso=y+"-"+pad(m+1)+"-"+pad(n), e=ev[iso]||[]; cells.push(`<div class="day ${iso===todayIso()?"now":iso<todayIso()?"past":""} ${e.length?"":"empty"}"><b><span>${W[(lead+n-1)%7]} </span>${n}</b>${e.join("")}</div>`); }
   const nx=D.deadlines.find(x=>days(x.date)>=0);
-  return `${head(`${d0.toLocaleDateString("en-US",{month:"long"})} ${y}`,nx?`Next deadline: ${esc(nx.label)}, ${when(nx.date)}.`:"No deadlines coming up.")}
-  <div class="row" style="margin-bottom:14px"><button class="btn" data-act="m-prev">Previous</button>${UI.month?'<button class="btn" data-act="m-today">This month</button>':""}<button class="btn" data-act="m-next">Next</button><span class="small">Filled is a deadline. Outlined is a step you booked.</span></div>
+  return `${head("Calendar",nx?`Next deadline: ${esc(nx.label)}, ${when(nx.date)}.`:"No deadlines coming up.")}
+  <div class="row" style="margin-bottom:14px"><h2 style="margin:0 6px 0 0;min-width:7.5em">${d0.toLocaleDateString("en-US",{month:"long",year:"numeric"})}</h2><button class="btn" data-act="m-prev">Previous</button>${UI.month?'<button class="btn" data-act="m-today">This month</button>':""}<button class="btn" data-act="m-next">Next</button><span class="small">Filled is a deadline. Outlined is a step you booked.</span></div>
   <div class="cal">${W.map(w=>`<div class="wd small" style="padding:2px 8px">${w}</div>`).join("")}${cells.join("")}</div>`;
 }
 
 function you(M){
   const fresh=M.lvDone<3;
-  return `${head(`Level ${M.level}`,`${M.xp} XP. ${100-M.into} more to reach level ${M.level+1}.`)}
+  return `${head("You",`Level ${M.level}, ${M.xp} XP. ${100-M.into} more to reach level ${M.level+1}.`)}
   <div class="grid g2"><div class="stack">${pan("How are you doing this week?",`${STATS.map((s,i)=>`<label class="f" style="font-size:20px"><span class="row" style="justify-content:space-between"><span>${s[0]} <span class="small">${s[1]}</span></span><span class="num">${P.stats[i]}</span></span><input type="range" min="1" max="10" value="${P.stats[i]}" data-stat="${i}"></label>`).join("")}<p class="small">1 is struggling, 10 is thriving. Update it on Sundays.</p>`)}</div>
   <div class="stack">${pan("Future you",`<h3>${esc(P.fy3.trim()||"Not written yet")}</h3>${P.fyMsg.trim()?`<p style="margin:8px 0;color:var(--soft)">"${esc(P.fyMsg)}"</p>`:""}${P.vals.length?`<div class="row" style="margin:12px 0">${P.vals.map(v=>`<span class="pill">${esc(bare(v))}</span>`).join("")}</div>`:""}
     <button class="btn" style="margin-top:12px" data-tab="check">${fresh?"Do your Stat Check":"Change your answers"}</button>`)}</div></div>`;
@@ -698,7 +723,7 @@ function check(M){
 
 function render(){
   document.body.classList.toggle("easy", !!UI.easy); document.body.classList.toggle("calm", !!UI.calm);
-  const M = model(), v = {jarvis,ok:okPage,today,projects,proj:hq,cal,ai,you,check}[UI.tab] || jarvis;
+  const M = model(), v = {jarvis,ok:okPage,today,projects,proj:hq,buy,cal,ai,you,check}[UI.tab] || jarvis;
   const ae = document.activeElement; const key = app.contains(ae) && ae.dataset && Object.keys(ae.dataset).length ? JSON.stringify(ae.dataset) : null;
   app.innerHTML = shell(M, v(M)); paintToast(); core.set(pieces(M)); teamMoves(J.enter);
   if (UI.tab==="jarvis" && !document.hidden) localStorage.setItem("zh-seen", new Date().toISOString());
@@ -721,8 +746,8 @@ function openAsk(key){ go("ok",()=>{ let el=document.getElementById("ask-"+key);
 const navBox=document.getElementById("nav"), tellBox=document.getElementById("tell");
 function paintMenu(){
   const M=model(), sw=(a,l)=>`<button class="btn" data-act="${a}" aria-pressed="${UI[a]}">${l}: ${UI[a]?"on":"off"}</button>`;
-  navBox.innerHTML=`<div class="row" style="justify-content:flex-end"><button class="btn" data-act="menu">Close</button></div><div class="cols"><nav aria-label="Pages">${TABS.map(([k,l],i)=>`<button class="big" style="--i:${i}" data-tab="${k}" ${UI.tab===k?'aria-current="page"':""}>${l}${k==="jarvis"&&M.waiting?` <span class="g" style="font-size:.5em">${M.waiting} for you</span>`:""}</button>`).join("")}</nav>
-    <div><h2>Make it easier</h2><div class="stack" style="gap:10px;align-items:flex-start">${sw("easy","Easy reading")}${sw("calm","Calm, no motion")}${sw("low","Low-energy day")}<button class="btn" data-act="logout">Log out</button></div></div></div>`;
+  navBox.innerHTML=`<div class="row" style="justify-content:flex-end"><button class="btn" data-act="menu">Close</button></div><div class="cols"><nav aria-label="Pages">${TABS.map(([k,l,what],i)=>`<button class="big" style="--i:${i}" data-tab="${k}" ${here()===k?'aria-current="page"':""}>${l}<small>${k==="jarvis"&&M.waiting?`<span class="g">${M.waiting} for you</span>`:what}</small></button>`).join("")}</nav>
+    <div><h2>Make it easier</h2><div class="stack" style="gap:10px;align-items:flex-start">${sw("easy","Easy reading")}${sw("calm","Calm, no motion")}${sw("low","Low-energy day")}<button class="btn" data-act="logout">Log out</button></div><p style="margin-top:22px"><a href="${GUIDE}" target="_blank" rel="noopener">How to use this hub</a></p></div></div>`;
 }
 /* Jarvis's real brain, the same one the laptop, the Echo and the texts use. Zara's hub login is the key. */
 async function askJarvis(text, files){
@@ -795,7 +820,7 @@ function toggleMic(){
 function quick(text){
   const q=text.toLowerCase().replace(/[^a-z0-9' ]/g,"").replace(/^(hey |ok )?jarvis /,"").trim(), M=model();
   const open=/^(?:open|show|show me|go to)(?: my| the)? (.+?)(?: page)?$/.exec(q);
-  if (open) { const page=TABS.find(([,l])=>l.toLowerCase()===open[1])||(open[1]==="team"&&["ai"]), p=D.projects.find(x=>[x.short,x.name].some(n=>n.toLowerCase()===open[1])); if (page) return {go:page[0]}; if (p) return {go:"proj",slug:p.slug}; }
+  if (open) { const page=TABS.find(([,l])=>l.toLowerCase()===open[1])||(open[1]==="team"&&["ai"])||(/^(things to buy|shopping list|buy list)$/.test(open[1])&&["buy"]), p=D.projects.find(x=>[x.short,x.name].some(n=>n.toLowerCase()===open[1])); if (page) return {go:page[0]}; if (p) return {go:"proj",slug:p.slug}; }
   if (/^what(s| is|'s)? ?(needs me|waiting|waiting on me|waiting for me|next for me|do i need to do|should i do( first| next| now)?)$/.test(q)) return {say:brief(M)};
   if (/^(whats|what's|what is) (my )?(the )?next deadline$/.test(q)) { const n=D.deadlines.find(x=>days(x.date)>=0); return {say:n?`Your next deadline is ${n.label}, ${when(n.date)}.`:"You have no deadlines coming up."}; }
   if (/^(what (is|are)|whats|what's) (my |the )?(ai )?(team|ais|employees) (doing|working on)$/.test(q)) { const w=aiJobs().filter(isWorking), r=nextRun(); return {say:w.length?`${andList(w.slice(0,3).map(t=>`${worker(t)?.n||t.assigned_to} is on ${jobName(t)}`))}.`:`No one is working right now.${r?` The team ${r.what} ${r.label}.`:""}`}; }
@@ -933,6 +958,8 @@ document.addEventListener("click", async e=>{
   if (a==="start") { navigator.clipboard?.writeText(t.dataset.say).then(()=>toast(`Copied. Paste it in the chat: "${t.dataset.say}"`),()=>{}); return; }
   if (a==="give") return openTell({who:t.dataset.k||"",project:t.dataset.p||""});
   if (a==="emp") { J.emp=t.dataset.k; render(); if (innerWidth<=1000) app.querySelector(".emp").scrollIntoView({behavior:still()?"auto":"smooth",block:"nearest"}); return; }
+  if (a==="bought"||a==="skip"||a==="rebuy") { const st={bought:"Bought",skip:"Skipped",rebuy:"To buy"}[a], r=await sb.from("items").update({status:st}).eq("id",t.dataset.id);
+    if (r.error) return toast("Could not save: "+r.error.message,true); toast(a==="rebuy"?"Back on the list.":a==="skip"?"Skipped. You can put it back below.":"Nice. Moved to bought."); return refresh(); }
   if (a==="replay") return fly(passes().slice(-3));
   if (a==="tell-close") return tellBox.close();
   if (a==="menu") { if (navBox.open) return navBox.close(); paintMenu(); return navBox.showModal(); }
@@ -996,6 +1023,8 @@ document.addEventListener("submit", async e=>{
   if (k==="habit") { const v=f.t.value.trim(); if(!v) return; P.habits.push({id:uid(),name:v}); saveP(); return render(); }
   if (k==="additem") { const v=f.t.value.trim(); if(!v) return; const s=f.dataset.slug; const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
     const r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:ME}); if(r.error) return toast("Could not save: "+r.error.message,true); return refresh(); }
+  if (k==="buy") { const v=f.t.value.trim(); if(!v) return; const r=await sb.from("items").insert({project:null,num:Math.max(0,...D.items.filter(i=>!i.project).map(i=>i.num))+1,question:v,asked_by:ME,status:"To buy"});
+    if(r.error) return toast("Could not save: "+r.error.message,true); f.reset(); return refresh(); }
   if (k==="tell") {
     const text=(J.drafts.tell||"").trim(), T=J.tell, job=isJob(T)||e.submitter?.name==="job", files=J.files; if(!text&&(job||!files.length)) return toast("Tell Jarvis something first.", true);
     if (job&&files.length) return toast("The team can't get photos from here. Ask Jarvis about it first.", true);
