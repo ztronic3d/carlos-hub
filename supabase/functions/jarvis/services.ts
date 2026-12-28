@@ -88,6 +88,10 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
     openTasks: async () => (await must(db.from("tasks").select("id,title,status,assigned_to,due").neq("status", "done").neq("id", 1).order("id"))).data as Task[], // task 1 is a note to the AIs
     addTask: async (task) => (await must(db.from("tasks").insert(task).select("id").single())).data.id,
     remember: async (fact) => { await must(db.from("jarvis_memory").insert({ fact })); },
+    aboutZara: async (topic, facts) => {
+      const { data } = await must(db.from("jarvis_memory").insert({ fact: `${topic}: ${facts}` }).select("id").single());
+      await must(db.from("jarvis_memory").delete().like("fact", topic + ": %").lt("id", data.id));
+    },
     memories: async () => (await must(db.from("jarvis_memory").select("fact").order("id"))).data.map((r: { fact: string }) => r.fact),
     recentTurns: async (device) => {
       const since = new Date(Date.now() - 10 * 60_000).toISOString(); // a conversation goes quiet after 10 minutes

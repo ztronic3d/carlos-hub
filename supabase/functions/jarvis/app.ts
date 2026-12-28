@@ -19,7 +19,7 @@ import { morningCheckIn } from "./checkin.ts";
 import { news as speakFirst } from "./news.ts";
 import { type Fetched, seeFiles, type Sight } from "./sight.ts";
 import { LISTENERS, myTurn, readWoke, woke } from "./who.ts";
-import { type Chat, runTool, type Store, think, TOOLS } from "./brain.ts";
+import { type Chat, MUSE_TOOLS, runTool, type Store, think } from "./brain.ts";
 
 export type Deps = {
   store: Store;
@@ -93,14 +93,14 @@ async function mcp(deps: Deps, msg: Record<string, any>): Promise<Response> {
         protocolVersion: known.includes(asked) ? asked : "2025-06-18",
         capabilities: { tools: {} },
         serverInfo: { name: "Zara's Jarvis", version: "1.0.0" },
-        instructions: "Zara's shared task list, ideas and memory. give_claude uses a limited plan: call it only when Zara asks for Claude. Nothing here sends, posts, buys or deletes.",
+        instructions: "Zara's shared task list, ideas and memory. When something about Zara's days changes, update_about_zara keeps Jarvis up to date. give_claude uses a limited plan: call it only when Zara asks for Claude. Nothing here sends, posts, buys or deletes.",
       });
     }
     case "ping": return ok({});
-    case "tools/list": return ok({ tools: TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.schema })) });
+    case "tools/list": return ok({ tools: MUSE_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.schema })) });
     case "tools/call":
       try {
-        return ok({ content: [{ type: "text", text: await runTool(deps.store, String(msg.params?.name), msg.params?.arguments ?? {}, "Muse") }] });
+        return ok({ content: [{ type: "text", text: await runTool(deps.store, String(msg.params?.name), msg.params?.arguments ?? {}, "Muse", MUSE_TOOLS) }] });
       } catch (e) {
         return ok({ content: [{ type: "text", text: (e as Error).message }], isError: true });
       }
@@ -180,6 +180,7 @@ async function hub(req: Request, deps: Deps): Promise<Response> {
     }
     const { page, at } = JSON.parse((await deps.store.setting("tv_page")) ?? "{}");
     if (!page || Date.now() - at > 30_000) return reply({});
+    if (!body.v) await deps.store.saveSetting("tv_seen", String(at)); // a copy of the hub from before it could say so
     return reply({ page, at });
   }
   const text = typeof body?.text === "string" ? body.text.trim() : "";
