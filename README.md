@@ -4,7 +4,7 @@ Your project hub plus a shared task board that all your AI agents read and write
 Plain HTML + Supabase (database, login, live updates), hosted free on Vercel. No build step.
 
 ## Files
-- `index.html` — the whole app: Jarvis (the main screen), Today, AI team, Projects, To buy, Calendar and You
+- `index.html` — the whole app: Jarvis (the main screen), Today, AI team, Projects, Content, To buy, Calendar and You
 - `config.js` — your Supabase URL + publishable key (fill in)
 - `supabase/schema.sql` — tables + security (run first)
 - `supabase/seed.sql` — NOT in this repo on purpose (it holds personal project details and the repo is public). It lives in the Claude project files; run it second.
@@ -44,6 +44,17 @@ How each agent reaches the board:
 
 ## TV feed
 `tv_feed()` gives the Roku app counts, job titles and dates, and nothing else. It is read-only and needs its own key. College, laptop and CFO jobs, and jobs with no project, come without a title. Keys are never stored here: `device_keys` holds only a hash of each.
+
+## Content page
+Zara's TikTok and Instagram numbers: followers over time, views, likes, newest and most watched posts. `supabase/functions/content/` reads them once a day (5:40 AM Eastern, 6:40 in summer) through each app's official, free connection. It can't post or message. History starts on the first day, because neither app hands over old daily numbers here. Until an account is connected, Zara can type its numbers in.
+
+Going live, in order:
+1. Back up the database, then run `supabase/content.sql`.
+2. Deploy the `content` function with login checking off (`supabase/config.toml`).
+3. **TikTok:** at developers.tiktok.com make an app and a Sandbox, add Login Kit and the Display API, the scopes `user.info.basic`, `user.info.profile`, `user.info.stats` and `video.list`, and the redirect address `<Supabase URL>/functions/v1/content/tiktok`. Add Zara's account under Target users. Save the sandbox's two keys as the function secrets `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`, then press Connect TikTok on the page.
+4. **Instagram:** it has to be a creator or business account (a free switch in the app). At developers.facebook.com make a Business app with Instagram, press Generate token next to the account, and save it as the secret `INSTAGRAM_TOKEN`. It renews itself. If it ever stops, make a new one and save it in the same place.
+
+Account keys are kept in the database's vault, never in a table. Test: `deno test -A supabase/functions/content`.
 
 ## Jarvis
 One assistant that Zara's devices all talk to. Code: `supabase/functions/jarvis/` (the brain) and `jarvis-laptop/` ("Hey Jarvis" on Windows).
