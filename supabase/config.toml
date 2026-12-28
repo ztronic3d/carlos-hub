@@ -1,3 +1,6 @@
 # Jarvis checks its own key for each device, so Supabase's login check is off for it.
 [functions.jarvis]
 verify_jwt = false
+# The Content page's numbers. TikTok's sign-in comes back here without a hub login, so this one checks for itself too.
+[functions.content]
+verify_jwt = false
