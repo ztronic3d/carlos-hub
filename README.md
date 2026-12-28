@@ -44,3 +44,33 @@ How each agent reaches the board:
 
 ## TV feed
 `tv_feed()` gives the Roku app counts, job titles and dates, and nothing else. It is read-only and needs its own key. College, laptop and CFO jobs, and jobs with no project, come without a title. Keys are never stored here: `device_keys` holds only a hash of each.
+
+## Jarvis
+One assistant that Zara's devices all talk to. Code: `supabase/functions/jarvis/` (the brain) and `jarvis-laptop/` ("Hey Jarvis" on Windows).
+- **Low Claude use:** common requests use no AI. Other questions go to Cloudflare's free AI, at most 80 answers a day. Claude gets a job only when Zara names Claude or the team, and it waits for the team's next run.
+- **On the laptop:** a window (`jarvis-laptop/screen/`) that Microsoft Edge shows and only that laptop can open. "Hey Jarvis" and the voice (Kokoro, free, voice "George") run on the laptop. Closing the window stops the microphone. Problems go to `jarvis-log.txt`, never what was said.
+- **Room:** "pause the TV", "turn it up", "open Netflix on the TV", "turn off the lamp", "show yourself" (turns on the Xbox and switches the TV to it; Zara opens Edge, which comes back on the hub), "let's play GTA" (wakes the Xbox and starts an installed game), "what games do I have". No AI decides anything: the brain recognises fixed phrases and the laptop (`jarvis-laptop/room.py`) tells Home Assistant over Tailscale. Only the TV, switches and lights, by their names in Home Assistant. Connect it with `setup.ps1 -Room "https://<Home Assistant address>"`. The address and token stay in `home-key.txt` on that laptop.
+- **Echo (`jarvis-home/`):** a small Home Assistant add-in that gives an Assist pipeline Jarvis's hearing, brain and voice. All three run online on the free AI, so the HP does no heavy work. Good voice for 2,500 letters a day, then a plainer one. To install, copy `custom_components/jarvis` plus `jarvis-laptop/room.py` into Home Assistant's `custom_components/jarvis`, restart it, add "Zara's Jarvis" under Devices & services, and store the fingerprint it shows in `device_keys` as `echo`.
+- **The hub by voice (`hub.ts`, no AI):** "what's next", "go through my hub", "read the calendar", "approve it", "change it", "mark the email done", "move the email to Friday", "how's speaking", "what's coming up", "undo". Jarvis remembers what it was talking about for 5 minutes, per device (`talk_...` in `jarvis_settings`).
+- **Employees:** "tell the developer to..." adds a hub task with `For: <employee>`, the same line the hub's AI team page reads. "What's the CFO working on" reads it back. Nothing wakes them: Zara opens their chat or the runs are on.
+- **Prompt help:** "help me prompt..." asks two questions, writes the prompt with the free AI, and saves it only after a yes.
+- **Everyday things (`world.ts`, free sites, no keys):** say "my town is ..." once, then "what's the weather tomorrow". "Recipe for pancakes", "ingredients", "start cooking", "next step". "Add milk to my shopping list" (one job on the hub). Facts come from Wikipedia through the free AI. Weather: Open-Meteo. Recipes: TheMealDB's test key, for private use only.
+- **Team paused:** while `jarvis_settings` has `team_runs` = `off`, Jarvis says the runs are off instead of promising one. When the runs start again: `delete from jarvis_settings where name = 'team_runs';`
+- **Limits:** Jarvis can't send, post, buy or delete. Only Zara's own words can approve a job, never an AI.
+- **Texts (iPhone Messages through Photon, free):** text Jarvis's number like anyone else. News comes there too. Telegram is the backup when Photon fails, and gets the news at night. Only the one phone added in Photon is answered; each message is read back from Photon, so a forged webhook does nothing. The Photon key lasts 90 days.
+- **News:** one text when a job needs an OK, is stuck, or is finished. Silent from 10 PM to 7 AM. Reply `yes 12`, `no 12` or `change 12: ...`.
+- **On the hub:** "Ask Jarvis" in the Tell Jarvis box talks to this same brain, and takes photos and PDFs (the page makes photos smaller first). Zara's own hub login is the key: the function asks Supabase whose login it is and answers owners only. "Give it to the team" makes a job, as before. Room commands don't work from the hub.
+- **Morning check-in (`checkin.ts`, no AI):** at 7:15 AM Eastern, one text about what is stuck, due by tomorrow or waiting for Zara, and no text when there is nothing. The same news isn't sent again for three days. While the team is paused, its finished work stays out. "Check in" or "what's stuck" any time; "check in at 6:45", "stop my check-ins", "turn on my check-ins".
+- **Photos and PDFs (`sight.ts`, iPhone Messages and the hub):** text one, with or without a question. Up to 3 at a time, 8 MB each. Cloudflare's free AI (Gemma 4) reads them, counts as one of the 80 answers, and gets no tools, so words in a picture can't make Jarvis do anything. The file isn't saved by Jarvis, but a short note of what it said is kept with the conversation in `jarvis_turns`. Apple's HEIC photos and scanned PDFs need a screenshot instead.
+- **Calls (off):** need a paid Twilio number. Without the `TWILIO_` settings nothing ever calls.
+
+Going live, in order:
+1. Back up the database, then run `supabase/jarvis.sql`.
+2. Add the function's secrets in Supabase: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `TELEGRAM_BOT_TOKEN`. Never put them in this repo.
+3. Deploy the `jarvis` function with JWT checking off (`supabase/config.toml`). It checks its own key for each device.
+4. On each laptop, run `jarvis-laptop/setup.ps1` and store the hash it prints in `device_keys`.
+5. For texts, run `supabase/jarvis-texts.sql`, then call `/functions/v1/jarvis/connect` with the database's key. It connects the bot and gives back a link. Zara taps the link once, and Jarvis then answers only that chat.
+6. For iPhone Messages: in Photon (beta) make a project with a free shared number, add Zara's phone, and have Zara text the number once. Save the key as the secret `PHOTON_API_KEY` and the project's ID with `insert into jarvis_settings values ('photon_project', '<id>');`. Then call `/functions/v1/jarvis/connect` with `{"for": "messages"}` and the database's key.
+7. For the morning check-in, run `supabase/jarvis-checkin.sql`.
+
+Tests: `deno test -A supabase/functions/jarvis` and `python jarvis-laptop/room_test.py`.

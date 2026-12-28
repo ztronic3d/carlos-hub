@@ -1,0 +1,79 @@
+"""Zara's Jarvis inside Home Assistant, for the Echo: hearing, thinking and voice all come from the brain online.
+
+Nothing heavy runs here. Only room commands are done on this computer, by room.py, which is the laptop's own file.
+"""
+import asyncio
+import logging
+
+import aiohttp
+from homeassistant.const import Platform
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from . import room
+
+LOG = logging.getLogger(__name__)
+URL = "https://lzqwpqivyihldrikccyq.supabase.co/functions/v1/jarvis/"
+PLATFORMS = [Platform.CONVERSATION, Platform.STT, Platform.TTS]
+SORRY = "Something went wrong on my side. Try again in a minute."
+
+
+class Brain:
+    def __init__(self, hass, key):
+        self.hass, self.key = hass, key
+        room.call = self.home                # room.py normally goes over the network with a token; in here it doesn't need either
+
+    async def post(self, route, **body):
+        """Raises aiohttp.ClientError or TimeoutError if the brain can't be reached or refuses."""
+        async with async_get_clientsession(self.hass).post(
+            URL + route, json=body, headers={"Authorization": f"Bearer {self.key}"}, timeout=aiohttp.ClientTimeout(total=60)
+        ) as reply:
+            reply.raise_for_status()
+            return await reply.json()
+
+    async def ask(self, text):
+        """What to say back. Always something."""
+        try:
+            reply = await self.post("ask", text=text)
+        except aiohttp.ClientResponseError as e:
+            LOG.warning("The brain answered %s", e.status)
+            return "Jarvis doesn't know this Home Assistant yet." if e.status == 401 else SORRY
+        except (aiohttp.ClientError, TimeoutError) as e:
+            LOG.warning("Can't reach the brain: %s", type(e).__name__)
+            return "I can't reach the internet right now."
+        if not reply.get("room"):
+            return reply.get("answer") or SORRY
+        try:
+            return await self.hass.async_add_executor_job(room.do, reply["room"])
+        except room.Problem as e:            # a plain sentence for Zara
+            return str(e)
+        except Exception:
+            LOG.exception("The room failed")
+            return "Something went wrong with the room."
+
+    def home(self, path, body=None):
+        """What room.py asks of Home Assistant. Runs in a worker thread."""
+        return asyncio.run_coroutine_threadsafe(self.home_async(path, body), self.hass.loop).result(timeout=15)
+
+    async def home_async(self, path, body):
+        if path == "states":
+            return [{"entity_id": s.entity_id, "state": s.state, "attributes": dict(s.attributes)}
+                    for s in self.hass.states.async_all(("media_player", "switch", "light"))]
+        _, domain, service = path.split("/")
+        service, _, answer = service.partition("?")
+        try:
+            found = await self.hass.services.async_call(domain, service, body, blocking=True, return_response=bool(answer))
+        except HomeAssistantError as e:
+            raise room.Problem("Home Assistant couldn't do that. The device may be off.") from e
+        # the same shape as Home Assistant gives the laptop over the network
+        return {"service_response": {k: v.as_dict() if hasattr(v, "as_dict") else v for k, v in (found or {}).items()}}
+
+
+async def async_setup_entry(hass, entry):
+    entry.runtime_data = Brain(hass, entry.data["key"])
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass, entry):
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

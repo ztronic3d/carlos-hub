@@ -1,0 +1,612 @@
+// Run: deno test -A supabase/functions/jarvis
+import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
+import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
+import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
+import { cloudflare, photon, supabaseStore, telegram, textZara, twilio } from "./services.ts";
+import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, think, type Turn } from "./brain.ts";
+import { type Job, readDay, type State } from "./hub.ts";
+import { steps, web } from "./world.ts";
+import { kindOf, seeFiles, type Sight } from "./sight.ts";
+import { morningCheckIn } from "./checkin.ts";
+import { type Deps, GOOD_VOICE_A_DAY, handle } from "./app.ts";
+
+function fakeStore(tasks: Partial<Job>[] = [], usedToday = 0, paused = false) {
+  const added: NewTask[] = [], turns: Turn[] = [], facts: string[] = [], decided: unknown[] = [];
+  const all = tasks.map((t, i) => ({ kind: "task", id: i + 2, title: "Job", status: "todo", assigned_to: "Claude", project: null, due: null, details: "", result: "", updated_at: "v1", ...t })) as Job[];
+  const settings: Record<string, string> = {}, states: Record<string, State> = {}, handed: string[] = [], log: string[] = [];
+  let version = 1;
+  const same = (r: { kind: string; id: number }) => all.find((j) => j.kind === r.kind && j.id === r.id);
+  const answers = new Set<Job>(); // questions Zara already answered
+  const store: Store = {
+    jobs: () => Promise.resolve(structuredClone(all.filter((j) => !/^done$/i.test(j.status) && !answers.has(j)))),
+    finished: () => Promise.resolve(all.filter((j) => j.kind === "task" && j.status === "done")),
+    getJob: (r) => Promise.resolve(structuredClone(same(r) ?? null)),
+    changeJob: (r, patch, seen, note) => {
+      const j = same(r);
+      if (!j || j.updated_at !== seen) return Promise.resolve(null);
+      if (patch.answer || patch.approve) answers.add(j); else if ("answer" in patch || "approve" in patch) answers.delete(j);
+      Object.assign(j, patch, { updated_at: "v" + ++version }); log.push(note);
+      return Promise.resolve(j.updated_at);
+    },
+    passOn: (i, a) => { handed.push(`${i.title} ${a}`); return Promise.resolve(null); },
+    projects: () => Promise.resolve([{ slug: "speaking", name: "Speaking business", short: "Speaking", status: "Stays local for now." }, { slug: "snow", name: "Snow app (RallyHands)", short: "Snow app", status: "Demo made." }]),
+    deadlines: () => Promise.resolve([{ project: "speaking", date: "2020-01-01", label: "Old one" }, { project: "speaking", date: "2027-01-11", label: "Scholarship" }]),
+    state: (d) => Promise.resolve(structuredClone(states[d] ?? {})),
+    saveState: (d, s) => { states[d] = structuredClone(s); return Promise.resolve(); },
+    setting: (n) => Promise.resolve(settings[n] ?? null),
+    saveSetting: (n, v) => { settings[n] = v; return Promise.resolve(); },
+    openTasks: () => Promise.resolve(all.filter((j) => j.kind === "task" && j.status !== "done")),
+    addTask: (t) => Promise.resolve(added.push(t)),
+    remember: (f) => { facts.push(f); return Promise.resolve(); },
+    memories: () => Promise.resolve(facts),
+    recentTurns: () => Promise.resolve(turns.slice(-4)),
+    freeAnswersToday: () => Promise.resolve(usedToday),
+    callsToday: () => Promise.resolve(turns.filter((t) => t.device === "ringing").length),
+    spokenToday: (d) => Promise.resolve(turns.filter((t) => t.device === d).reduce((n, t) => n + t.answered.length, 0)),
+    teamPaused: () => Promise.resolve(paused),
+    decide: (id, d, w) => { decided.push([id, d, w]);
+      const j = same({ kind: "task", id });
+      if (j?.status !== "needs_approval") return Promise.resolve(null);
+      Object.assign(j, { status: d === "change" ? "todo" : "done", updated_at: "v" + ++version });
+      return Promise.resolve(j.title);
+    },
+    saveTurn: (t) => { turns.push(t); return Promise.resolve(); },
+  };
+  return { store, added, turns, facts, decided, all, handed, log };
+}
+const noAi: Chat = () => { throw new Error("The AI must not be called here"); };
+const KEY = "k".repeat(64), hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+async function deps(over: Partial<Deps> = {}, device = "laptop") {
+  const h = await hash(KEY);
+  return { store: fakeStore().store, chat: null, hear: null, speak: null, sight: null, text: null, bot: null, messages: null, later: () => {}, phone: null, isZara: () => Promise.resolve(false), keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
+}
+const post = (route: string, body: unknown, headers: Record<string, string> = { authorization: "Bearer " + KEY }) =>
+  new Request("http://x/functions/v1/jarvis/" + route, { method: "POST", headers, body: JSON.stringify(body) });
+
+Deno.test("simple requests never touch an AI", async () => {
+  const f = fakeStore([{ title: "OK the January calendar", status: "needs_approval" }, { title: "Film clip 1", assigned_to: "Zara", due: "2026-12-28" }, { title: "Team job", status: "doing" }]);
+  const ask = (s: string) => think(f.store, noAi, "laptop", s);
+  assertEquals((await ask("Hey Jarvis, what's next?")).answer, "2 things are waiting on you. First: Film clip 1, due Monday, December 28. Second: OK the January calendar, needs your OK.");
+  assertMatch((await ask("How's my team doing?")).answer, /Working on: Team job\. No jobs are waiting\./);
+  await ask("Add a task: buy a tripod."); await ask("put call the library on my list"); await ask("Save this idea: a video about my suit");
+  await ask("Give Claude this: build a page for my speaking talks"); await ask("Remember that my talks are 20 minutes long");
+  assertEquals(f.added.map((t) => [t.title, t.assigned_to]), [["Buy a tripod", "Zara"], ["Call the library", "Zara"], ["Idea: A video about my suit", "Claude"], ["Build a page for my speaking talks", "Claude"]]);
+  assertEquals(f.facts, ["my talks are 20 minutes long"]);
+  assertEquals((await ask("open my hub")).open, "hub");
+  for (const name of ["Hey Jarvis", "Hey, Jarvis.", "Jarvis?"]) assertEquals((await ask(name)).answer, "Yes?");
+  // the way phones type it
+  for (const typed of ["What\u2019s next", "whats next", "Hey what\u2019s next?", "WHAT\u2019S UP NEXT", "Ok jarvis, what\u2019s next"]) assertMatch((await ask(typed)).answer, /waiting on you/, typed);
+  assertMatch((await ask("How\u2019s the team")).answer, /Working on/);
+  assert(f.turns.every((t) => t.used === "none"));
+});
+
+Deno.test("room commands need no AI, and nothing else is mistaken for one", async () => {
+  const is = (said: string, what: string, ...names: string[]) => {
+    const r = roomCommand(said);
+    assert(r && typeof r === "object", said);
+    assertEquals([r.do, ...r.what, ...(r.steps ? [r.steps] : [])].join(), [what, ...(names.length ? names : ["tv"])].join(), said);
+  };
+  for (const s of ["Pause the TV.", "pause", "Pause it, please.", "stop the TV", "pause the T.V.", "Can you pause the television?"]) is(s, "pause");
+  for (const s of ["play", "resume the TV", "unpause"]) is(s, "play");
+  is("mute the TV", "mute"); is("Unmute.", "unmute"); is("go back on the TV", "back"); is("home on the TV", "home");
+  for (const s of ["turn it up", "Turn up the volume", "volume up", "louder", "make it louder", "turn the TV up", "raise the volume"]) is(s, "up");
+  is("turn it down by 5", "down", "tv", "5"); is("lower the volume", "down"); is("turn down the TV", "down");
+  for (const s of ["Open Netflix on the TV", "play Netflix on my TV", "put on Netflix on the TV", "put Netflix on the TV"]) is(s, "app", "netflix");
+  is("open the Roku Channel on the TV", "app", "the roku channel"); is("pause the roku", "pause");
+  for (const s of ["Turn off the TV.", "turn the TV off", "TV off", "shut off the TV", "power off my tv", "turn off the TV right now"]) is(s, "off");
+  is("show yourself", "show"); is("Show yourself on my TV.", "show"); is("get on the TV", "show"); is("turn on my Xbox", "on", "xbox");
+  is("Let's play GTA.", "game", "gta"); is("play Minecraft on the Xbox", "game", "minecraft"); is("I wanna play Call of Duty", "game", "call of duty"); is("what games do I have?", "games", "xbox");
+  for (const s of ["let's play a game", "let's play twenty questions", "let's play trivia", "I want to play some music"]) assertEquals(roomCommand(s), null, s);
+  // what the Lenovo really heard on December 27
+  is("Yes, turn off the bed lights.", "off", "bed lights"); is("off the bed lights.", "off", "bed lights"); is("Turn off the bed lights.", "off", "bed lights"); is("are the bed lights on", "status", "bed lights"); is("bed lights off", "off", "bed lights"); is("Okay, and turn on the fan", "on", "fan");
+  is("Turn on my lamp", "on", "lamp"); is("turn off the lights in my room", "off", "lights"); is("turn off the lamp and the TV", "off", "lamp", "tv"); is("is the lamp on?", "status", "lamp"); is("what's on TV?", "status");
+  for (const s of ["turn off the TV in 20 minutes", "turn on the lamp at 7", "turn the lamp on when I get home", "turn off the TV tonight", "turn it off"]) assertEquals(typeof roomCommand(s), "string", s);
+  for (const s of ["stop", "on my way home", "off topic question", "yes", "no", "yes 12", "no, I said the bed", "on the other hand", "leave the lights on", "I had the lights on", "I left my fan on", "get", "show up", "show me my list", "what's next", "what's on my list", "come on", "hold on", "play a trick on my brother", "open the hub", "is it going to rain", "give me an up", "don't turn off the TV", "should I turn off the TV", "home", "back", "put milk on my list"]) assertEquals(roomCommand(s), null, s);
+
+  const f = fakeStore(), ask = (s: string, device = "laptop") => think(f.store, noAi, device, s);
+  assertEquals((await ask("Hey Jarvis, open YouTube on the TV")).room, { do: "app", what: ["youtube"] });
+  assertEquals([(await ask("open youtube")).open, (await ask("open youtube")).room], ["youtube", undefined]);
+  assertEquals((await ask("put call the library on my list")).room, undefined);
+  const texted = await ask("pause the TV", "telegram");
+  assertEquals([texted.room, texted.answer], [undefined, "I can only control your room from your laptop for now."]);
+});
+
+Deno.test("the Echo can use the room, and has its own voice with a daily limit", async () => {
+  const f = fakeStore(), voices: boolean[] = [];
+  let down = false;
+  const d = await deps({ store: f.store, speak: (_, plain) => { voices.push(plain); return down && !plain ? Promise.reject(new Error("full")) : Promise.resolve(plain ? "UklGRxxx" : "SUQz"); } }, "echo");
+  const call = async (route: string, body: unknown) => await (await handle(post(route, body), d)).json();
+  assertEquals((await call("ask", { text: "pause the TV" })).room, { do: "pause", what: ["tv"] });
+  const page = await call("ask", { text: "open my hub" });
+  assertEquals([page.open, page.answer], [undefined, "I can only open pages on your laptop."]);
+  assertEquals(await call("say", { text: "Paused." }), { audio: "SUQz", type: "mp3" });
+  down = true;
+  assertEquals(await call("say", { text: "Paused." }), { audio: "UklGRxxx", type: "wav" });
+  down = false;
+  f.turns.push({ device: "echo", said: "x", answered: "y".repeat(GOOD_VOICE_A_DAY), used: "free" });
+  assertEquals((await call("say", { text: "Hello" })).type, "wav");
+  assertEquals(voices, [false, false, true, true]);
+  assertEquals((await handle(post("hear", { audio: "xx" }), d)).status, 409);
+  assertEquals(await (await handle(post("hear", { audio: "xx" }), { ...d, hear: () => Promise.resolve("what's next") })).json(), { heard: "what's next" });
+  assertEquals((await handle(post("say", { text: " " }), d)).status, 400);
+  assertEquals((await handle(post("say", { text: "Hi" }), await deps({ speak: d.speak }))).status, 401); // a laptop's key
+});
+
+Deno.test("while the team's runs are off, Jarvis never promises a run", async () => {
+  const f = fakeStore([{ id: 12, title: "Team job", status: "needs_approval" }], 0, true);
+  const said = [];
+  for (const s of ["Give Claude this: build a page for my talks", "Save this idea: a video about my suit", "How's the team?", "change 12: make it shorter"]) said.push((await think(f.store, noAi, "laptop", s)).answer);
+  for (const answer of said) { assertMatch(answer, /runs are off until you pick projects/); assert(!/next run|starts at|will develop/.test(answer), answer); }
+  assertEquals(f.added.length, 2);
+});
+
+Deno.test("other questions go to the free AI, with memory and tools", async () => {
+  const f = fakeStore(); f.facts.push("my talks are 20 minutes long");
+  const seen: any[] = [];
+  const chat: Chat = (messages, tools) => {
+    seen.push({ messages: structuredClone(messages), tools });
+    return Promise.resolve(seen.length === 1 ? { tool_calls: [{ id: "1", function: { name: "add_task", arguments: '{"text":"practice my talk"}' } }] } : { content: "Done, it's on your list." });
+  };
+  const r = await think(f.store, chat, "laptop", "I should really practice my talk soon, note that for me");
+  assertEquals([r.answer, r.used, f.added[0].title], ["Done, it's on your list.", "free", "Practice my talk"]);
+  assertMatch(seen[0].messages[0].content, /20 minutes long/);
+  assertEquals(seen[1].messages.at(-1), { role: "tool", tool_call_id: "1", content: "Added to your list: Practice my talk." });
+});
+
+Deno.test("the free AI can't hand work to Claude unless Zara named Claude", async () => {
+  const f = fakeStore();
+  let turn = 0;
+  const pushy: Chat = (_m, tools) => {
+    if (turn === 0) assert(!JSON.stringify(tools).includes("give_claude"));
+    return Promise.resolve(turn++ === 0 ? { tool_calls: [{ id: "1", function: { name: "give_claude", arguments: '{"job":"write a whole book"}' } }] } : { content: "Say give Claude, then the job." });
+  };
+  await think(f.store, pushy, "laptop", "I want a whole book about snow");
+  assertEquals(f.added, []);
+});
+
+Deno.test("limits: daily cap, no AI, broken tool calls, endless tool calls", async () => {
+  assertMatch((await think(fakeStore([], DAILY_FREE_ANSWERS).store, noAi, "laptop", "why is the sky blue")).answer, /today's free answers/);
+  assertMatch((await think(fakeStore().store, null, "laptop", "why is the sky blue")).answer, /isn't connected/);
+  const loop: Chat = () => Promise.resolve({ tool_calls: [{ id: "1", function: { name: "add_task", arguments: "{bad" } }] });
+  const f = fakeStore();
+  assertMatch((await think(f.store, loop, "laptop", "hmm why")).answer, /got stuck/);
+  assertEquals(f.added, []);
+});
+
+Deno.test("a wrong, missing or other device's key gets nothing", async () => {
+  const d = await deps();
+  assertEquals((await handle(post("ask", { text: "hi" }, {}), d)).status, 401);
+  assertEquals((await handle(post("ask", { text: "hi" }, { authorization: "Bearer " + "z".repeat(64) }), d)).status, 401);
+  assertEquals((await handle(post("mcp", {}), d)).status, 401); // a laptop key doesn't open Muse's door
+  assertEquals((await handle(post("other", {}), d)).status, 401);
+  assertEquals((await handle(new Request("http://x/ask"), d)).status, 405);
+});
+
+Deno.test("laptop audio is heard, then answered", async () => {
+  const f = fakeStore();
+  const r = await (await handle(post("ask", { audio: "UklGRg==" }), await deps({ store: f.store, hear: () => Promise.resolve("Add a task: film clip two") }))).json();
+  assertEquals([r.heard, r.answer], ["Add a task: film clip two", "Added to your list: Film clip two."]);
+});
+
+Deno.test("texts: one tap pairs Zara's chat, and nobody else is answered", async () => {
+  const f = fakeStore(), calls: [string, Record<string, unknown>][] = [], realFetch = globalThis.fetch;
+  let saved: string | null = null;
+  const db = { from: () => ({
+    select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: saved && { value: saved }, error: null }) }) }),
+    insert: (row: { value: string }) => { saved = row.value; return Promise.resolve({ error: null }); },
+  }) };
+  globalThis.fetch = ((url: string, init: RequestInit) => {
+    calls.push([url.split("/").pop()!, JSON.parse(init.body as string)]);
+    return Promise.resolve(Response.json({ ok: true, result: { username: "zara_test_bot" } }));
+  }) as typeof fetch;
+  try {
+    const d = await deps({ store: f.store, ...(await telegram(db, "123:token", "https://x/jarvis/telegram")) }, "notify");
+    const { link } = await (await handle(post("connect", {}, { authorization: `Bearer ${KEY}` }), d)).json();
+    const code = link.split("?start=")[1], { secret_token } = calls[0][1] as { secret_token: string };
+    assertMatch(link, /^https:\/\/t\.me\/zara_test_bot\?start=[0-9a-f]{40}$/);
+    assertEquals([calls[0][0], calls[0][1].url, code === secret_token], ["setWebhook", "https://x/jarvis/telegram", false]);
+    const from = (id: number, text: string, type = "private", secret = secret_token) =>
+      handle(post("telegram", { message: { chat: { id, type }, text } }, { "x-telegram-bot-api-secret-token": secret }), d);
+    calls.length = 0;
+    assertEquals((await from(42, `/start ${code}`, "private", "wrong")).status, 401);
+    await from(7, "/start"); await from(7, "add a task: test"); await from(42, `/start ${code}`, "group");
+    assertEquals([calls, saved], [[], null]);
+    await from(42, `/start ${code}`);
+    await from(7, `/start ${code}`); await from(7, "add a task: test");
+    assertEquals([saved, f.added.length], ["42", 0]);
+    await from(42, "add a task: test");
+    assertEquals(calls.map(([method, b]) => [method, b.chat_id, b.text]), [
+      ["sendMessage", "42", "Jarvis here. Text me tasks, ideas or questions."],
+      ["sendMessage", "42", "Added to your list: Test."],
+    ]);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+Deno.test("iPhone Messages: only Zara's own new message is answered, once", async () => {
+  const f = fakeStore(), sent: [string, string | null][] = [], made: string[] = [], work: Promise<unknown>[] = [], realFetch = globalThis.fetch;
+  const settings = new Map([["photon_project", "pho_prj_1"]]);
+  const db = { from: () => ({
+    select: () => ({ eq: (_: string, name: string) => ({ maybeSingle: () => Promise.resolve({ data: settings.has(name) ? { value: settings.get(name) } : null, error: null }) }) }),
+    insert: (r: { name: string; value: string }) => { const again = settings.has(r.name); settings.set(r.name, r.value); return Promise.resolve({ error: again ? { code: "23505", message: "duplicate" } : null }); },
+  }) };
+  const phones = [{ handle: "+1555", assignedPhoneNumber: "+1666" }], space = { id: "pho_spc_1", kind: "direct", participantIds: ["zara", "jarvis"] };
+  const message = (text: string, more = {}) => ({ status: "received", createdAt: new Date().toISOString(), sentBy: { id: "zara" }, space, content: { type: "text", text }, ...more });
+  const inbox: Record<string, unknown> = {
+    pho_msg_aaaaaaaaaa1: message("add a task: test"), pho_msg_aaaaaaaaaa2: message("add a task: stranger", { sentBy: { id: "other" } }),
+    pho_msg_aaaaaaaaaa3: message("add a task: old", { createdAt: "2026-01-01T00:00:00Z" }), pho_msg_aaaaaaaaaa4: message("add a task: own", { status: "delivered" }),
+    pho_msg_aaaaaaaaaa5: message("", { content: { type: "attachment" } }), pho_msg_aaaaaaaaaa6: message("", { content: { type: "reaction" } }),
+  };
+  let down = false;
+  globalThis.fetch = ((url: string, init: RequestInit) => {
+    const path = url.split("/projects/pho_prj_1")[1], body = init.body ? JSON.parse(init.body as string) : null;
+    if (down) return Promise.resolve(new Response("", { status: 500 }));
+    if (path === "/messages") { sent.push([body.content.text, new Headers(init.headers).get("idempotency-key")]); assertEquals([body.senderId, body.spaceId], ["jarvis", "pho_spc_1"]); return Promise.resolve(Response.json({}, { status: 202 })); }
+    if (path === "/webhooks/destinations") { if (body) made.push(body.url); return Promise.resolve(Response.json({ destinations: made.map((url) => ({ url })) })); }
+    const found = path.startsWith("/messages/") ? inbox[path.slice(10)] : { "/platforms/imessage/assignments": { assignments: phones }, "/users": { items: [{ id: "zara", kind: "human", handle: "+1555" }, { id: "jarvis", kind: "agent", handle: "+1666" }] }, "/spaces": { items: [space] } }[path];
+    return Promise.resolve(found ? Response.json(found) : new Response("", { status: 404 }));
+  }) as typeof fetch;
+  try {
+    const messages = await photon(db, "photon-key", "https://x/jarvis/imessage");
+    const d = await deps({ store: f.store, messages, later: (w) => { work.push(w); } }, "notify");
+    for (let i = 0; i < 2; i++) assertEquals((await handle(post("connect", { for: "messages" }), d)).status, 200);
+    assertEquals(made, [`https://x/jarvis/imessage?k=${messages.secret}`]); // only one, however often it runs
+    const hook = async (id: string, k = messages.secret, type = "message.received") => {
+      const r = await handle(post(`imessage?k=${k}`, { type, data: { object: { id, content: { type: "text", text: "add a task: forged" } } } }, {}), d);
+      await Promise.all(work); return r.status;
+    };
+    assertEquals([await hook("pho_msg_aaaaaaaaaa1", "wrong"), await hook("pho_msg_aaaaaaaaaa1", messages.secret, "message.delivered"), await hook("../users")], [401, 200, 200]);
+    for (const n of [2, 3, 4, 6, 9]) await hook("pho_msg_aaaaaaaaaa" + n);
+    assertEquals([sent, f.added], [[], []]);
+    await hook("pho_msg_aaaaaaaaaa1"); await hook("pho_msg_aaaaaaaaaa1"); await hook("pho_msg_aaaaaaaaaa5");
+    assertEquals(sent, [["Added to your list: Test.", "answer-pho_msg_aaaaaaaaaa1"], ["I can read texts, photos and PDFs, but not that.", "answer-pho_msg_aaaaaaaaaa5"]]);
+    assertEquals(f.added.length, 1);
+
+    // news: Messages by day, Telegram at night or when Photon is down, and nothing if a second phone appears
+    const tg: string[] = [], news = textZara(messages, (t, silent) => { tg.push(t + (silent ? " quietly" : "")); return Promise.resolve(); })!;
+    await news("day"); await news("night", true);
+    down = true; await news("down"); down = false;
+    phones.push({ handle: "+1777", assignedPhoneNumber: "+1666" });
+    await textZara(await photon(db, "photon-key", "https://x"), (t) => { tg.push(t); return Promise.resolve(); })!("two phones");
+    assertEquals([sent.slice(2).map(([t]) => t), tg], [["day"], ["night quietly", "down", "two phones"]]);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+Deno.test("Zara gets one text when a job needs them or is finished, not on every edit", async () => {
+  const sent: string[] = [];
+  const d = await deps({ text: (t) => { sent.push(t); return Promise.resolve(); } }, "notify");
+  const change = (before: string | null, now: string, more = {}) => handle(post("notify", { record: { id: 5, title: "Job", status: now, assigned_to: "Claude", ...more }, old_record: before && { status: before } }), d);
+  await change("doing", "needs_approval"); await change("needs_approval", "needs_approval"); await change(null, "blocked"); await change("doing", "done");
+  assertEquals(sent.map((s) => s.split(".")[0]), ["Job needs your OK", "Job is stuck", "Job is finished"]);
+  // quiet: Zara's own answer, Zara's own task, a small part of a bigger job, a dropped job, work starting
+  await change("needs_approval", "done"); await change("todo", "done", { assigned_to: "Zara" }); await change("doing", "done", { details: "Part of: #4" }); await change("doing", "done", { result: "Dropped: duplicate" }); await change("todo", "doing");
+  assertEquals(sent.length, 3);
+  assertEquals(["2027-01-10T04:00:00Z", "2027-01-10T11:59:00Z", "2027-01-10T12:00:00Z"].map((x) => bedtime(new Date(x))), [true, true, false]);
+});
+
+Deno.test("Muse's side works with the official MCP client", async () => {
+  const f = fakeStore([{ title: "OK the calendar", status: "needs_approval" }]);
+  const d = await deps({ store: f.store }, "muse");
+  const server = Deno.serve({ port: 0, onListen() {} }, (req) => handle(req, d));
+  const client = new Client({ name: "test", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${server.addr.port}/functions/v1/jarvis/mcp`), { requestInit: { headers: { authorization: "Bearer " + KEY } } }));
+  assertEquals((await client.listTools()).tools.length, 7);
+  assertMatch(JSON.stringify(await client.callTool({ name: "whats_next", arguments: {} })), /OK the calendar/);
+  await client.callTool({ name: "add_task", arguments: { text: "pack for Monday" } });
+  assertEquals((await client.callTool({ name: "add_task", arguments: {} })).isError, true);
+  assertEquals([f.added.length, f.added[0].created_by], [1, "Muse"]);
+  await client.close(); await server.shutdown();
+});
+
+Deno.test("Zara's yes, no or change is read strictly and saved", async () => {
+  assertEquals(["Yes.", "yeah", "Yes, but not today", "No", "No, make it blue", "I guess so", "yes yes no"].map(readDecision), ["yes", "yes", "change", "no", "change", "change", "change"]);
+  const f = fakeStore([{ id: 12, title: "OK the calendar", status: "needs_approval" }]), again = () => { f.all[0].status = "needs_approval"; };
+  assertMatch((await think(f.store, noAi, "telegram", "yes 12")).answer, /^Approved: OK the calendar\. Nothing gets sent/); again();
+  assertMatch((await think(f.store, noAi, "telegram", "Change 12: move Monday to Tuesday")).answer, /saved your change/); again();
+  assertMatch((await think(f.store, noAi, "telegram", "change 12 \u2014 move Monday to Tuesday")).answer, /saved your change/);
+  assertMatch((await think(f.store, noAi, "telegram", "no 99")).answer, /isn't waiting/);
+  assertEquals(f.decided, [[12, "yes", "yes"], [12, "change", "move Monday to Tuesday"], [12, "change", "move Monday to Tuesday"]]);
+});
+
+Deno.test("calls: only big things, never at night or in school hours, and a daily limit", async () => {
+  const sat = new Date("2027-01-09T17:00:00Z"); // Saturday noon, Eastern
+  assertEquals([{ due: "2027-01-10" }, { due: "2027-01-11" }, { due: null }, { details: "Steps\nCall Zara: the slot closes today" }].map((j) => bigThing(j, sat)), [true, false, false, true]);
+  const f = fakeStore(), at = (t: string) => mayCallNow(f.store, new Date(t));
+  assertEquals([await at("2027-01-09T17:00:00Z"), await at("2027-01-11T17:00:00Z"), await at("2027-01-11T21:00:00Z"), await at("2027-01-12T03:00:00Z")], [true, false, true, false]);
+  for (let i = 0; i < CALLS_A_DAY; i++) f.turns.push({ device: "ringing", said: "", answered: "", used: "none" });
+  assertEquals(await at("2027-01-09T17:00:00Z"), false);
+});
+
+Deno.test("a whole phone call, with real signature checks", async () => {
+  const f = fakeStore([{ id: 12, title: "OK the calendar", status: "needs_approval" }]), rung: string[] = [], url = "https://p.supabase.co/functions/v1/jarvis/call";
+  const phone = { ...twilio("AC1", "secret", "+15550000001", "+15550000002", url), ring: (x: string) => { rung.push(x); return Promise.resolve(); } };
+  const d = await deps({ store: f.store, phone });
+  const twilioSays = async (query: string, fields: Record<string, string>, token = "secret") => {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(token), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+    const data = url + query + Object.keys(fields).sort().map((k) => k + fields[k]).join("");
+    const sig = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)))));
+    return handle(new Request("http://internal/jarvis/call" + query, { method: "POST", headers: { "x-twilio-signature": sig }, body: new URLSearchParams(fields) }), d);
+  };
+  assertEquals((await twilioSays("?n=1&job=12", { SpeechResult: "Yes." }, "wrong")).status, 403);
+  assertEquals(f.decided, []);
+  assertMatch(await (await twilioSays("?n=1&job=12", { SpeechResult: "Yes.", Direction: "outbound-api" })).text(), /Approved: OK the calendar.*Anything else\?/);
+  assertMatch(await (await twilioSays("?n=2", { SpeechResult: "What's next?" })).text(), /Nothing is waiting on you/);
+  assertMatch(await (await twilioSays("?n=3", { SpeechResult: "No thanks." })).text(), /Talk soon/);
+  // calling in: a stranger gets nothing, Zara gets called back on their real phone
+  await twilioSays("", { Direction: "inbound", From: "+19990000000" });
+  assertEquals(rung.length, 0);
+  assertMatch(await (await twilioSays("", { Direction: "inbound", From: "+15550000002" })).text(), /<Reject\/>/);
+  assertEquals(rung.length, 1);
+  assertMatch(rung[0], /it&#39;s Jarvis\. You called me/);
+});
+
+const DEC27 = new Date("2026-12-28T00:30:00Z"); // Sunday evening, December 27, in New York
+const talk = (f: ReturnType<typeof fakeStore>, chat: Chat = noAi, device = "echo") => async (s: string, later = 0) => (await think(f.store, chat, device, s, new Date(DEC27.getTime() + later))).answer;
+
+Deno.test("the hub by voice: hear it, read it, decide, undo, all without AI", async () => {
+  const f = fakeStore([
+    { id: 3, title: "Turn the post ideas into a 4-week calendar", status: "needs_approval", result: "Week 1: suit clip.\nWeek 2: talk." } as Partial<Job>,
+    { id: 5, title: "Networking: draft a first email and one follow-up", status: "needs_approval", due: "2026-12-30" },
+    { id: 8, title: "Email the library", assigned_to: "Zara" }, { id: 9, title: "CFO: money plan", project: "speaking" } as Partial<Job>,
+    { kind: "item", id: 20, title: "Which platforms do you want to focus on?", status: "Open", project: "content", assigned_to: "Claude" } as Partial<Job>,
+  ]);
+  const say = talk(f);
+  assertEquals(await say("What's next?"), "4 things are waiting on you. First: Networking: draft a first email and one follow-up, due Wednesday, December 30, needs your OK. Second: Turn the post ideas into a 4-week calendar, needs your OK. Third: Email the library. Say what else for more.");
+  assertEquals(await say("What else?"), "Which platforms do you want to focus on?");
+  assertEquals(await say("Read the calendar."), "Turn the post ideas into a 4-week calendar. Week 1: suit clip. Week 2: talk. Do you approve it?");
+  assertEquals(await say("No."), "Okay, I left it waiting. Say drop it if you don't want it.");
+  assertMatch(await say("Approve it"), /^Approved: Turn the post ideas/);
+  assertEquals(f.all[0].status, "done");
+  assertMatch(await say("Undo that."), /^Undone\. Turn the post ideas/);
+  assertEquals(f.all[0].status, "needs_approval");
+  assertMatch(await say("undo"), /nothing to undo/);
+
+  // two emails: the one waiting for an OK is meant, and a plain "email" asks which
+  assertMatch(await say("approve the email"), /^Approved: Networking/);
+  await say("undo");
+  assertMatch(await say("mark the email done"), /^I found 2: .* Which one\?$/);
+  assertEquals(await say("the library one"), "Done: Email the library.");
+  await say("undo");
+  assertEquals(await say("I finished emailing the library"), "Done: Email the library.");
+
+  assertEquals(await say("change the calendar"), "What should change in Turn the post ideas into a 4-week calendar?");
+  assertMatch(await say("Make the captions shorter."), /saved your change/);
+  assertEquals(f.decided.at(-1), [3, "change", "Make the captions shorter"]);
+  assertEquals(await say("move the money plan to next Friday"), "Moved CFO: money plan to Friday, January 8.");
+  assertEquals(f.all[3].due, "2027-01-08");
+  assertMatch(await say("read the platforms question"), /What's your answer\?$/);
+  assertMatch(await say("TikTok and Instagram"), /^Saved your answer/);
+  assertEquals(f.handed, ["Which platforms do you want to focus on? TikTok and Instagram"]);
+  assertMatch(await say("approve the spaceship"), /can't find spaceship/);
+  assertMatch(await say("How's the speaking project going?"), /^Speaking: Stays local for now\. Nothing there needs you\. Next date: Scholarship, Monday, January 11\.$/);
+  assertEquals(await say("what's coming up"), "Wednesday, December 30: Networking: draft a first email and one follow-up. Monday, January 11: Scholarship.");
+  assertMatch(await say("brief me"), /^One thing is waiting on you.*Coming up:/);
+  assert(f.turns.every((t) => t.used === "none"));
+});
+
+Deno.test("the hub: what was said long ago or on another device doesn't count, and everyday talk goes to the AI", async () => {
+  const f = fakeStore([{ id: 3, title: "Calendar", status: "needs_approval" }]), chat: Chat = () => Promise.resolve({ content: "AI" });
+  const say = talk(f, chat);
+  await say("read the calendar");
+  assertEquals([await talk(f, chat, "laptop")("yes"), await say("yes", 6 * 60_000), await say("approve it", 7 * 60_000)], ["AI", "AI", "Which one? Ask me what's next to hear them."]);
+  assertEquals(f.decided, []);
+  for (const s of ["tell me about black holes", "I finished my homework", "start a story", "dinner is done", "move over", "what is the capital of France", "more", "no", "set a timer for ten minutes"]) assertEquals(await say(s, 20 * 60_000), "AI", s);
+  // the room still works in the middle of a question
+  await say("read the calendar");
+  assertEquals((await think(f.store, chat, "echo", "turn off the fan", DEC27)).room, { do: "off", what: ["fan"] });
+  assertMatch(await say("yes"), /^Approved: Calendar/);
+});
+
+Deno.test("help me prompt: two questions, one draft, changes, and Claude only gets it after a yes", async () => {
+  const f = fakeStore([], 0, true), seen: string[] = [];
+  const chat: Chat = (m) => { seen.push(String(m.at(-1)!.content)); return Promise.resolve({ content: "Make a one-page site about my suit" + (seen.length > 1 ? " in blue." : ".") }); };
+  const say = talk(f, chat);
+  assertEquals(await say("Help me prompt a website about my suit."), "What should it look like when it's done?");
+  assertEquals(await say("One page with photos"), "Is there anything it must include or avoid?");
+  assertMatch(await say("No."), /^Here's your prompt\. Make a one-page site about my suit\.\nShould I save it for Claude, or what should I change\?$/);
+  assertMatch(await say("make it blue"), /in blue\./);
+  assertMatch(seen[1], /wants this changed: make it blue/);
+  assertEquals(f.added, []);
+  assertMatch(await say("Yes"), /^Saved for Claude, but it won't start yet/);
+  assertEquals([f.added[0].title, f.added[0].assigned_to], ["A website about my suit", "Claude"]);
+  assertMatch(f.added[0].details, /^Make a one-page site about my suit in blue\./);
+  // the free AI is down: Zara's own words, in order
+  const broken = talk(f, () => Promise.reject(new Error("down")));
+  assertEquals(await broken("help me with a prompt"), "What do you want made or done?");
+  await broken("a poster"); await broken("it fits on one page");
+  assertMatch(await broken("no logos"), /a poster\nDone when: it fits on one page\nInclude or avoid: no logos/);
+  assertEquals(await broken("never mind"), "Okay, I threw that prompt away.");
+  assertEquals(f.added.length, 1);
+});
+
+Deno.test("new tasks can have a project and a day", async () => {
+  const f = fakeStore(), say = talk(f);
+  assertEquals(await say("Add a task to speaking: call the library by Friday."), "Added to your list: Call the library, due Friday, January 1.");
+  assertEquals([f.added[0].project, f.added[0].due], ["speaking", "2027-01-01"]);
+  await say("add a task: stand by me");
+  assertEquals([f.added[1].title, f.added[1].due], ["Stand by me", undefined]);
+  assertEquals(["today", "tomorrow", "sunday", "next monday", "Jan 5th", "december 1", "february 31", "soon"].map((d) => readDay(d, DEC27)), ["2026-12-27", "2026-12-28", "2027-01-03", "2027-01-04", "2027-01-05", "2027-12-01", null, null]);
+});
+
+Deno.test("going through the hub one job at a time", async () => {
+  const f = fakeStore([
+    { id: 3, title: "Calendar", status: "needs_approval", result: "Four weeks." } as Partial<Job>, { id: 4, title: "Email", status: "needs_approval" }, { id: 5, title: "Budget", status: "needs_approval" },
+    { id: 6, title: "Film clip 1", assigned_to: "Zara" }, { kind: "item", id: 7, title: "Which platforms?", status: "Open", assigned_to: "Claude" } as Partial<Job>,
+  ]), say = talk(f);
+  assertEquals(await say("Go through my hub."), "5 to go through. Calendar. Four weeks. Yes, no, change or skip?");
+  assertMatch(await say("Yes."), /^Approved: Calendar\. Nothing gets sent, posted or bought from that\. Email\. Yes, no, change or skip\?$/);
+  assertEquals(await say("Skip."), "Skipped. Budget. Yes, no, change or skip?");
+  assertEquals(await say("Change it."), "What should change in Budget?");
+  assertMatch(await say("Use last month's numbers"), /saved your change.* Film clip 1\. Is it done, or skip\?$/);
+  assertEquals(await say("Done."), "Done: Film clip 1. Which platforms? What's your answer, or skip?");
+  assertEquals(await say("Never mind."), "Okay, I left it alone.");
+  assertEquals(f.all.map((j) => j.status), ["done", "needs_approval", "todo", "done", "Open"]);
+  await say("walk me through my hub"); await say("what's coming up");
+  assertEquals(f.all[1].status, "needs_approval");
+});
+
+Deno.test("employees can be prompted and asked what they're doing", async () => {
+  const f = fakeStore([
+    { id: 6, title: "CFO: one-page money plan", status: "doing" }, { id: 7, title: "Marketing: captions", details: "For: Content producer" } as Partial<Job>,
+    { id: 8, title: "Building: fix the hub", status: "done", result: "Fixed the menu." } as Partial<Job>, { id: 9, title: "Marketing: emails", status: "blocked" },
+  ], 0, true), say = talk(f, () => Promise.resolve({ content: "PROMPT" }));
+  assertEquals(await say("What's the CFO working on?"), "CFO. Working on: one-page money plan.");
+  assertEquals(await say("What is my developer doing?"), "Developer. Nothing right now. The last job finished was: fix the hub. Fixed the menu.");
+  assertEquals([await say("How's marketing doing?"), await say("what's the content producer up to")], ["Marketing. Stuck on: emails.", "Content producer. Not started yet: captions."]);
+  assertMatch(await say("Tell the developer to make my site faster."), /^Saved for Developer\. Open their chat and type go to start it\.$/);
+  assertEquals([f.added[0].title, f.added[0].assigned_to, f.added[0].details.split("\n")[0]], ["Building: Make my site faster", "Claude", "For: Developer"]);
+  await say("ask the C.F.O. what the Kindle trial costs"); await say("tell the chief of staff to plan my week");
+  assertEquals(f.added.slice(1).map((t) => t.title), ["CFO: What the Kindle trial costs", "Plan my week"]);
+  assertEquals(await say("help me prompt the marketing manager"), "What do you want Marketing to do?");
+  await say("a poster"); await say("one page"); assertMatch(await say("no"), /save it for Marketing/);
+  assertMatch(await say("yes"), /^Saved for Marketing/);
+  assertEquals(f.added.at(-1)!.title, "Marketing: A poster");
+  for (const s of ["tell me a joke", "what's the weather doing", "ask my mom to call", "get me a snack please"]) assertEquals(await say(s), "PROMPT", s);
+});
+
+Deno.test("weather, recipes and the shopping list need no AI", async () => {
+  const real = web.get, asked: string[] = [];
+  web.get = (url) => {
+    asked.push(url);
+    if (url.includes("geocoding")) return Promise.resolve(url.includes("Nowhere") ? {} : { results: [{ name: "Springfield", admin1: "Illinois", latitude: 39.8, longitude: -89.6 }] });
+    if (url.includes("forecast")) return Promise.resolve({ current: { temperature_2m: 30.4, apparent_temperature: 21, weather_code: 3 }, daily: { time: ["2026-12-27", "2026-12-28"], weather_code: [3, 73], temperature_2m_max: [35.2, 30], temperature_2m_min: [20, 11.6], precipitation_probability_max: [10, 80] } });
+    if (url.includes("search.php")) return Promise.resolve({ meals: url.includes("website") ? null : [{ strMeal: "Pancakes", strInstructions: "STEP 1\r\nMix it all.\r\n\r\n2. Fry them.", strIngredient1: "Flour", strMeasure1: "100g ", strIngredient2: "Eggs", strMeasure2: "2", strIngredient3: "" }] });
+    if (url.includes("filter.php")) return Promise.resolve({ meals: [{ strMeal: "Pie" }] });
+    throw new Error("unexpected " + url);
+  };
+  try {
+    const f = fakeStore([{ title: "Film clip 1", assigned_to: "Zara" }]), now = new Date("2026-12-28T02:00:00Z"); // still December 27 in Zara's evening
+    const ask = async (s: string) => { const r = await think(f.store, noAi, "echo", s, now); assertEquals(r.used, "none"); return r.answer; };
+    assertMatch(await ask("What's the weather?"), /my town is/);
+    assertEquals(await ask("My town is Springfield."), "Got it, Springfield, Illinois. Now you can ask me about the weather.");
+    for (const s of ["What's the weather?", "how's the weather today", "weather", "do I need a jacket", "Will it rain today?"]) assertEquals(await ask(s), "It's 30 and cloudy in Springfield, but it feels like 21. Today: high 35, low 20, 10% chance of rain.", s);
+    for (const s of ["What's the weather tomorrow?", "Is it going to snow tomorrow?", "what's the weather like on Monday", "forecast for tomorrow", "what's the weather in Boston tomorrow"]) assertEquals(await ask(s), "Monday, December 28 in Springfield: snowy, high 30, low 12, 80% chance of snow.", s);
+    assertMatch(asked.at(-2)!, /name=Boston$/);
+    assertMatch(await ask("weather in Nowhere"), /can't find a place/);
+
+    assertEquals(await ask("Find me a recipe for pancakes"), "I found Pancakes: 2 ingredients, 2 steps. Do you want the ingredients, or shall we start cooking?");
+    assertEquals(await ask("ingredients"), "For Pancakes: 100g Flour, 2 Eggs. Shall we start cooking?");
+    assertMatch(await ask("yes"), /^Step 1 of 2\. Mix it all\./);
+    assertEquals(await ask("next step"), "Step 2 of 2. Fry them.");
+    assertMatch(await ask("repeat that"), /^Step 2/); assertMatch(await ask("go back"), /^Step 1/);
+    assertMatch(await ask("what's next"), /Film clip 1/); // still the hub
+    assertMatch(await ask("add the ingredients to my shopping list"), /ingredients for Pancakes/);
+    assertEquals(f.added.at(-1)!.details, "100g Flour\n2 Eggs");
+    await ask("next step"); assertMatch(await ask("next step"), /last step/);
+    assertEquals(await ask("what can I make with apples"), 'You could make Pie. Say "recipe for" and the one you want.');
+
+    const g = fakeStore([{ title: "Shopping list", assigned_to: "Zara", details: "Milk" }]);
+    assertEquals((await think(g.store, noAi, "echo", "Add bread and milk to my shopping list", now)).answer, "Added bread and milk to your shopping list.");
+    assertEquals((await think(g.store, noAi, "echo", "What's on my shopping list?", now)).answer, "On your shopping list: Milk, bread.");
+    const ai: Chat = () => Promise.resolve({ content: "Start with a page." });
+    assertEquals((await think(g.store, ai, "echo", "how do I make a website", now)).used, "free");
+    web.get = () => Promise.reject(new Error("down"));
+    assertMatch(await ask("what's the weather"), /can't reach that right now/);
+  } finally { web.get = real; }
+});
+
+Deno.test("recipe steps are short enough to hear", () => {
+  assertEquals(steps("step 1\nHeat to 180.5 degrees.\n\nstep 2\n2 eggs go in."), ["Heat to 180.5 degrees.", "2 eggs go in."]);
+  const long = steps("Chop the onions very finely and set them aside for later. ".repeat(12));
+  assert(long.length > 2 && long.every((s) => s.length <= 261 && s.endsWith(".")));
+});
+
+Deno.test("the morning check-in: on time, once a day, only with news, and no nagging", async () => {
+  const jobs = [{ title: "Fix page", status: "blocked", updated_at: "2027-01-08T15:00:00Z" }, { title: "Call library", assigned_to: "Zara", due: "2027-01-11" }, { title: "Later", assigned_to: "Zara", due: "2027-02-01" }, { title: "Calendar", status: "needs_approval" }];
+  const f = fakeStore(jobs), sent: string[] = [], at = (t: string) => morningCheckIn(f.store, (m) => { sent.push(m); return Promise.resolve(); }, new Date(t));
+  assertEquals([await at("2027-01-11T12:00:00Z"), await at("2027-01-11T12:15:00Z"), await at("2027-01-11T12:30:00Z")], ["not now", "sent", "not now"]); // 7:00, 7:15 and 7:30 Eastern
+  assertEquals(sent, ['Good morning, Zara.\nStuck: Fix page (3 days).\nDue: Call library, today.\nWaiting for you: Calendar (reply "yes 5" or "no 5").']);
+  f.all[1].status = "done";
+  assertEquals([await at("2027-01-12T12:15:00Z"), await at("2027-01-13T12:15:00Z"), await at("2027-01-14T12:15:00Z"), await at("2027-01-15T12:15:00Z")], ["sent", "quiet", "quiet", "sent"]);
+  assertEquals(await at("2027-01-18T15:00:00Z"), "not now"); // 10 AM is too late
+  assertEquals(await at("2027-07-12T11:15:00Z"), "sent"); // summer time
+  // a text that fails is tried again
+  const g = fakeStore(jobs);
+  let fail = true;
+  const flaky = () => fail ? Promise.reject(new Error("down")) : Promise.resolve();
+  await morningCheckIn(g.store, flaky, new Date("2027-01-11T12:15:00Z")).then(() => assert(false), () => {});
+  fail = false;
+  assertEquals(await morningCheckIn(g.store, flaky, new Date("2027-01-11T12:30:00Z")), "sent");
+  // while the team is paused, its finished work stays quiet
+  const p = fakeStore([{ title: "Calendar", status: "needs_approval" }, { title: "Team job", due: "2027-01-11" }], 0, true);
+  assertEquals(await morningCheckIn(p.store, () => { throw new Error("must stay quiet"); }, new Date("2027-01-11T12:15:00Z")), "quiet");
+});
+
+Deno.test("Zara can ask for the check-in, move it and switch it off, without AI", async () => {
+  const f = fakeStore([{ title: "Fix page", status: "blocked", updated_at: "2027-01-10T15:00:00Z" }]), now = new Date("2027-01-11T17:00:00Z"), ask = async (s: string) => (await think(f.store, noAi, "imessage", s, now)).answer;
+  for (const s of ["check in", "Jarvis, give me my check-in", "check in now", "what's stuck?", "What's been sitting too long?"]) assertEquals(await ask(s), "Stuck: Fix page (1 day).");
+  assertEquals([await ask("check in at 6:45"), await ask("move my check-in to 7 am")], ["Okay, I'll check in at 6:45 AM, and only when something needs you.", "Okay, I'll check in at 7:00 AM, and only when something needs you."]);
+  assertMatch(await ask("check in at 8 pm"), /between 5 and/);
+  assertMatch(await ask("turn off my check-ins"), /no more/);
+  const run = () => morningCheckIn(f.store, () => Promise.resolve(), new Date("2027-01-12T12:00:00Z"));
+  assertEquals(await run(), "not now");
+  assertMatch(await ask("turn on my check-ins"), /7:00 AM/);
+  assertEquals(await run(), "sent");
+  const d = await deps({ store: f.store, text: () => Promise.resolve() }, "notify");
+  assertEquals((await handle(post("checkin", {}), d)).status, 200);
+  assertEquals((await handle(post("checkin", {}), await deps({}, "laptop"))).status, 401);
+});
+
+Deno.test("photos and PDFs are read, without tools, and a follow-up knows what they said", async () => {
+  const bytes = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  const files: Record<string, Uint8Array | "too big" | null> = { jpg: Uint8Array.from([0xff, 0xd8, 1]), pdf: bytes("%PDF-1.7"), heic: bytes("\0\0\0\x18ftypheic"), big: "too big", gone: null, video: bytes("\0\0\0\x18ftypqt  ") };
+  assertEquals(["jpg", "pdf", "heic", "video"].map((k) => kindOf(files[k] as Uint8Array)), ["image/jpeg", "application/pdf", "image/heic", null]);
+  const asked: { words: string; n: number }[] = [];
+  let pdf = "The science fair is on March 3 at 6 PM in the main gym. Bring your board.";
+  const sight: Sight = { look: (_s, words, p) => { asked.push({ words, n: p.length }); return Promise.resolve("It's a flyer for March 3.\nNOTES:\nScience fair, March 3, 6 PM"); }, pdf: () => Promise.resolve(pdf) };
+  const f = fakeStore(), see = (ids: string[], caption = "", s: Sight | null = sight, store = f.store) => seeFiles(store, s, "imessage", ids, (id) => Promise.resolve(files[id]), caption);
+  assertEquals(await see(["jpg"], "when is it?"), "It's a flyer for March 3."); // the notes aren't sent
+  assertMatch(f.turns[0].said, /^when is it\?[^]*Science fair, March 3, 6 PM\)$/);
+  await think(f.store, (m) => { assertMatch(JSON.stringify(m), /Science fair, March 3, 6 PM/); return Promise.resolve({ content: "6 PM." }); }, "imessage", "and the time?");
+  await see(["pdf"]);
+  assertEquals([asked[0].n, asked[1].n], [1, 0]);
+  assertMatch(asked[1].words, /main gym/);
+  pdf = "";
+  assertMatch(await see(["pdf"]), /probably a scan/); assertMatch(await see(["heic"]), /Screenshot it/); assertMatch(await see(["big"]), /too big/); assertMatch(await see(["gone"]), /send it again/); assertMatch(await see(["video"]), /only read photos/);
+  assertEquals(asked.length, 2);
+  assertMatch(await see(["jpg"], "", null), /isn't connected/); assertMatch(await see(["jpg"], "", sight, fakeStore([], DAILY_FREE_ANSWERS).store), /used today's free/);
+});
+
+Deno.test("a photo from Zara goes from Photon to the free AI and back", async () => {
+  const f = fakeStore(), sent: string[] = [], work: Promise<unknown>[] = [], realFetch = globalThis.fetch, settings = new Map([["photon_project", "pho_prj_1"]]);
+  const db = { from: () => ({ select: () => ({ eq: (_: string, n: string) => ({ maybeSingle: () => Promise.resolve({ data: settings.has(n) ? { value: settings.get(n) } : null, error: null }) }) }), insert: (r: { name: string; value: string }) => { settings.set(r.name, r.value); return Promise.resolve({ error: null }); } }) };
+  const space = { id: "s", kind: "direct", participantIds: ["zara", "jarvis"] }, jpg = Uint8Array.from([0xff, 0xd8, 7]), att = "pho_att_aaaaaaaaaaaa";
+  let ai: any;
+  globalThis.fetch = ((url: string, init: RequestInit = {}) => {
+    if (url.includes("cloudflare")) { ai = JSON.parse(init.body as string); return Promise.resolve(Response.json({ choices: [{ message: { content: "A cat.\nNOTES: cat" } }] })); }
+    const path = url.split("/projects/pho_prj_1")[1];
+    if (path === "/messages") { sent.push(JSON.parse(init.body as string).content.text); return Promise.resolve(Response.json({})); }
+    if (path === `/attachments/${att}/content`) return Promise.resolve(new Response(jpg));
+    const found = { "/messages/pho_msg_aaaaaaaaaa1": { status: "received", createdAt: new Date().toISOString(), sentBy: { id: "zara" }, space, content: { type: "group", parts: [{ type: "attachment", attachmentId: att }, { type: "text", text: "what is this?" }] } },
+      [`/attachments/${att}`]: { sizeBytes: 3, contentType: "image/jpeg" }, "/platforms/imessage/assignments": { assignments: [{ handle: "+1", assignedPhoneNumber: "+2" }] },
+      "/users": { items: [{ id: "zara", kind: "human", handle: "+1" }, { id: "jarvis", kind: "agent", handle: "+2" }] }, "/spaces": { items: [space] } }[path];
+    return Promise.resolve(found ? Response.json(found) : new Response("", { status: 404 }));
+  }) as typeof fetch;
+  try {
+    const messages = await photon(db, "k", "https://x"), d = await deps({ store: f.store, messages, sight: cloudflare("a", "t").sight, later: (w) => { work.push(w); } });
+    await handle(post(`imessage?k=${messages.secret}`, { type: "message.received", data: { object: { id: "pho_msg_aaaaaaaaaa1" } } }, {}), d);
+    await Promise.all(work);
+    assertEquals(sent, ["A cat."]);
+    assertEquals(ai.messages[1].content[1].image_url.url, "data:image/jpeg;base64,/9gH");
+    assertMatch(ai.messages[1].content[0].text, /what is this/);
+    assertEquals(ai.tools, undefined);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+Deno.test("the hub page: only Zara's own login gets answers, also about photos", async () => {
+  const f = fakeStore([{ title: "Fix page", status: "blocked" }]), seen: number[] = [];
+  const d = await deps({ store: f.store, isZara: (l) => Promise.resolve(l === "zara-login"), sight: { look: (_s, _w, p) => { seen.push(p[0].bytes.length); return Promise.resolve("A cat.\nNOTES: cat"); }, pdf: () => Promise.resolve("") } });
+  const ask = (body: unknown, login = "zara-login") => handle(post("hub", body, { authorization: "Bearer " + login }), d);
+  assertEquals([(await ask({ text: "hi" }, "someone")).status, (await ask({ text: "hi" }, KEY)).status, (await handle(post("hub", { text: "hi" }, {}), d)).status, (await ask({})).status], [401, 401, 401, 400]);
+  const r = await ask({ text: "what's stuck?" });
+  assertMatch((await r.json()).answer, /^Stuck: Fix page/);
+  assertEquals(r.headers.get("access-control-allow-origin"), "*");
+  assertEquals((await (await ask({ text: "what is this?", files: ["/9gH"] })).json()).answer, "A cat.");
+  assertEquals(seen, [3]);
+  assertMatch((await (await ask({ files: ["not base64!"] })).json()).answer, /send it again/);
+  assertEquals((await handle(new Request("http://x/functions/v1/jarvis/hub", { method: "OPTIONS" }), d)).status, 204);
+
+  const owners = { from: () => ({ select: () => Promise.resolve({ data: [{ email: "Zara@x.com" }], error: null }) }) };
+  const zara = (user: unknown) => supabaseStore({ ...owners, auth: { getUser: () => Promise.resolve({ data: { user }, error: user ? null : { message: "bad" } }) } }).isZara("login");
+  assertEquals([await zara({ email: "zara@x.com", email_confirmed_at: "2026" }), await zara({ email: "zara@x.com" }), await zara({ email: "other@x.com", email_confirmed_at: "2026" }), await zara(null)], [true, false, false, false]);
+});
