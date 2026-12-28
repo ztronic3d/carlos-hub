@@ -1173,6 +1173,7 @@ async function tvPage(){
     if (!page || at<=tvAt) return; tvAt=at;
     const names=TABS.map(([k])=>k), i=names.indexOf(here()), to=page==="next"?names[(i+1)%names.length]:page==="back"?names[(i+names.length-1)%names.length]:page;
     if (names.includes(to)) go(to);
+    else if (["down","up","top","bottom"].includes(page)) scrollTo({top:page==="top"?0:page==="bottom"?document.documentElement.scrollHeight:scrollY+innerHeight*.75*(page==="up"?-1:1),behavior:still()?"auto":"smooth"});
   } catch {} finally { tvBusy=false; }
 }
 sb.auth.onAuthStateChange((ev,session)=>{
