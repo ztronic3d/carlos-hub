@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { type Bot, type Deps, type Messages, type Phone, sha256, type Speak } from "./app.ts";
 import type { Chat, Store, Task, Turn } from "./brain.ts";
+import { type Fetched, MAX_BYTES, type Sight } from "./sight.ts";
 import type { Deadline, Handed, Job, Project, State } from "./hub.ts";
 
 // ---------- the hub's database ----------
@@ -63,6 +64,8 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
     deadlines: async () => (await must(db.from("deadlines").select("project,date,label").order("date"))).data as Deadline[],
     state: async (device) => JSON.parse((await must(db.from("jarvis_settings").select("value").eq("name", "talk_" + device).maybeSingle())).data?.value ?? "{}") as State,
     saveState: async (device, state) => { await must(db.from("jarvis_settings").upsert({ name: "talk_" + device, value: JSON.stringify(state) })); },
+    setting: async (name) => (await must(db.from("jarvis_settings").select("value").eq("name", name).maybeSingle())).data?.value ?? null,
+    saveSetting: async (name, value) => { await must(db.from("jarvis_settings").upsert({ name, value })); },
     openTasks: async () => (await must(db.from("tasks").select("id,title,status,assigned_to,due").neq("status", "done").neq("id", 1).order("id"))).data as Task[], // task 1 is a note to the AIs
     addTask: async (task) => (await must(db.from("tasks").insert(task).select("id").single())).data.id,
     remember: async (fact) => { await must(db.from("jarvis_memory").insert({ fact })); },
@@ -118,7 +121,23 @@ export function cloudflare(account: string, token: string) {
     if (plain) return (await call("/run/@cf/myshell-ai/melotts", { prompt: text, lang: "en" })).result.audio;
     return Buffer.from(await (await send("/run/@cf/deepgram/aura-1", { text, speaker: "helios", encoding: "mp3" })).arrayBuffer()).toString("base64"); // helios: a British man
   };
-  return { chat, hear, speak };
+  const sight: Sight = {
+    // Gemma 4 can see, and is the cheapest one here that can: a photo should cost well under 1% of the free day
+    look: async (system, words, pictures) => String((await call("/v1/chat/completions", {
+      model: "@cf/google/gemma-4-26b-a4b-it", max_completion_tokens: 900, chat_template_kwargs: { enable_thinking: false },
+      messages: [{ role: "system", content: system }, { role: "user", content: [{ type: "text", text: words },
+        ...pictures.map((p) => ({ type: "image_url", image_url: { url: `data:${p.type};base64,${Buffer.from(p.bytes).toString("base64")}` } }))] }],
+    })).choices[0].message.content ?? ""),
+    pdf: async (bytes) => {
+      const form = new FormData();
+      form.append("files", new Blob([bytes as BlobPart], { type: "application/pdf" }), "file.pdf");
+      const r = await fetch(base + "/tomarkdown", { method: "POST", signal: AbortSignal.timeout(40_000), headers: { authorization: `Bearer ${token}` }, body: form });
+      if (!r.ok) throw new Error(`Free AI answered ${r.status} to a PDF`);
+      const page = (await r.json()).result?.[0];
+      return page?.format === "markdown" ? String(page.data ?? "") : "";
+    },
+  };
+  return { chat, hear, speak, sight };
 }
 
 // ---------- texts: a Telegram bot ----------
@@ -205,8 +224,28 @@ export async function photon(db: any, key: string, webhook: string): Promise<Mes
     read: async (id) => {
       const [m, { zara, space }] = await Promise.all([api("/messages/" + id), people()]);
       if (m?.status !== "received" || m.sentBy?.id !== zara || m.space?.id !== space || Date.now() - Date.parse(m.createdAt) > 10 * 60_000) return null;
-      if (m.content?.type === "text") return { text: String(m.content.text ?? "").trim() || null };
-      return /reaction|typing|read|edit|unsend/i.test(m.content?.type ?? "") ? null : { text: null };
+      // deno-lint-ignore no-explicit-any
+      const parts: any[] = m.content?.type === "group" ? m.content.parts ?? [] : [m.content ?? {}];
+      const of = (type: string) => parts.filter((p) => p.type === type);
+      const text = of("text").map((p) => String(p.text ?? "").replace(/\ufffc/g, "").trim()).filter(Boolean).join("\n") || null; // U+FFFC marks where a photo sits
+      const files = of("attachment").map((p) => String(p.attachmentId ?? "")).filter((f) => /^pho_att_\w{10,60}$/.test(f));
+      if (text || files.length) return { text, files };
+      return /reaction|typing|read|edit|unsend|update|delete/i.test(m.content?.type ?? "") ? null : { text: null, files: [] };
+    },
+    file: async (id): Promise<Fetched> => {
+      for (let turn = 0; ; turn++) { // right after a message, Photon may still be fetching the file
+        try {
+          const about = await api("/attachments/" + id);
+          if (!about) return null;
+          if (about.sizeBytes > MAX_BYTES) return "too big";
+          const r = await fetch(`https://api.photon.codes/v1/projects/${await project()}/attachments/${id}/content`, { signal: AbortSignal.timeout(30_000), headers: { authorization: `Bearer ${key}` } });
+          if (!r.ok) throw new Error(`Photon answered ${r.status} to a file`);
+          return new Uint8Array(await r.arrayBuffer());
+        } catch (e) {
+          if (turn >= 2) { console.error("file:", (e as Error).message); return null; }
+          await new Promise((done) => setTimeout(done, 3000));
+        }
+      }
     },
     send: async (message, once) => {
       const { jarvis, space } = await people();

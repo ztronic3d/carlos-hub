@@ -6,6 +6,7 @@
 // Nothing here can send, post, buy or delete.
 
 import { addFromWords, type Deadline, type Handed, HUB_TOOLS, hubCommand, type Job, type Project, type State } from "./hub.ts";
+import { checkInCommand } from "./checkin.ts";
 import { WORLD_TOOLS, worldCommand } from "./world.ts";
 
 export type Task = { id: number; title: string; status: string; assigned_to: string; due: string | null };
@@ -34,6 +35,8 @@ export interface Store {
   deadlines(): Promise<Deadline[]>;
   state(device: string): Promise<State>;
   saveState(device: string, state: State): Promise<void>;
+  setting(name: string): Promise<string | null>;
+  saveSetting(name: string, value: string): Promise<void>;
   decide(id: number, decision: "yes" | "no" | "change", words: string): Promise<string | null>;
 }
 
@@ -46,7 +49,7 @@ export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "
 
 export const DAILY_FREE_ANSWERS = 80;
 export const FREE_USED_UP = "I've used today's free answers. Your hub, tasks, ideas and room still work.";
-const LAPTOPS = ["laptop", "hp"], IN_THE_ROOM = [...LAPTOPS, "echo"];
+const TEXTS = ["imessage", "telegram"], LAPTOPS = ["laptop", "hp"], IN_THE_ROOM = [...LAPTOPS, "echo"];
 const NAMES_CLAUDE = /\b(claude|cloud|the team|my team|ai team)\b/i; // speech-to-text often hears "cloud"
 
 export const day = (d: string) =>
@@ -188,6 +191,8 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   const free = (answer: string, open?: string): Answer => ({ answer, used: "none", open });
   let m;
   if (!text) return free("Yes?"); // only the name: the laptop hears the question mark and keeps listening
+  const checkIn = await checkInCommand(store, text, now, TEXTS.includes(device)); // before the room, because of "turn off my check-ins"
+  if (checkIn) return free(checkIn);
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
   if (typeof room === "string") return free(room);
   if (room) return { ...free("Update Jarvis here, and then I can control your room."), room }; // a device that knows how says its own words instead

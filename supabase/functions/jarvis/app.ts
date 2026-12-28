@@ -8,8 +8,11 @@
 //   POST /imessage  Photon says Zara sent something in iPhone Messages
 //   POST /connect   sets up the Telegram bot and gives back the pairing link, or with {"for": "messages"} iPhone Messages (uses the database's key)
 //   POST /notify    the database calls this when a job needs Zara or is finished: a text, plus a call for big things
+//   POST /checkin   the database asks every 15 minutes if it is time for the morning check-in
 //   POST /call      the phone company, during a call
 import { bigThing, bedtime, callZara, duringCall, mayCallNow } from "./calls.ts";
+import { morningCheckIn } from "./checkin.ts";
+import { type Fetched, seeFiles, type Sight } from "./sight.ts";
 import { type Chat, runTool, type Store, think, TOOLS } from "./brain.ts";
 
 export type Deps = {
@@ -17,6 +20,7 @@ export type Deps = {
   chat: Chat | null;
   hear: ((audio: string) => Promise<string>) | null;
   speak: Speak | null;
+  sight: Sight | null; // reads photos and PDFs
   keyHash(device: string): Promise<string | null>;
   text: ((message: string, silent?: boolean) => Promise<void>) | null;
   bot: Bot | null; // the Telegram bot
@@ -41,7 +45,8 @@ export type Bot = {
 export type Messages = {
   secret: string; // part of the address Photon calls
   claim(id: string): Promise<boolean>; // Photon can tell us twice: true only the first time
-  read(id: string): Promise<{ text: string | null } | null>; // null unless it is new and from Zara; text is null for a photo or voice message
+  read(id: string): Promise<{ text: string | null; files: string[] } | null>; // null unless it is new and from Zara; files are photos and PDFs
+  file(id: string): Promise<Fetched>;
   send(message: string, once?: string): Promise<void>; // the same "once" never sends twice
   connect(): Promise<void>;
 };
@@ -130,9 +135,13 @@ async function imessage(req: Request, deps: Deps): Promise<Response> {
   deps.later((async () => {
     const message = await messages.read(id);
     if (!message || !(await messages.claim(id))) return;
-    let answer = "I can only read text messages for now.";
-    if (message.text) {
-      try { answer = (await think(deps.store, deps.chat, "imessage", message.text)).answer; } catch (e) {
+    let answer = "I can read texts, photos and PDFs, but not that.";
+    if (message.text || message.files.length) {
+      try {
+        answer = message.files.length
+          ? await seeFiles(deps.store, deps.sight, "imessage", message.files, messages.file, message.text ?? "")
+          : (await think(deps.store, deps.chat, "imessage", message.text!)).answer;
+      } catch (e) {
         console.error("imessage:", (e as Error).message);
         answer = "Something went wrong on my side. Try again in a minute.";
       }
@@ -153,7 +162,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (route === "telegram") return telegram(req, deps);
   if (route === "imessage") return imessage(req, deps);
   const bearer = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1] ?? null;
-  const names = route === "ask" ? ["laptop", "hp", "echo"] : route === "say" || route === "hear" ? ["echo"] : route === "mcp" ? ["muse"] : route === "notify" || route === "connect" ? ["notify"] : [];
+  const names = route === "ask" ? ["laptop", "hp", "echo"] : route === "say" || route === "hear" ? ["echo"] : route === "mcp" ? ["muse"] : ["notify", "connect", "checkin"].includes(route ?? "") ? ["notify"] : [];
   const device = await whichDevice(deps, bearer, names);
   if (!device) return json({ error: "Wrong key" }, 401);
 
@@ -186,6 +195,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     audio ||= await deps.speak(text, true);
     return json({ audio, type: audio.startsWith("UklGR") ? "wav" : "mp3" }); // "RIFF" in base64
   }
+
+  if (route === "checkin") return json({ checkin: deps.text ? await morningCheckIn(deps.store, deps.text) : "not now" });
 
   if (route === "connect" && body?.for === "messages") {
     if (!deps.messages) return json({ error: "No Photon key yet" }, 409);

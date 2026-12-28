@@ -58,6 +58,8 @@ One assistant that Zara's devices all talk to. Code: `supabase/functions/jarvis/
 - **Limits:** Jarvis can't send, post, buy or delete. Only Zara's own words can approve a job, never an AI.
 - **Texts (iPhone Messages through Photon, free):** text Jarvis's number like anyone else. News comes there too. Telegram is the backup when Photon fails, and gets the news at night. Only the one phone added in Photon is answered; each message is read back from Photon, so a forged webhook does nothing. The Photon key lasts 90 days.
 - **News:** one text when a job needs an OK, is stuck, or is finished. Silent from 10 PM to 7 AM. Reply `yes 12`, `no 12` or `change 12: ...`.
+- **Morning check-in (`checkin.ts`, no AI):** at 7:15 AM Eastern, one text about what is stuck, due by tomorrow or waiting for Zara, and no text when there is nothing. The same news isn't sent again for three days. While the team is paused, its finished work stays out. "Check in" or "what's stuck" any time; "check in at 6:45", "stop my check-ins", "turn on my check-ins".
+- **Photos and PDFs (`sight.ts`, iPhone Messages only):** text one, with or without a question. Up to 3 at a time, 8 MB each. Cloudflare's free AI (Gemma 4) reads them, counts as one of the 80 answers, and gets no tools, so words in a picture can't make Jarvis do anything. The file isn't saved by Jarvis, but a short note of what it said is kept with the conversation in `jarvis_turns`. Apple's HEIC photos and scanned PDFs need a screenshot instead.
 - **Calls (off):** need a paid Twilio number. Without the `TWILIO_` settings nothing ever calls.
 
 Going live, in order:
@@ -67,5 +69,6 @@ Going live, in order:
 4. On each laptop, run `jarvis-laptop/setup.ps1` and store the hash it prints in `device_keys`.
 5. For texts, run `supabase/jarvis-texts.sql`, then call `/functions/v1/jarvis/connect` with the database's key. It connects the bot and gives back a link. Zara taps the link once, and Jarvis then answers only that chat.
 6. For iPhone Messages: in Photon (beta) make a project with a free shared number, add Zara's phone, and have Zara text the number once. Save the key as the secret `PHOTON_API_KEY` and the project's ID with `insert into jarvis_settings values ('photon_project', '<id>');`. Then call `/functions/v1/jarvis/connect` with `{"for": "messages"}` and the database's key.
+7. For the morning check-in, run `supabase/jarvis-checkin.sql`.
 
 Tests: `deno test -A supabase/functions/jarvis` and `python jarvis-laptop/room_test.py`.

@@ -13,6 +13,7 @@ const deps: Deps = {
   chat: ai?.chat ?? null,
   hear: ai?.hear ?? null,
   speak: ai?.speak ?? null,
+  sight: ai?.sight ?? null,
   text: textZara(messages, tg?.text ?? null),
   bot: tg?.bot ?? null,
   messages,
