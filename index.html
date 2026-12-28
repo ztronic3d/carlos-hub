@@ -1163,11 +1163,24 @@ document.addEventListener("visibilitychange", ()=>{ if (!document.hidden) { last
 setInterval(()=>{ if (!document.hidden) quietRefresh(); }, 3e5);
 setInterval(()=>{ const el=document.getElementById("clock"); if (el) el.textContent=clockText(); core.once(); }, 15e3);
 async function refresh(){ try { await load(); render(); } catch(err) { app.innerHTML=`<div class="wrap"><h1>Could not load the hub</h1><p>${esc(err.message)}</p><p class="small">If you just signed up, check that your email is in the app_owners table.</p><button class="ghost" data-act="logout">Log out</button></div>`; } }
+/* On the TV, Zara changes pages by voice ("show my projects"). Jarvis only nudges; which page it is, the hub asks with Zara's own login. */
+let tv=null, tvAt=0, tvBusy=false;
+async function tvPage(){
+  if (tvBusy) return; tvBusy=true;
+  try {
+    const {data:{session}} = await sb.auth.getSession(); if (!session) return;
+    const r=await fetch(C.supabaseUrl+"/functions/v1/jarvis/hub",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},body:'{"tv":true}',signal:AbortSignal.timeout(10000)}), {page,at}=r.ok?await r.json():{};
+    if (!page || at<=tvAt) return; tvAt=at;
+    const names=TABS.map(([k])=>k), i=names.indexOf(here()), to=page==="next"?names[(i+1)%names.length]:page==="back"?names[(i+names.length-1)%names.length]:page;
+    if (names.includes(to)) go(to);
+  } catch {} finally { tvBusy=false; }
+}
 sb.auth.onAuthStateChange((ev,session)=>{
-  if (!session) { live?.unsubscribe(); live=null; D.tasks=[]; loginScreen(); return; }
+  if (!session) { live?.unsubscribe(); live=null; tv?.unsubscribe(); tv=null; D.tasks=[]; loginScreen(); return; }
   if (ev==="INITIAL_SESSION"||ev==="SIGNED_IN") {
     if (app.querySelector(".login")) { core.move(); J.enter=true; }
     refresh();
+    if (!tv && /Xbox/i.test(navigator.userAgent)) tv=sb.channel("hub-tv").on("broadcast",{event:"look"},tvPage).subscribe();
     if (!live) live=sb.channel("hub").on("postgres_changes",{event:"*",schema:"public"},()=>{ clearTimeout(rt); rt=setTimeout(quietRefresh,600); }).subscribe(st=>{ const was=J.live; J.live=st==="SUBSCRIBED"; paintLive(); if (J.live && !was) quietRefresh(); });
   }
 });

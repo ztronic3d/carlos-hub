@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/c
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
 import { type Clock, myTurn, readWoke, woke } from "./who.ts";
 import { cloudflare, groqFirst, photon, supabaseStore, telegram, claudeTask, textZara, twilio } from "./services.ts";
-import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, think, type Turn } from "./brain.ts";
+import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, type Turn } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
 import { news } from "./news.ts";
@@ -39,6 +39,7 @@ function fakeStore(tasks: Partial<Job>[] = [], usedToday = 0, paused = false) {
     saveState: (d, s) => { states[d] = structuredClone(s); return Promise.resolve(); },
     setting: (n) => Promise.resolve(settings[n] ?? null),
     saveSetting: (n, v) => { settings[n] = v; return Promise.resolve(); },
+    showPage: (p) => { settings.tv_page = p; return Promise.resolve(p !== "cal"); },
     swapSetting: (n, old, v) => { const ok = (settings[n] ?? null) === old; if (ok) settings[n] = v; return Promise.resolve(ok); },
     openTasks: () => Promise.resolve(all.filter((j) => j.kind === "task" && j.status !== "done")),
     addTask: (t) => Promise.resolve(added.push(t)),
@@ -861,4 +862,24 @@ Deno.test("the quiet one hears nothing and does nothing", async () => {
   assertEquals([f.added.length, f.turns.length], [0, 0]);
   await f.store.saveSetting("wake_echo", JSON.stringify({ at: Date.now(), level: 10 }));
   assertEquals((await said()).answer, "Added to your list: Film clip two.");
+});
+
+Deno.test("hub pages on the TV by voice", async () => {
+  for (const [said, page] of Object.entries({ "show my projects": "projects", "Switch to the content tab.": "content", "open my projects on the TV": "projects", "go to the calendar page in my hub": "cal", "show me today on my T.V.": "today",
+    "pull up the AI team": "ai", "switch tabs to content": "content", "next tab": "next", "go to the previous page on my hub": "back", "show the Jarvis page": "jarvis", "open the to buy page": "buy" })) assertEquals(hubPage(said)?.page, page, said);
+  for (const s of ["open calendar", "show me my list", "show yourself", "show me Jarvis", "open Netflix on the TV", "open Spotify", "next", "go home", "what's next", "show me a recipe", "open my hub", "show my shopping list"]) assertEquals(hubPage(s), null, s);
+  const f = fakeStore(), ask = async (s: string, d = "echo") => (await think(f.store, noAi, d, s)).answer;
+  assertEquals([await ask("show my content"), await ask("show my calendar")], ["Here's Content.", 'Your hub isn\'t open on the TV. Say "show yourself" first.']);
+  // the hub itself asks which page, with Zara's login
+  const d = await deps({ store: f.store, isZara: (l) => Promise.resolve(l === "zara") }), tv = async (login: string) => { const r = await handle(new Request("https://x/jarvis/hub", { method: "POST", headers: { authorization: "Bearer " + login }, body: '{"tv":true}' }), d); return [r.status, await r.json()]; };
+  const at = Date.now(); await f.store.saveSetting("tv_page", JSON.stringify({ page: "content", at }));
+  assertEquals([(await tv("someone"))[0], await tv("zara"), await f.store.setting("tv_seen")], [401, [200, { page: "content", at }], String(at)]);
+  await f.store.saveSetting("tv_page", JSON.stringify({ page: "content", at: at - 60_000 }));
+  assertEquals((await tv("zara"))[1], {}); // an old wish
+});
+
+Deno.test("a sound test is said once, at any hour", async () => {
+  const f = fakeStore(), night = new Date("2026-12-28T08:00:00Z");
+  await f.store.saveSetting("say_once", "Testing.");
+  assertEquals([await news(f.store, night), await news(f.store, night)], [{ say: "Testing.", again: 60 }, { again: 600 }]);
 });

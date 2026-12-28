@@ -13,6 +13,11 @@ const hour = (now: Date) => +new Intl.DateTimeFormat("en-US", { timeZone: "Ameri
 
 // "again" is how many seconds Home Assistant waits before it asks the next time.
 export async function news(store: Store, now = new Date()): Promise<{ say?: string; again: number }> {
+  const once = await store.setting("say_once"); // a sound test, set by hand in the database
+  if (once) {
+    await store.saveSetting("say_once", "");
+    return { say: once, again: 60 };
+  }
   const s = await load(store), h = hour(now);
   // "Goodnight" lasts until the next morning, or it was said more than half a day ago
   const asleep = !!s.night && now.getTime() - Date.parse(s.night) < 14 * 3600_000 && (h < MORNING || now.getTime() - Date.parse(s.night) < 5 * 3600_000);

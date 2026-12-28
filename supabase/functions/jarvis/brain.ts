@@ -39,6 +39,7 @@ export interface Store {
   saveState(device: string, state: State): Promise<void>;
   setting(name: string): Promise<string | null>;
   saveSetting(name: string, value: string): Promise<void>;
+  showPage(page: string): Promise<boolean>; // turns the hub on the TV to a page. False if the hub isn't open there
   swapSetting(name: string, old: string | null, value: string): Promise<boolean>; // false if someone else changed it first
   decide(id: number, decision: "yes" | "no" | "change", words: string): Promise<string | null>;
 }
@@ -200,6 +201,20 @@ const clean = (said: string) => said.trim().replace(/^.*\bhey,? jarvis\b[\s,.!?]
 const OPEN = /^open (?:up )?(?:my |the )?([\w .'-]{2,40}?)\W*$/i;
 export const needsLaptop = (said: string) => OPEN.test(clean(said)) && !roomCommand(clean(said)); // apps and pages open there only
 
+// "Show my projects", "switch to the content tab", "next page": the pages of the hub that is open on the TV, by the names in index.html.
+const PAGES: [RegExp, string, string][] = [[/^(?:jarvis|home|main)$/, "jarvis", "your main page"], [/^today$/, "today", "Today"], [/^(?:ai )?team$/, "ai", "your AI team"], [/^projects?$/, "projects", "your projects"],
+  [/^content(?: stats)?$/, "content", "Content"], [/^(?:things )?to buy$/, "buy", "your things to buy"], [/^calendar$/, "cal", "your calendar"], [/^(?:you|me|level|goals)$/, "you", "your level and goals"]];
+export function hubPage(said: string): { page: string; say: string } | null {
+  const t = said.toLowerCase().replace(/[.!?,]+/g, " ").replace(/\bt\s?v\b/g, "tv").replace(/\s+/g, " ").trim().replace(/ (?:please|now)$/, ""), end = "(?: (?:on|in|of) (?:my |the )?hub)?(?: on (?:my |the )?tv)?$";
+  let m;
+  if ((m = t.match(new RegExp("^(?:(?:go|switch) to |show(?: me)? )?(?:the )?(next|previous|last) (?:page|tab)" + end)))) return m[1] === "next" ? { page: "next", say: "Next page." } : { page: "back", say: "The page before." };
+  if (!(m = t.match(new RegExp("^(show(?: me)?|(?:go|switch|change) to|switch(?: tabs?| pages?) to|pull up|bring up|open)(?: up)? (?:my |the )?(.{2,20}?)( page| tab)?(" + end.slice(0, -1) + ")$")))) return null;
+  if (/^open/.test(m[1]) && !m[3] && !m[4]) return null; // "open calendar" is the one on the laptop
+  const found = PAGES.find(([name]) => name.test(m![2]));
+  if (!found || (/^(?:jarvis|home|main|you|me|level|goals)$/.test(m[2]) && !m[3])) return null; // "show me Jarvis" also turns on the Xbox
+  return { page: found[1], say: `Here's ${found[2]}.` };
+}
+
 async function fixedCommand(store: Store, chat: Chat | null, device: string, said: string, now: Date): Promise<Answer | null> {
   const text = clean(said);
   const free = (answer: string, open?: string): Answer => ({ answer, used: "none", open });
@@ -213,6 +228,8 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
     await sleep(store, now);
     return IN_THE_ROOM.includes(device) ? { ...free("Goodnight, Zara."), room: GOODNIGHT } : free("Goodnight, Zara. I can only switch your room when you say it to the Echo or your laptop.");
   }
+  const page = IN_THE_ROOM.includes(device) ? hubPage(text) : null; // before the room, because of "open my projects on the TV"
+  if (page) return free((await store.showPage(page.page)) ? page.say : "Your hub isn't open on the TV. Say \"show yourself\" first.");
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
   if (typeof room === "string") return free(room);
   if (room) return { ...free("Update Jarvis here, and then I can control your room."), room }; // a device that knows how says its own words instead

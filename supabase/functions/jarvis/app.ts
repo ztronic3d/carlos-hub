@@ -173,6 +173,12 @@ async function hub(req: Request, deps: Deps): Promise<Response> {
   if (raw.length > MAX_HUB_BODY) return reply({ error: "Too big" }, 413);
   let body;
   try { body = JSON.parse(raw); } catch { return reply({ error: "Not JSON" }, 400); }
+  if (body?.tv) { // the hub on the TV asks which page Zara wants to see
+    const { page, at } = JSON.parse((await deps.store.setting("tv_page")) ?? "{}");
+    if (!page || Date.now() - at > 30_000) return reply({});
+    await deps.store.saveSetting("tv_seen", String(at));
+    return reply({ page, at });
+  }
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const files: string[] = Array.isArray(body?.files) ? body.files.filter((f: unknown) => typeof f === "string") : [];
   if (!text && !files.length) return reply({ error: "Nothing to answer" }, 400);

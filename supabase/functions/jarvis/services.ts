@@ -66,6 +66,19 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
     saveState: async (device, state) => { await must(db.from("jarvis_settings").upsert({ name: "talk_" + device, value: JSON.stringify(state) })); },
     setting: async (name) => (await must(db.from("jarvis_settings").select("value").eq("name", name).maybeSingle())).data?.value ?? null,
     saveSetting: async (name, value) => { await must(db.from("jarvis_settings").upsert({ name, value })); },
+    showPage: async (page) => {
+      const at = Date.now();
+      await store.saveSetting("tv_page", JSON.stringify({ page, at }));
+      // Only a nudge, because anyone could send one: the hub then asks /hub which page, with Zara's own login.
+      const r = await fetch(db.supabaseUrl + "/realtime/v1/api/broadcast", { method: "POST", signal: AbortSignal.timeout(5000), headers: { apikey: db.supabaseKey, "content-type": "application/json" },
+        body: JSON.stringify({ messages: [{ topic: "hub-tv", event: "look", payload: {} }] }) });
+      if (!r.ok) console.error("The TV nudge got", r.status);
+      for (let i = 0; i < 10; i++) {
+        if (Number(await store.setting("tv_seen")) >= at) return true;
+        await new Promise((done) => setTimeout(done, 300));
+      }
+      return false;
+    },
     swapSetting: async (name, old, value) => {
       if (old !== null) return (await must(db.from("jarvis_settings").update({ value }).eq("name", name).eq("value", old).select("name"))).data.length > 0;
       const { error } = await db.from("jarvis_settings").insert({ name, value });
