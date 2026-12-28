@@ -6,11 +6,14 @@ import asyncio
 import logging
 
 import aiohttp
+from homeassistant.components import tts
 from homeassistant.const import Platform
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import room
+from .const import DOMAIN
 
 LOG = logging.getLogger(__name__)
 URL = "https://lzqwpqivyihldrikccyq.supabase.co/functions/v1/jarvis/"
@@ -62,7 +65,7 @@ class Brain:
                 echoes = [s.entity_id for s in self.hass.states.async_all("assist_satellite")
                           if s.state == "idle" and s.attributes.get("supported_features", 0) & 1]      # 1: it can announce
                 if news.get("say") and echoes:
-                    await self.hass.services.async_call("assist_satellite", "announce", {"entity_id": echoes, "message": news["say"]}, blocking=True)
+                    await self.hass.services.async_call("assist_satellite", "announce", {"entity_id": echoes, **self.as_sound(news["say"])}, blocking=True)
                 elif news.get("say"):
                     LOG.warning("There was news, but no Echo was free to say it")
             except (aiohttp.ClientError, TimeoutError, HomeAssistantError) as e:
@@ -70,6 +73,11 @@ class Brain:
             except Exception:
                 LOG.exception("Speaking first failed")
             await asyncio.sleep(again)
+
+    def as_sound(self, words):
+        """The words as a sound link. Home Assistant converts links to the sound the Echo can play, but sends plain words as MP3, which the Echo turns into noise."""
+        voice = next((e.entity_id for e in er.async_get(self.hass).entities.values() if e.domain == "tts" and e.platform == DOMAIN), None)
+        return {"media_id": tts.generate_media_source_id(self.hass, words, engine=voice)} if voice else {"message": words}
 
     def home(self, path, body=None):
         """What room.py asks of Home Assistant. Runs in a worker thread."""
