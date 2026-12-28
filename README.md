@@ -4,7 +4,7 @@ Your project hub plus a shared task board that all your AI agents read and write
 Plain HTML + Supabase (database, login, live updates), hosted free on Vercel. No build step.
 
 ## Files
-- `index.html` — the whole app: Jarvis (the main screen), Today, AI team, Projects, Content, To buy, Calendar and You
+- `index.html` — the whole app: Jarvis (the main screen), Today, AI team, Projects, Content, To buy, School, Calendar and You
 - `config.js` — your Supabase URL + publishable key (fill in)
 - `supabase/schema.sql` — tables + security (run first)
 - `supabase/seed.sql` — NOT in this repo on purpose (it holds personal project details and the repo is public). It lives in the Claude project files; run it second.
@@ -55,6 +55,18 @@ Going live, in order:
 4. **Instagram:** it has to be a creator or business account (a free switch in the app). At developers.facebook.com make a Business app with Instagram, press Generate token next to the account, and save it as the secret `INSTAGRAM_TOKEN`. It renews itself. If it ever stops, make a new one and save it in the same place.
 
 Account keys are kept in the database's vault, never in a table. Test: `deno test -A supabase/functions/content`.
+
+## School page
+What's due, plus Zara's classes and grades. `supabase/functions/school/` reads the private calendar link Schoology gives a student, every three hours. No password is stored, and it can't hand in, message or change anything. Schoology's calendar doesn't say what was handed in, so Zara ticks work off. Classes and grades are typed in: PowerSchool's own connection has to be installed by the school. Grades are hidden until Zara presses Show grades, because the hub is also on the TV. The TV feed and Jarvis don't read any of it.
+
+This repo is public: never put a real class, grade, school name or calendar link in it.
+
+Going live, in order:
+1. Back up the database, then run `supabase/school.sql` (after `content.sql`).
+2. Deploy the `school` function with login checking off (`supabase/config.toml`).
+3. Merge, then paste the calendar link on the page. It is kept in the database's vault.
+
+Test: `deno test -A supabase/functions/school`.
 
 ## Jarvis
 One assistant that Zara's devices all talk to. Code: `supabase/functions/jarvis/` (the brain) and `jarvis-laptop/` ("Hey Jarvis" on Windows).

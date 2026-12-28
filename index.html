@@ -40,6 +40,7 @@ p{margin:0}
 .bar7{display:flex;gap:2px}.bar7 button{border:0;background:none;color:var(--muted);padding:8px 10px;min-height:44px;border-bottom:2px solid transparent}.bar7 button:hover{color:#fff}.bar7 button[aria-current]{color:#fff;border-color:var(--cy)}
 @media (max-width:1240px){.bar7{display:none}}
 .buy .li{padding-top:0;border:0}.buy .li>span:last-child{color:#F6FDFF;font-size:19px}.buy .why{margin:2px 0 8px;color:var(--soft)}a.btn{text-decoration:none;display:inline-flex;align-items:center}a.btn.go{color:#02202C}
+.grade{font-size:23px;font-weight:500;color:#F6FDFF}.steps3{margin:0 0 14px;padding-left:20px;color:var(--soft)}.steps3 li{padding:4px 0}
 .menu{width:50px;height:50px;border:1px solid var(--dim);border-radius:50%;background:rgba(4,20,32,.75);display:grid;place-items:center}
 .menu i{width:18px;height:2px;background:var(--cy);box-shadow:0 6px var(--cy),0 -6px var(--cy)}
 /* glass panel: two corner marks, no box */
@@ -192,7 +193,7 @@ const linkify = s => String(s??"").split(/(https?:\/\/[^\s<>"']+)/).map((x,i)=>{
 const dayOf = ts => new Date(ts).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:TZ});
 
 /* ---------------- state ---------------- */
-let D = {projects:[],deadlines:[],items:[],tasks:[],log:[],agents:[],lab:null,content:null};
+let D = {projects:[],deadlines:[],items:[],tasks:[],log:[],agents:[],lab:null,content:null,school:null};
 const DEFAULT_P = () => ({name:"Zara",vals:[],drain:"",fy3:"",fyMsg:"",dumpLines:"",q:["college","content",""],why:["Pays for the next four years","Gets my story in front of bookers",""],pb:[{o:"",t:""},{o:"",t:""},{o:"",t:""}],bl:[],nn:["Open my hub","Drink water","Phone away by 11pm"],signed:"",stats:[5,5,5],
   habits:[{id:"h1",name:"Open my hub"},{id:"h2",name:"Read or write 20 minutes"},{id:"h3",name:"Move my body"},{id:"h4",name:"Phone away by 11pm"}],ticks:{},side:[],dump:[],booked:[],fm:{text:"",date:"",time:"",place:"",quest:""}});
 let P = DEFAULT_P();
@@ -207,7 +208,7 @@ let timer = {left:1500,run:false,iv:null};
 const saveUI = () => { sessionStorage.setItem("zh-tab", UI.tab); localStorage.setItem("zh-ui", JSON.stringify({tab:UI.tab,proj:UI.proj,low:UI.low,easy:UI.easy,calm:UI.calm})); };
 
 async function load(){
-  const [p,d,i,t,l,a,h,lab,content] = await Promise.all([
+  const [p,d,i,t,l,a,h,lab,content,school] = await Promise.all([
     sb.from("projects").select("*").order("sort"),
     sb.from("deadlines").select("*").order("date"),
     sb.from("items").select("*").order("num"),
@@ -216,12 +217,13 @@ async function load(){
     sb.from("agents").select("*").order("sort"),
     sb.from("hub_profile").select("data").eq("id",1).maybeSingle(),
     loadLab(),
-    loadContent()
+    loadContent(),
+    loadSchool()
   ]);
   const err = [p,d,i,t,l,a].find(r=>r.error); if (err) throw err.error;
   if (D.tasks.length) { const was=new Map(D.tasks.map(x=>[x.id,x.updated_at])); t.data.filter(x=>was.get(x.id)!==x.updated_at&&x.project).forEach(x=>core.hit(x.project)); }
   J.at = new Date();
-  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data,lab,content};
+  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data,lab,content,school};
   if (h.error) { profileOK = false; P = {...DEFAULT_P(), ...JSON.parse(localStorage.getItem("zh-profile")||"{}")}; }
   else {
     profileOK = true; const remote = h.data?.data || {}; const local = JSON.parse(localStorage.getItem("zh-profile")||"null");
@@ -237,6 +239,11 @@ async function loadLab(){ const r = await sb.from("lab_status").select("report,r
 async function loadContent(){
   const [a,s,p] = await Promise.all([sb.from("content_accounts").select("*"), sb.from("content_stats").select("*").order("day",{ascending:false}).limit(180), sb.from("content_posts").select("*").order("posted_at",{ascending:false,nullsFirst:false}).limit(300)]);
   return a.error||s.error||p.error ? null : {accounts:a.data, stats:s.data.reverse(), posts:p.data};
+}
+// School, the same way: these tables are Zara's alone, and the TV feed and Jarvis never read them.
+async function loadSchool(){
+  const [s,c,w] = await Promise.all([sb.from("school_settings").select("*").eq("id",1).maybeSingle(), sb.from("school_classes").select("*").order("id"), sb.from("school_work").select("*").order("due").order("due_time",{nullsFirst:true}).limit(1000)]);
+  return s.error||c.error||w.error||!s.data ? null : {...s.data, classes:c.data, work:w.data};
 }
 let saveT;
 function saveP(){
@@ -354,8 +361,8 @@ const core = (()=>{
 })();
 
 /* ---------------- views ---------------- */
-// Six pages. "ok" (everything that needs Zara) opens from the Jarvis page, "proj" from Projects, "check" from You.
-const TABS = [["jarvis","Jarvis","Start here. What needs you right now"],["today","Today","Your top three, habits and a timer"],["ai","AI team","Watch them work and give them jobs"],["projects","Projects","Everything you're building"],["content","Content","Your TikTok and Instagram numbers"],["buy","To buy","Things worth getting, with prices"],["cal","Calendar","Deadlines and steps you booked"],["you","You","Your level, goals and Stat Check"]];
+// The pages. "ok" (everything that needs Zara) opens from the Jarvis page, "proj" from Projects, "check" from You.
+const TABS = [["jarvis","Jarvis","Start here. What needs you right now"],["today","Today","Your top three, habits and a timer"],["ai","AI team","Watch them work and give them jobs"],["projects","Projects","Everything you're building"],["content","Content","Your TikTok and Instagram numbers"],["buy","To buy","Things worth getting, with prices"],["school","School","What's due, your classes and grades"],["cal","Calendar","Deadlines and steps you booked"],["you","You","Your level, goals and Stat Check"]];
 const GUIDE = "https://claude.ai/artifact/Jf8gfSDVBoy9rWqNhgRKWm";   // private to Zara
 const here = () => ({ok:"jarvis",proj:"projects",check:"you"})[UI.tab]||UI.tab;   // which page name to light up
 const bare = s => String(s).replace(/^[^\p{L}\p{N}]+/u,"");      // saved answers start with an emoji: show them without
@@ -531,6 +538,43 @@ if (fromTiktok) { UI.tab="content"; saveUI(); history.replaceState(null,"",locat
 // The line's readout: the nearest day to the finger or mouse
 app.addEventListener("pointermove", e=>{ const t=e.target.closest(".trend"); if(!t) return; const b=t.getBoundingClientRect(), x=(e.clientX-b.left)/b.width*100, p=JSON.parse(t.dataset.trend).reduce((a,c)=>Math.abs(c.x-x)<Math.abs(a.x-x)?c:a), i=t.querySelector("i"); i.style.left=p.x+"%"; i.style.top=p.y*1.1+"px"; t.querySelector("[data-read]").textContent=p.t; });
 app.addEventListener("pointerout", e=>{ const t=e.target.closest(".trend"); if(!t||t.contains(e.relatedTarget)) return; const p=JSON.parse(t.dataset.trend).at(-1), i=t.querySelector("i"), r=t.querySelector("[data-read]"); i.style.left=p.x+"%"; i.style.top=p.y*1.1+"px"; r.textContent=r.dataset.rest; });
+
+/* ---- school: what's due comes from Schoology's calendar link, classes and grades are typed in ----
+   Grades start hidden on every visit, because the hub is also open on the TV. */
+const byPeriod = (a,b) => a.period.localeCompare(b.period,"en",{numeric:true})||a.id-b.id;
+const clock12 = t => new Date("2000-01-01T"+t).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+const workLine = w => `<label class="chk"><input type="checkbox" data-work="${esc(w.id)}" ${w.done?"checked":""}><span><span class="${w.done?"done":""}">${esc(w.title)}</span><br><span class="small">${when(w.due)}${w.due_time?" at "+clock12(w.due_time):""}${/^https:/.test(w.url)?` <a href="${esc(w.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(w.title)} in Schoology">Open</a>`:""}</span></span></label>`;
+const classFields = (c={}) => `<div class="row" style="align-items:flex-end">${[["name","Class",200],["period","Period",70],["teacher","Teacher",130],["room","Room",70],["grade","Grade",80]].map(([k,l,w])=>`<label class="f" style="flex:1 1 ${w}px">${l}<input class="field" name="${k}" value="${esc(c[k]||"")}" maxlength="80" autocomplete="off" data-class="${c.id||"new"}-${k}" ${k==="name"?"required":""}></label>`).join("")}</div>`;
+function classLine(c){
+  if (J.editClass===c.id) return `<form data-form="class" data-id="${c.id}" style="padding:12px 0">${classFields(c)}<div class="row"><button class="btn">Save</button><button type="button" class="btn" data-act="class-edit" data-id="">Cancel</button><button type="button" class="link" data-act="class-remove" data-id="${c.id}">Remove class</button></div></form>`;
+  const at=[c.period&&"Period "+c.period,c.teacher,c.room&&"room "+c.room].filter(Boolean).join(", ");
+  return `<div class="li"><span>${esc(c.name)}${at?`<br><span class="small">${esc(at)}</span>`:""}</span><span class="row">${J.grades&&c.grade?`<span style="text-align:right"><b class="grade">${esc(c.grade)}</b>${c.grade_on?`<br><span class="small">${short(c.grade_on)}</span>`:""}</span>`:""}<button class="link" data-act="class-edit" data-id="${c.id}" aria-label="Change ${esc(c.name)}">Change</button></span></div>`;
+}
+function school(){
+  const S=D.school; if (!S) return head("School","This page isn't switched on yet.");
+  const on=!!S.synced_at, open=S.work.filter(w=>!w.done), late=open.filter(w=>days(w.due)<0&&days(w.due)>=-14), soon=open.filter(w=>days(w.due)>=0&&days(w.due)<=14), later=open.filter(w=>days(w.due)>14), done=S.work.filter(w=>w.done).reverse(), today=soon.filter(w=>days(w.due)===0).length;
+  const connect=`<form data-form="schoology"><ol class="steps3"><li>Open Schoology, then your name, then Settings.</li><li>Find "Share Your Schoology Calendar" and turn it on.</li><li>Copy the link it shows and paste it here.</li></ol><label class="f">Calendar link<input class="field" name="link" type="password" autocomplete="off" required data-school="link"></label><button class="btn">Connect Schoology</button></form>`;
+  return `${head("School",on?`${today?plural(today,"thing","things")+" due today":"Nothing due today"}. Updated ${agoOf(S.synced_at)}.`:"What's due, your classes and your grades.")}
+  <div class="row" style="margin-bottom:18px">${S.classes.some(c=>c.grade)?`<button class="btn" data-act="grades" aria-pressed="${!!J.grades}">${J.grades?"Hide grades":"Show grades"}</button>`:""}${on?`<button class="btn" data-act="school-now" ${J.schooling?"disabled":""}>${J.schooling?"Updating":"Update now"}</button>`:""}<a class="btn" href="https://app.schoology.com" target="_blank" rel="noopener">Open Schoology</a>${/^https:/.test(S.powerschool_url)?`<a class="btn" href="${esc(S.powerschool_url)}" target="_blank" rel="noopener">Open PowerSchool</a>`:""}</div>
+  <div class="grid g2">${pan(on?"Due in the next two weeks":"Connect Schoology",`${S.problem?`<p class="bad" style="margin-bottom:12px">${esc(S.problem)}</p>`:""}
+    ${on?`${soon.map(workLine).join("")||"<p>Nothing in the next two weeks.</p>"}
+      ${late.length?fold("late",`${late.length} past due and not ticked`,late.map(workLine).join(""),"sci"):""}${later.length?fold("later",`${later.length} later on`,later.map(workLine).join(""),"sci"):""}${done.length?fold("handed",`${done.length} ticked off`,done.slice(0,30).map(workLine).join(""),"sci"):""}
+      ${fold("relink","Change the calendar link",connect,"sci")}`:connect}`,S.problem?"stuck":"")}
+  ${pan("Classes",`${[...S.classes].sort(byPeriod).map(classLine).join("")||"<p>No classes yet.</p>"}
+    ${fold("newclass","Add a class",`<form data-form="class" style="margin-top:10px">${classFields()}<button class="btn">Add class</button></form>`,"sci")}
+    ${fold("psurl",S.powerschool_url?"Change the PowerSchool address":"Add your PowerSchool address",`<form data-form="powerschool" style="margin-top:10px"><label class="f">The page where you sign in to PowerSchool<input class="field" name="url" type="url" pattern="https://.*" placeholder="https://" value="${esc(S.powerschool_url)}" data-school="ps" required></label><button class="btn">Save</button></form>`,"sci")}`)}</div>`;
+}
+async function schoolCall(what, body={}){
+  const {data:{session}} = await sb.auth.getSession(); if (!session) throw new Error("Log in again first.");
+  let r; try { r = await fetch(C.supabaseUrl+"/functions/v1/school/"+what,{method:"POST",headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(90000)}); }
+  catch { throw new Error("I couldn't reach Schoology. Check your internet and try again."); }
+  const j = await r.json().catch(()=>({})); if (!r.ok) throw new Error(j.error||"That didn't work. Try again in a minute."); return j;
+}
+async function schoolNow(){
+  if (J.schooling) return; J.schooling=true; render();
+  try { const r=await schoolCall("update"); J.schooling=false; await refresh(); r.problem?toast(r.problem,true):toast("Your school page is up to date."); }
+  catch(e) { J.schooling=false; render(); toast(e.message,true); }
+}
 
 /* ---- the AI team ----
    A job belongs to an employee by the department in its title. Two pairs share a department, so a job given on this page
@@ -787,7 +831,7 @@ function check(M){
 
 function render(){
   document.body.classList.toggle("easy", !!UI.easy); document.body.classList.toggle("calm", !!UI.calm);
-  const M = model(), v = {jarvis,ok:okPage,today,projects,proj:hq,content,buy,cal,ai,you,check}[UI.tab] || jarvis;
+  const M = model(), v = {jarvis,ok:okPage,today,projects,proj:hq,content,buy,school,cal,ai,you,check}[UI.tab] || jarvis;
   const ae = document.activeElement; const key = app.contains(ae) && ae.dataset && Object.keys(ae.dataset).length ? JSON.stringify(ae.dataset) : null;
   app.innerHTML = shell(M, v(M)); paintToast(); core.set(pieces(M)); teamMoves(J.enter);
   if (UI.tab==="jarvis" && !document.hidden) localStorage.setItem("zh-seen", new Date().toISOString());
@@ -1024,6 +1068,11 @@ document.addEventListener("click", async e=>{
   if (a==="emp") { J.emp=t.dataset.k; render(); if (innerWidth<=1000) app.querySelector(".emp").scrollIntoView({behavior:still()?"auto":"smooth",block:"nearest"}); return; }
   if (a==="connect") return connectTiktok(t);
   if (a==="stats-now") return statsNow();
+  if (a==="school-now") return schoolNow();
+  if (a==="grades") { J.grades=!J.grades; return render(); }
+  if (a==="class-edit") { J.editClass=+t.dataset.id||null; render(); return app.querySelector(`[data-class="${J.editClass}-name"]`)?.focus(); }
+  if (a==="class-remove") { const c=D.school.classes.find(x=>x.id==t.dataset.id); if (!J.sureClass||J.sureClass!==c.id) { J.sureClass=c.id; t.textContent="Tap again to remove it"; return; }
+    const r=await sb.from("school_classes").delete().eq("id",c.id); if(r.error) return toast("Could not save: "+r.error.message,true); J.editClass=J.sureClass=null; toast("Class removed."); return refresh(); }
   if (a==="bought"||a==="skip"||a==="rebuy") { const st={bought:"Bought",skip:"Skipped",rebuy:"To buy"}[a], r=await sb.from("items").update({status:st}).eq("id",t.dataset.id);
     if (r.error) return toast("Could not save: "+r.error.message,true); toast(a==="rebuy"?"Back on the list.":a==="skip"?"Skipped. You can put it back below.":"Nice. Moved to bought."); return refresh(); }
   if (a==="replay") return fly(passes().slice(-3));
@@ -1067,6 +1116,7 @@ document.addEventListener("input", e=>{
 document.addEventListener("change", async e=>{
   const el=e.target, d=el.dataset;
   if (d.item) return setItem(d.item, el.checked);
+  if (d.work) { const w=D.school.work.find(x=>x.id===d.work), r=await sb.from("school_work").update({done:el.checked}).eq("id",w.id); if(r.error) { el.checked=w.done; return toast("Could not save: "+r.error.message,true); } w.done=el.checked; toast(w.done?"Ticked off.":"Back on the list."); return render(); }
   if (d.sideto) { const s=P.side.find(x=>x.id===d.sideto); s.to=el.value; saveP(); return; }
   if (d.side) { const s=P.side.find(x=>x.id===d.side); s.done=el.checked; if(el.checked) toast("Side quest done! +15 XP"); saveP(); return render(); }
   if (d.q!==undefined) { P.q[+d.q]=el.value; saveP(); return render(); }
@@ -1092,6 +1142,13 @@ document.addEventListener("submit", async e=>{
   if (k==="stats") {
     const app=f.dataset.app, typed=Object.fromEntries(["followers","views","likes"].filter(n=>f[n].value!=="").map(n=>[n,+f[n].value])); if(!Object.keys(typed).length) return toast("Type at least one number first.",true);
     const r=await sb.from("content_stats").upsert({platform:app,day:todayIso(),...typed}); if(r.error) return toast("Could not save: "+r.error.message,true); f.reset(); toast("Saved for today."); return refresh(); }
+  if (k==="schoology") { const b=f.querySelector("button"); b.disabled=true; b.textContent="Checking the link";
+    try { const r=await schoolCall("link",{link:f.link.value}); f.reset(); J.open.delete("relink"); await refresh(); toast(`Schoology is connected. ${plural(r.found,"thing","things")} found.`); } catch(e) { b.disabled=false; b.textContent="Connect Schoology"; toast(e.message,true); } return; }
+  if (k==="class") {
+    const c=Object.fromEntries(["name","period","teacher","room","grade"].map(n=>[n,f[n].value.trim()])), id=f.dataset.id, was=D.school.classes.find(x=>x.id==id); if(!c.name) return;
+    if (c.grade!==(was?.grade||"")) c.grade_on=c.grade?todayIso():null;
+    const r=id?await sb.from("school_classes").update(c).eq("id",id):await sb.from("school_classes").insert(c); if(r.error) return toast("Could not save: "+r.error.message,true); if (id) J.editClass=null; else f.reset(); toast("Class saved."); return refresh(); }
+  if (k==="powerschool") { const r=await sb.from("school_settings").update({powerschool_url:f.url.value.trim()}).eq("id",1); if(r.error) return toast("Could not save: "+r.error.message,true); J.open.delete("psurl"); toast("PowerSchool address saved."); return refresh(); }
   if (k==="buy") { const v=f.t.value.trim(); if(!v) return; const r=await sb.from("items").insert({project:null,num:Math.max(0,...D.items.filter(i=>!i.project).map(i=>i.num))+1,question:v,asked_by:ME,status:"To buy"});
     if(r.error) return toast("Could not save: "+r.error.message,true); f.reset(); return refresh(); }
   if (k==="tell") {
