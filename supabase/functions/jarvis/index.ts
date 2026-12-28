@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { type Deps, handle } from "./app.ts";
-import { claudeTask, cloudflare, photon, supabaseStore, telegram, textZara, twilio } from "./services.ts";
+import { claudeTask, cloudflare, groqFirst, photon, supabaseStore, telegram, textZara, twilio } from "./services.ts";
 
 const env = (name: string) => Deno.env.get(name)?.trim() || null;
 const secret = env("SUPABASE_SECRET_KEYS") ? JSON.parse(env("SUPABASE_SECRET_KEYS")!).default : env("SUPABASE_SERVICE_ROLE_KEY");
@@ -12,7 +12,7 @@ let company: Deps["startWork"] = null;
 try { if (env("COMPANY_START_URL") && env("COMPANY_START_KEY")) company = claudeTask(env("COMPANY_START_URL")!, env("COMPANY_START_KEY")!); } catch (e) { console.error((e as Error).message); } // a wrong address must not stop Jarvis
 const deps: Deps = {
   ...supabaseStore(db),
-  chat: ai?.chat ?? null,
+  chat: ai && env("GROQ_API_KEY") ? groqFirst(env("GROQ_API_KEY")!, ai.chat) : ai?.chat ?? null,
   hear: ai?.hear ?? null,
   speak: ai?.speak ?? null,
   sight: ai?.sight ?? null,

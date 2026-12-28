@@ -3,7 +3,7 @@ import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
-import { cloudflare, photon, supabaseStore, telegram, claudeTask, textZara, twilio } from "./services.ts";
+import { cloudflare, groqFirst, photon, supabaseStore, telegram, claudeTask, textZara, twilio } from "./services.ts";
 import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, think, type Turn } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
@@ -780,4 +780,31 @@ Deno.test("Zara answers alerts in plain words, and an unclear yes is never guess
   assertMatch(await ask(f, "yes"), /^Just checking, is that a yes to Poster\?/);
   assertEquals(f.decided, []);
   assertMatch(await ask(f, "yes"), /^Okay, Poster is approved/);
+});
+
+Deno.test("Groq answers first, never sees Zara's saved facts, and the backup steps in", async () => {
+  const real = globalThis.fetch, now = new Date("2026-12-28T17:00:00Z"), sent: string[] = [], private_: string[] = [];
+  let groq: () => Response = () => Response.json({ choices: [{ message: { content: "From Groq." } }] });
+  globalThis.fetch = (url, init) => { assert(String(url).startsWith("https://api.groq.com/")); sent.push(String(init?.body)); return Promise.resolve(groq()); };
+  try {
+    const f = fakeStore(), chat = groqFirst("key", (m) => { private_.push(JSON.stringify(m)); return Promise.resolve({ content: "From the backup." }); });
+    const ask = async (s: string, min = 0) => (await think(f.store, chat, "imessage", s, new Date(now.getTime() + min * 60_000))).answer;
+    f.facts.push("My sister is called Robin");
+    assertEquals(await ask("why is the sky blue"), "From Groq.");
+    assert(sent[0].includes("openai/gpt-oss-120b") && sent[0].includes("saved_facts") && !sent[0].includes("Robin"));
+    groq = () => Response.json({ choices: [{ message: { content: null, tool_calls: [{ id: "1", type: "function", function: { name: "saved_facts", arguments: "{}" } }] } }] });
+    assertEquals(await ask("what would my sister like for a present"), "From the backup.");
+    assert(private_[0].includes("Robin"));
+    groq = () => Response.json({ choices: [{ message: { content: "From Groq." } }] });
+    assertEquals(await ask("tell me more about that", 5), "From the backup."); // the last answer may hold a fact
+    assertEquals(sent.length, 2);
+    assertEquals(await ask("and more", 14), "From the backup."); // each such answer starts the ten minutes again
+    f.turns.length = 0; // the store only gives back the last ten minutes
+    assertEquals(await ask("why is grass green", 25), "From Groq.");
+    await ask("remember that my locker is blue", 26);
+    assertEquals(await ask("why is snow white", 27), "From the backup.");
+    f.turns.length = 0;
+    for (const bad of [() => new Response("", { status: 429 }), () => new Response("", { status: 401 }), () => Response.json({ choices: [{ message: { content: "" } }] })]) { groq = bad; assertEquals(await ask("why is the sea salty", 60), "From the backup."); }
+    assert(sent.every((s) => !/Robin|locker/.test(s)));
+  } finally { globalThis.fetch = real; }
 });

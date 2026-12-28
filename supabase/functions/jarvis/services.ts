@@ -108,7 +108,25 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
   return { store, isZara, keyHash: async (device) => (await must(db.from("device_keys").select("key_hash").eq("name", device).maybeSingle())).data?.key_hash ?? null };
 }
 
-// ---------- the free AI: Cloudflare Workers AI ----------
+// ---------- the main brain: Groq's free plan (gpt-oss-120b). Whatever goes wrong there, the backup answers ----------
+export function groqFirst(key: string, backup: Chat): Chat {
+  const groq: Chat = async (messages, tools) => {
+    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST", signal: AbortSignal.timeout(12_000), headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: "openai/gpt-oss-120b", messages, max_completion_tokens: 1500, reasoning_effort: "medium", include_reasoning: false, ...(tools.length ? { tools } : {}) }),
+    });
+    if (!r.ok) throw new Error(`Groq answered ${r.status}`);
+    const reply = (await r.json()).choices?.[0]?.message;
+    if (!reply?.content?.trim() && !reply?.tool_calls?.length) throw new Error("Groq gave no answer");
+    return reply;
+  };
+  return Object.assign<Chat, { outside: boolean }>(async (messages, tools, privately) => {
+    if (privately) return await backup(messages, tools);
+    try { return await groq(messages, tools); } catch (e) { console.error((e as Error).message); return await backup(messages, tools); }
+  }, { outside: true });
+}
+
+// ---------- the backup brain, hearing, voice and photos: Cloudflare Workers AI ----------
 export function cloudflare(account: string, token: string) {
   const base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai`;
   const send = async (path: string, body: unknown) => {
