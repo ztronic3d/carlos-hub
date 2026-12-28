@@ -378,7 +378,7 @@ Deno.test("the hub by voice: hear it, read it, decide, undo, all without AI", as
   assertEquals(f.handed, ["Which platforms do you want to focus on? TikTok and Instagram"]);
   assertMatch(await say("approve the spaceship"), /can't find spaceship/);
   assertMatch(await say("How's the speaking project going?"), /^Speaking: Stays local for now\. Nothing there needs you\. Next date: Scholarship, Monday, January 11\.$/);
-  assertEquals(await say("what's coming up"), "Wednesday, December 30: Networking: draft a first email and one follow-up. Monday, January 11: Scholarship.");
+  assertEquals(await say("what's coming up"), "Wednesday, December 30: draft a first email and one follow-up. Monday, January 11: Scholarship.");
   assertMatch(await say("brief me"), /^One thing is waiting on you.*Coming up:/);
   assert(f.turns.every((t) => t.used === "none"));
 });
