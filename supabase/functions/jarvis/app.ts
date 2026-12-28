@@ -12,6 +12,7 @@
 //   POST /notify    the database calls this when a job needs Zara or is finished: a text, plus a call for big things
 //   POST /checkin   the database asks every 15 minutes if it is time for the morning check-in
 //   POST /call      the phone company, during a call
+import { alertFor } from "./jobs.ts";
 import { bigThing, callZara, duringCall, mayCallNow } from "./calls.ts";
 import { morningCheckIn } from "./checkin.ts";
 import { news as speakFirst } from "./news.ts";
@@ -246,14 +247,16 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (typeof now?.title !== "string" || now.status === before?.status || /^hire:/i.test(now.title)) return json({ ok: true });
   const finished = now.status === "done" && now.assigned_to !== "Zara" && before?.status !== "needs_approval" && // not Zara's own answer coming back
     !/^part of: #/im.test(now.details ?? "") && !/^dropped:/i.test(now.result ?? "");
-  const word = now.status === "needs_approval" ? "needs your OK" : now.status === "blocked" ? "is stuck" : finished ? "is finished" : null;
-  if (!word) return json({ ok: true });
-  const news = `${now.title} ${word}.`;
-  const how = now.status === "needs_approval" ? `\nReply "yes ${now.id}", "no ${now.id}" or "change ${now.id}: what to change".` : now.status === "blocked" ? "\nOpen your hub to see why." : "";
+  const news = alertFor({ ...now, details: now.details ?? "", result: now.result ?? "" }, finished);
+  if (!news) return json({ ok: true });
   const sent = await Promise.allSettled([
-    deps.text?.(news + how),
     (async () => {
-      if (!finished && deps.phone && bigThing(now) && (await mayCallNow(deps.store))) await callZara(deps, deps.phone, news, now.status === "needs_approval" ? now.id : null);
+      if (!deps.text) return;
+      await deps.text(news);
+      await deps.store.saveTurn({ device: "imessage", said: "(Jarvis texted first)", answered: news, used: "none" }); // so Jarvis knows what Zara is replying to
+    })(),
+    (async () => {
+      if (!finished && deps.phone && bigThing(now) && (await mayCallNow(deps.store))) await callZara(deps, deps.phone, news.split("\n")[0], now.status === "needs_approval" ? now.id : null);
     })(),
   ]);
   for (const s of sent) if (s.status === "rejected") console.error("notify:", (s.reason as Error).message); // one failing must not stop the other

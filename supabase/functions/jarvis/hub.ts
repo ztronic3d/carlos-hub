@@ -2,13 +2,14 @@
 // And "help me prompt": two questions, then a finished prompt Zara can hand to Claude. That uses the free AI once per draft.
 // Jarvis remembers for a few minutes, per device, what it was just talking about, so "approve it" and "the second one" work.
 import { addTask, type Answer, answerJob, byDue, type Chat, day, FREE_USED_UP, DAILY_FREE_ANSWERS, giveClaude, needsZara, readDecision, type Store } from "./brain.ts";
+import { askedAbout, askNext, asksZara, decision, howToReply, onZara, openQuestions, questions, withAnswers } from "./jobs.ts";
 import type { Cooking, Place } from "./world.ts";
 
 export type Job = { kind: "task" | "item"; id: number; title: string; status: string; assigned_to: string; project: string | null; due: string | null; details: string; result: string; updated_at: string };
 export type Project = { slug: string; name: string; short: string; status: string };
 export type Deadline = { project: string | null; date: string; label: string };
 type Ref = Pick<Job, "kind" | "id">;
-type Verb = "yes" | "no" | "change" | "done" | "start" | "read" | "answer" | "move" | "walk";
+type Verb = "yes" | "no" | "change" | "done" | "start" | "read" | "answer" | "move" | "walk" | "reply";
 type Draft = { to?: string; idea: string; done?: string; rules?: string; prompt?: string };
 export type State = {
   at?: number;
@@ -20,11 +21,13 @@ export type State = {
   draft?: Draft;
   place?: Place; // Zara's town, for the weather
   cook?: Cooking; // the recipe being read out
+  screen?: boolean; // Zara reads the answer instead of hearing it, so links and line breaks help
   undo?: Ref & { title: string; before: Record<string, unknown>; at: string; hand?: Handed };
 };
 export type Handed = { id: number; at: string; details: string | null }; // the job that carries Zara's answer to an AI
 
 const REMEMBER = 5 * 60_000;
+const ANSWER_WITHIN = 60 * 60_000; // how long a plain text still counts as the answer to a job's question
 const eastern = (now: Date) => now.toLocaleDateString("en-CA", { timeZone: "America/New_York" }); // 2026-12-27
 const plus = (date: string, days: number) => new Date(Date.parse(date + "T12:00:00Z") + days * 864e5).toISOString().slice(0, 10);
 const WEEK = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -72,13 +75,13 @@ const spoken = (s: string, max: number) => {
 };
 const listed = (all: string[]) => all.length < 2 ? all.join("") : all.slice(0, -1).join("; ") + "; and " + all.at(-1);
 const waiting = (jobs: Job[]) => [ // the same things, in the same order, as "Needs your OK" on the hub
-  ...jobs.filter((j) => j.kind === "task" && needsZara(j)).sort(byDue), ...jobs.filter((j) => j.kind === "item")];
+  ...jobs.filter((j) => j.kind === "task" && (needsZara(j) || asksZara(j))).sort(byDue), ...jobs.filter((j) => j.kind === "item")];
 
 function whatsWaiting(jobs: Job[], state: State, from = 0): string {
   const all = waiting(jobs), now = all.slice(from, from + 3);
   state.list = now.map(({ kind, id }) => ({ kind, id })); state.more = from + now.length; state.focus = now.length === 1 ? state.list[0] : undefined;
   if (!now.length) return from ? "That's everything." : "Nothing is waiting on you right now.";
-  const lines = now.map((j, i) => `${now.length > 1 ? ORDER[i][0].toUpperCase() + ORDER[i].slice(1) + ": " : ""}${name(j)}${j.due ? `, due ${day(j.due)}` : ""}${j.status === "needs_approval" ? ", needs your OK" : ""}`).map(end);
+  const lines = now.map((j, i) => `${now.length > 1 ? ORDER[i][0].toUpperCase() + ORDER[i].slice(1) + ": " : ""}${name(j)}${j.due ? `, due ${day(j.due)}` : ""}${j.status === "needs_approval" ? ", needs your OK" : asksZara(j) ? ", needs your answer" : ""}`).map(end);
   const left = all.length - from - now.length;
   return `${from ? "" : all.length === 1 ? "One thing is waiting on you. " : `${all.length} things are waiting on you. `}${lines.join(" ")}${left ? " Say what else for more." : ""}`;
 }
@@ -98,6 +101,54 @@ async function projectStatus(store: Store, said: string, jobs: Job[], now: Date)
   return `${p.short}: ${spoken(p.status || "no status yet", 200)} ${needs.length ? `${needs.length} ${needs.length === 1 ? "thing needs" : "things need"} you, first: ${name(needs[0])}.` : "Nothing there needs you."}${next ? ` Next date: ${next.label}, ${day(next.date)}.` : ""}`;
 }
 
+const gap = (state: State) => state.screen ? "\n" : " ";
+const SO_FAR: Record<string, string> = { doing: "is being worked on", todo: "hasn't started yet" };
+// "What does building need", "why is the snow app stuck", "what are the questions": the job's own words, never a guess.
+function aboutJobs(jobs: Job[], state: State, said: string, now: Date): string | null {
+  const ask = askedAbout(said);
+  if (!ask) return null;
+  const e = ask.about ? who(ask.about) : undefined, pointing = /^(it|that|this|that one|this one)$/.test(ask.about), fresh = jobs.filter((j) => onZara(j) && now.getTime() - Date.parse(j.updated_at) < 3600_000);
+  let found = !ask.about ? jobs.filter(onZara) : e ? jobs.filter((j) => workerOf(j) === e) : pick(ask.about, jobs, state);
+  if (pointing && !found.length) found = fresh; // Jarvis's last alerts
+  if (!found.length && ask.about) return e ? `Nothing on your hub is with ${e.n} right now.` : null; // not about a job, so the AI may know
+  let on = found.filter((j) => ask.kind === "stuck" ? j.status === "blocked" : ask.kind === "questions" ? j.status === "blocked" || j.kind === "item" : onZara(j));
+  if (ask.kind === "questions" && !ask.about) {
+    const items = jobs.filter((j) => j.kind === "item");
+    if (!on.length) return items.length ? `${items.length === 1 ? "One question is" : `${items.length} questions are`} waiting on your hub. Say "go through my hub" to answer them.` : "No job has a question for you right now.";
+  }
+  if (!on.length && ask.kind !== "need") { on = found.filter(onZara); if (on.length) return `Nothing there is stuck. ${tell(on, state)}`; }
+  if (!on.length) return ask.about ? `${listed(found.slice(0, 3).map((j) => `${name(j)} ${SO_FAR[j.status] ?? "is open"}`))}. Nothing there is waiting for your OK.` : "No job needs a decision from you right now.";
+  return tell(on, state, ask.kind === "questions");
+}
+function tell(on: Job[], state: State, all = false): string {
+  const now = on.slice(0, 3), sep = state.screen ? "\n\n" : " ";
+  state.list = now.map(({ kind, id }) => ({ kind, id })); state.focus = on.length === 1 ? state.list[0] : undefined; state.asked = undefined;
+  if (on.length === 1 && onZara(on[0])) state.asked = { verb: on[0].status === "blocked" ? "reply" : "yes", of: state.list };
+  const each = now.map((j) => `${end(name(j))}${gap(state)}${j.kind === "item" ? "" : decision(j, !!state.screen, all)}${on.length > 1 && onZara(j) && state.screen ? "\n" + howToReply(j) : ""}`.trim());
+  return `${on.length > 1 ? `${on.length} jobs need you.${sep}` : ""}${each.join(sep)}${on.length > 3 ? `${sep}And ${on.length - 3} more on your hub.` : ""}${state.asked?.verb === "yes" ? `${gap(state)}Do you approve it?` : state.asked && openQuestions(on[0]).length ? `${gap(state)}${all && openQuestions(on[0]).length > 1 ? "Answer them one at a time, or together like: 1. yes 2. no" : "What's your answer?"}` : ""}`;
+}
+
+// "1. my teacher 2. yes" answers two questions at once. Anything else answers the next one, word for word.
+function readAnswers(job: Job, said: string): { n: number; words: string }[] {
+  const open = openQuestions(job), each = [...said.matchAll(/(?:^|[\s,;])(\d{1,2})[.):]\s*(.+?)(?=[\s,;]+\d{1,2}[.):]\s|$)/gs)].map((m) => ({ n: +m[1], words: m[2] }));
+  if (each.length && /^\s*\d/.test(said) && each.every((a) => open.some((q) => q.n === a.n)) && new Set(each.map((a) => a.n)).size === each.length) return each;
+  return [{ n: open[0]?.n ?? 1, words: said }];
+}
+// Zara's answer to a stuck job. The last answer unsticks it.
+async function reply(store: Store, state: State, job: Job, said: string, now: Date): Promise<string> {
+  const ref = { kind: job.kind, id: job.id }, answers = readAnswers(job, said), on = now.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
+  const { patch, left } = withAnswers(job, answers, on), at = await store.changeJob(ref, patch, job.updated_at, `answered "${name(job)}"`);
+  if (!at) return "That changed a moment ago, so I didn't save your answer. Ask me what it needs again.";
+  state.undo = { ...ref, title: name(job), before: { details: job.details, result: job.result, status: job.status }, at };
+  state.focus = ref;
+  const saved = answers.length > 1 ? `Saved ${answers.length} answers.` : `Saved: "${answers[0].words.trim()}".`;
+  if (left.length) { state.asked = { verb: "reply", of: [ref] }; return `${saved}${gap(state)}${askNext({ ...job, ...patch } as Job, !!state.screen)}`; }
+  const e = workerOf(job);
+  return `${saved}${gap(state)}${name(job)} isn't stuck any more. ${await store.teamPaused() ? `It won't start by itself: open Zara's Company and type go to ${e?.n ?? "the team"}.` : "The team picks it up at its next run."}`;
+}
+// A plain text can be the answer to what Jarvis just asked, but not when it is a question, a command or small talk.
+const NOT_AN_ANSWER = /^(what|why|how|who|where|which|undo|read|brief|help me|add|put|remember|save|open|give|tell|ask|prompt|move|mark|set|approve|drop|go through|check in|start|turn|play|send|good (morning|night))\b|^(yes|no|change|answer) (?:number |job )?#?\d+\b|^(hi|hey|hello|thanks|thank you|ty|lol|cool|nice|great|wow|bye|hmm+|wait)\b[^:]{0,15}$/i;
+
 // ---------- doing something to one job ----------
 async function act(store: Store, state: State, verb: Verb, job: Job, extra = "", now = new Date()): Promise<string> {
   const ref = { kind: job.kind, id: job.id }, item = job.kind === "item", approval = job.status === "needs_approval";
@@ -108,22 +159,27 @@ async function act(store: Store, state: State, verb: Verb, job: Job, extra = "",
     state.undo = { ...ref, title: name(job), before: Object.fromEntries(Object.keys(patch).map((k) => [k, k === "answer" ? "" : k === "approve" ? null : job[k as keyof Job]])), at };
     return said;
   };
+  if (verb === "read" && onZara(job)) {
+    state.asked = { verb: approval ? "yes" : "reply", of: [ref] };
+    return `${end(name(job))}${gap(state)}${decision(job, !!state.screen)}${approval ? `${gap(state)}Do you approve it?` : openQuestions(job).length ? `${gap(state)}What's your answer?` : ""}`;
+  }
   if (verb === "read") {
     const text = spoken(job.result || job.details.replace(/^For: .*\n+/, ""), 300);
     const about = `${end(name(job))}${job.due ? ` Due ${day(job.due)}.` : ""}${text ? ` ${text}` : ""}`;
-    if (approval) { state.asked = { verb: "yes", of: [ref] }; return `${about} Do you approve it?`; }
     if (item && /\?|^(decide|pick|choose|name|find out)\b/i.test(job.title)) { state.asked = { verb: "answer", of: [ref] }; return `${about} What's your answer?`; }
     return about;
   }
   if (verb === "move") return item ? "That one has no due date." : await save({ due: extra }, `moved "${name(job)}" to ${extra}`, `Moved ${name(job)} to ${day(extra)}.`);
   if (verb === "yes" || verb === "no" || (verb === "change" && !item)) {
     if (item && verb === "yes" && /^approve\b/i.test(job.title)) return await answered(store, state, job, "Approved", { approve: true });
+    if (job.status === "blocked") return verb === "change" && extra ? await reply(store, state, job, extra, now) : await act(store, state, "read", job);
     if (!approval) return verb === "no" ? `${name(job)} isn't waiting for a yes or no.` : `${name(job)} isn't waiting for your OK. Say "mark it done" if it's finished.`;
     if (verb === "change" && !extra) { state.asked = { verb, of: [ref] }; return `What should change in ${name(job)}?`; }
     const said = await answerJob(store, job.id, extra || verb, verb as "yes" | "no" | "change"), after = await store.getJob(ref);
     state.undo = after && after.updated_at !== job.updated_at ? { ...ref, title: name(job), before: { status: job.status, details: job.details, result: job.result }, at: after.updated_at } : undefined;
     return said;
   }
+  if (verb === "reply" || (verb === "answer" && job.status === "blocked" && !item)) return extra ? await reply(store, state, job, extra, now) : await act(store, state, "read", job);
   if (verb === "answer" || verb === "change") {
     if (!item) return `${name(job)} is a job, not a question.`;
     if (!extra) { state.asked = { verb: "answer", of: [ref] }; return `${end(name(job))} What's your answer?`; }
@@ -157,14 +213,15 @@ function nextStep(jobs: Job[], state: State): string {
   let job: Job | undefined;
   while (!job && state.walk?.length) { const ref = state.walk.shift()!; job = jobs.find((j) => j.kind === ref.kind && j.id === ref.id); }
   if (!job) { state.walk = undefined; return "That's everything on your hub."; }
-  const ref = state.focus = { kind: job.kind, id: job.id }, text = spoken(job.result || job.details, 300);
+  const ref = state.focus = { kind: job.kind, id: job.id }, text = onZara(job) ? decision(job, !!state.screen) : spoken(job.result || job.details, 300);
   state.asked = { verb: "walk", of: [ref] };
-  const ask = job.status === "needs_approval" ? "Yes, no, change or skip?" : job.kind === "task" ? "Is it done, or skip?" : /^approve\b/i.test(job.title) ? "Yes, or skip?" : "What's your answer, or skip?";
+  const ask = job.status === "needs_approval" ? "Yes, no, change or skip?" : asksZara(job) ? "What's your answer, or skip?" : job.kind === "task" ? "Is it done, or skip?" : /^approve\b/i.test(job.title) ? "Yes, or skip?" : "What's your answer, or skip?";
   return `${end(name(job))}${job.due ? ` Due ${day(job.due)}.` : ""}${text ? ` ${text}` : ""} ${ask}`;
 }
 async function walkAnswer(store: Store, state: State, job: Job, text: string): Promise<string> {
   const decision = readDecision(text), approval = job.status === "needs_approval";
   if (/^(skip( it| this| that)?|next( one)?|later|not now|not yet|pass)$/i.test(text)) return "Skipped.";
+  if (asksZara(job)) return await reply(store, state, job, text, new Date());
   if (approval) {
     if (/^change( it| that)?$/i.test(text)) return await act(store, state, "change", job);
     return await act(store, state, /^approve( it)?$/i.test(text) ? "yes" : decision, job, decision === "change" ? text.replace(/^change( it| that)?[\s:,]+(to )?/i, "") : "");
@@ -266,14 +323,16 @@ const ANOTHER_QUESTION = /^(what|how|who|when|where|why|is|are|can|could|do|does
 
 export async function hubCommand(store: Store, chat: Chat | null, device: string, said: string, now: Date): Promise<Answer | null> {
   const text = said.trim().replace(/[\s.!?]+$/, ""), saved = await store.state(device);
-  const state: State = saved.at && now.getTime() - saved.at < REMEMBER ? saved : {};
+  const age = now.getTime() - (saved.at ?? 0), asking = saved.asked?.verb === "reply" && age < ANSWER_WITHIN;
+  const state: State = age < REMEMBER ? saved : asking ? { asked: saved.asked, focus: saved.focus } : {};
+  state.screen = ["imessage", "telegram", "hub"].includes(device);
   const before = JSON.stringify(state);
-  const answer = await understand(store, chat, state, text, now);
+  const answer = await understand(store, chat, state, text, now, /\?\s*$/.test(said));
   if (answer || JSON.stringify(state) !== before) await store.saveState(device, { ...state, at: now.getTime() });
   return typeof answer === "string" ? { answer, used: "none" } : answer;
 }
 
-async function understand(store: Store, chat: Chat | null, state: State, text: string, now: Date): Promise<string | Answer | null> {
+async function understand(store: Store, chat: Chat | null, state: State, text: string, now: Date, question: boolean): Promise<string | Answer | null> {
   let m;
   const { asked } = state;
   if ((asked || state.draft) && NEVER_MIND.test(text)) { const draft = state.draft; state.asked = state.draft = state.walk = undefined; return draft ? "Okay, I threw that prompt away." : "Okay, I left it alone."; }
@@ -300,10 +359,16 @@ async function understand(store: Store, chat: Chat | null, state: State, text: s
       const decision = readDecision(text);
       if (decision === "yes" || /^approve( it)?$/i.test(text)) return await act(store, state, "yes", of[0]);
       if (/^(no|nope|nah|not yet|not now|later)$/i.test(text)) return "Okay, I left it waiting. Say drop it if you don't want it.";
+    } else if (of.length === 1 && asked.verb === "reply") {
+      if (/^(skip( it| this| that)?|next( one)?|later|not now|not yet|pass|i don'?t know|idk)$/i.test(text)) return await onward("Okay, I left that question open.");
+      if (!question && !NOT_AN_ANSWER.test(text) && !/^(job |number |#)?\d+ ?[:.,)-]/i.test(text) && of[0].status === "blocked" && !askedAbout(text)) return await onward(await reply(store, state, of[0], text, now));
+      state.asked = asked; // Zara asked something first, so the question stays open
     } else if (of.length === 1 && !ANOTHER_QUESTION.test(text)) return await onward(await act(store, state, asked.verb, of[0], text, now));
     if (walk) state.walk = undefined; // Zara moved on to something else
   }
 
+  const real = aboutJobs(jobs, state, text, now);
+  if (real) return real;
   if (/^(undo|undo (that|it)|take (that|it) back|put (that|it) back)$/i.test(text)) return await undo(store, state);
   if (/^(what'?s|what is|show me what'?s) (next|up next|waiting( on me)?|on my (list|plate|hub))\b|^what needs (me|my ok(ay)?)\b|^what do i (need|have) to (do|approve)( next| today)?$/i.test(text)) return whatsWaiting(jobs, state);
   if (/^(?:let'?s )?(?:go|walk|run|take)(?: me)? through (?:my |the |them|it|everything)(?: ?(?:hub|list|jobs|approvals|tasks|all))?(?: one (?:by one|at a time))?$/i.test(text)) {
@@ -316,7 +381,19 @@ async function understand(store: Store, chat: Chat | null, state: State, text: s
 
   if ((m = text.match(/^(yes|no|approve|drop)(?: (?:number|job|#))? ?#?(\d+)$/i))) {
     const verb = /^(yes|approve)$/i.test(m[1]) ? "yes" : "no", job = jobs.find((j) => j.kind === "task" && j.id === +m![2]);
+    if (job?.status === "blocked" && /^(yes|no)$/i.test(m[1])) return await reply(store, state, job, m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), now);
     return job ? await act(store, state, verb, job) : "That job isn't waiting on you any more.";
+  }
+  if ((m = text.match(/^(?:job |number |#)?(\d+) ?[:.,)-]+ ?(.+)$/is) ?? text.match(/^(?:job |number |#)(\d+) (.+)$/is))) { // "11: my teacher"
+    const job = jobs.find((j) => j.kind === "task" && j.id === +m![1]), only = jobs.filter((j) => asksZara(j) && (!asked?.of || asked.of.some((r) => r.id === j.id)));
+    if (job?.status === "blocked") return await reply(store, state, job, m[2], now);
+    if (job?.status === "needs_approval") return await act(store, state, readDecision(m[2]), job, readDecision(m[2]) === "change" ? m[2].replace(/^change( it)?[\s:,]+(to )?/i, "") : "");
+    if (only.length === 1 && openQuestions(only[0]).some((q) => q.n === +m![1])) return await reply(store, state, only[0], text, now); // "1. my teacher"
+  }
+  const fresh = state.screen ? jobs.filter((j) => onZara(j) && now.getTime() - Date.parse(j.updated_at) < ANSWER_WITHIN) : []; // what Jarvis just texted about
+  if (fresh.length && !state.asked && !state.focus && ["yes", "no"].includes(readDecision(text))) {
+    if (fresh.length > 1) return `Which one? ${tell(fresh, state)}`;
+    return fresh[0].status === "blocked" ? await reply(store, state, fresh[0], text, now) : await act(store, state, readDecision(text) as Verb, fresh[0]);
   }
   if ((m = text.match(new RegExp(`^(?:what(?:'s| is|s)|how(?:'s| is|s)) ${CALLED}(?: (?:working on|doing|up to|going))?(?: (?:right )?now)?$`, "i")))) { const e = who(m[1]); if (e) return await employeeStatus(store, state, e, jobs); }
   if ((m = text.match(/^(?:ask|tell|have|get|give|prompt|message) (.+)$/is))) { const to = whoFirst(m[1]); if (to && to.job.length > 3) return await giveEmployee(store, to.e, to.job); }
@@ -331,6 +408,8 @@ async function understand(store: Store, chat: Chat | null, state: State, text: s
     if (r) return r;
   }
   if ((m = text.match(new RegExp(`^(?:how's|how is|how are|what's happening with|what's going on with|status of|update on|update me on) ${WHAT}(?: project)?(?: going| doing)?$`, "i")))) return await projectStatus(store, m[1], jobs, now);
+  const asking = fresh.filter(asksZara);
+  if (asking.length === 1 && !state.asked && !question && !NOT_AN_ANSWER.test(text)) return await reply(store, state, asking[0], text, now);
   return null;
 }
 
@@ -365,6 +444,6 @@ export const HUB_TOOLS = [
   { name: "project_status", description: "How one of Zara's projects is going, by its name.", schema: one("project", "The project's name"), run: async (s: Store, a: Record<string, string>) => await projectStatus(s, a.project, await s.jobs(), new Date()) ?? `No project called that. Projects: ${(await s.projects()).map((p) => p.short).join(", ")}.` },
   { name: "read_job", description: "Read one job or question on Zara's hub, by words from its title.", schema: one("title", "Words from its title"), run: async (s: Store, a: Record<string, string>) => {
     const found = pick(a.title, await s.jobs(), {});
-    return found.length ? found.slice(0, 3).map((j) => `${name(j)} (${j.status}${j.due ? `, due ${j.due}` : ""}): ${spoken(j.result || j.details, 600)}`).join("\n") : "Nothing on the hub matches that.";
+    return found.length ? found.slice(0, 3).map((j) => `${name(j)} (${j.status}${j.due ? `, due ${j.due}` : ""}): ${onZara(j) ? decision(j, false) : ""} Notes: ${spoken(j.result || j.details, 600)}`).join("\n") : "Nothing on the hub matches that.";
   } },
 ];
