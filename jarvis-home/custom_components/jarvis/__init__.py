@@ -6,7 +6,7 @@ import asyncio
 import logging
 
 import aiohttp
-from homeassistant.components import tts
+from homeassistant.components.tts import generate_media_source_id
 from homeassistant.const import Platform
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -77,7 +77,7 @@ class Brain:
     def as_sound(self, words):
         """The words as a sound link. Home Assistant converts links to the sound the Echo can play, but sends plain words as MP3, which the Echo turns into noise."""
         voice = next((e.entity_id for e in er.async_get(self.hass).entities.values() if e.domain == "tts" and e.platform == DOMAIN), None)
-        return {"media_id": tts.generate_media_source_id(self.hass, words, engine=voice)} if voice else {"message": words}
+        return {"media_id": generate_media_source_id(self.hass, words, engine=voice)} if voice else {"message": words}
 
     def home(self, path, body=None):
         """What room.py asks of Home Assistant. Runs in a worker thread."""
