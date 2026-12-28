@@ -4,3 +4,6 @@ verify_jwt = false
 # The Content page's numbers. TikTok's sign-in comes back here without a hub login, so this one checks for itself too.
 [functions.content]
 verify_jwt = false
+# The School page. It checks for Zara's login or the database's own key itself.
+[functions.school]
+verify_jwt = false

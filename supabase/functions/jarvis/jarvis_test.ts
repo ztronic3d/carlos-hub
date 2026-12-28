@@ -866,7 +866,7 @@ Deno.test("the quiet one hears nothing and does nothing", async () => {
 
 Deno.test("hub pages on the TV by voice", async () => {
   for (const [said, page] of Object.entries({ "show my projects": "projects", "Switch to the content tab.": "content", "open my projects on the TV": "projects", "go to the calendar page in my hub": "cal", "show me today on my T.V.": "today",
-    "pull up the AI team": "ai", "switch tabs to content": "content", "next tab": "next", "go to the previous page on my hub": "back", "show the Jarvis page": "jarvis", "open the to buy page": "buy",
+    "pull up the AI team": "ai", "switch tabs to content": "content", "next tab": "next", "go to the previous page on my hub": "back", "show the Jarvis page": "jarvis", "open the to buy page": "buy", "show my school page": "school",
     "They're my projects.": "projects", "My calendar": "cal",
     "scroll down": "down", "Scroll down a little more, please.": "down", "keep scrolling": "down", "page up": "up", "scroll back up on the TV": "up", "go to the top": "top", "scroll all the way to the bottom of the page": "bottom" })) assertEquals(hubPage(said)?.page, page, said);
   for (const s of ["open calendar", "show me my list", "show yourself", "show me Jarvis", "open Netflix on the TV", "open Spotify", "next", "go home", "what's next", "show me a recipe", "open my hub", "show my shopping list", "my shopping list", "what are my projects", "they're my friends", "my projects are late", "turn it down", "turn the volume up", "volume down", "go up to bed", "go down the list"]) assertEquals(hubPage(s), null, s);
