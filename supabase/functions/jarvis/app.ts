@@ -1,6 +1,7 @@
 // The web address every device talks to. Each device has its own key; the database keeps only a hash of it.
 //   POST /ask       laptops: {"text": "..."} or {"audio": "<base64 wav>"}
 //                   and Home Assistant, for the Echo ("echo")
+//   POST /wake      a device heard "Hey Jarvis" and is listening. With "woke" in /ask or /hear, only the device that heard Zara best answers (who.ts)
 //   POST /hear      the Echo's ears: {"audio": "<base64 wav>"} gives {"heard": "..."}
 //   POST /say       the Echo's voice: {"text": "..."} gives {"audio": "<base64>", "type": "mp3" or "wav"}
 //   POST /news      Home Assistant asks every minute if the Echo has something to say first: gives {"say": "...", "again": seconds}
@@ -17,6 +18,7 @@ import { bigThing, callZara, duringCall, mayCallNow } from "./calls.ts";
 import { morningCheckIn } from "./checkin.ts";
 import { news as speakFirst } from "./news.ts";
 import { type Fetched, seeFiles, type Sight } from "./sight.ts";
+import { LISTENERS, myTurn, readWoke, woke } from "./who.ts";
 import { type Chat, runTool, type Store, think, TOOLS } from "./brain.ts";
 
 export type Deps = {
@@ -198,7 +200,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (route === "telegram") return telegram(req, deps);
   if (route === "imessage") return imessage(req, deps);
   const bearer = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1] ?? null;
-  const names = route === "ask" ? ["laptop", "hp", "echo"] : ["say", "hear", "news"].includes(route ?? "") ? ["echo"] : route === "mcp" ? ["muse"] : ["notify", "connect", "checkin"].includes(route ?? "") ? ["notify"] : [];
+  const names = ["ask", "wake"].includes(route ?? "") ? LISTENERS : ["say", "hear", "news"].includes(route ?? "") ? ["echo"] : route === "mcp" ? ["muse"] : ["notify", "connect", "checkin"].includes(route ?? "") ? ["notify"] : [];
   const device = await whichDevice(deps, bearer, names);
   if (!device) return json({ error: "Wrong key" }, 401);
 
@@ -209,16 +211,27 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
 
   if (route === "mcp") return mcp(deps, body);
 
+  if (route === "wake") {
+    await woke(deps.store, device);
+    return json({ ok: true });
+  }
+  const heardWake = readWoke(body?.woke);
+
   if (route === "ask") {
     let said = typeof body?.text === "string" ? body.text : "";
     if (!said && typeof body?.audio === "string") {
       if (!deps.hear) return json({ heard: "", answer: "My hearing isn't connected yet. Type to me instead." });
       said = await deps.hear(body.audio);
+      if (heardWake && !(await myTurn(deps.store, device, heardWake, said))) return json({ heard: "", answer: "", quiet: true });
     }
     return json({ heard: said, ...(await think(deps.store, deps.chat, device, said)) });
   }
 
-  if (route === "hear") return deps.hear ? json({ heard: typeof body?.audio === "string" ? await deps.hear(body.audio) : "" }) : json({ error: "No hearing connected" }, 409);
+  if (route === "hear") {
+    if (!deps.hear) return json({ error: "No hearing connected" }, 409);
+    const said = typeof body?.audio === "string" ? await deps.hear(body.audio) : "";
+    return json(!heardWake || (await myTurn(deps.store, device, heardWake, said)) ? { heard: said } : { heard: "", quiet: true });
+  }
 
   if (route === "say") {
     const text = typeof body?.text === "string" ? body.text.trim().slice(0, 1500) : "";

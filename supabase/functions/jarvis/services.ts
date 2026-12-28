@@ -66,6 +66,12 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
     saveState: async (device, state) => { await must(db.from("jarvis_settings").upsert({ name: "talk_" + device, value: JSON.stringify(state) })); },
     setting: async (name) => (await must(db.from("jarvis_settings").select("value").eq("name", name).maybeSingle())).data?.value ?? null,
     saveSetting: async (name, value) => { await must(db.from("jarvis_settings").upsert({ name, value })); },
+    swapSetting: async (name, old, value) => {
+      if (old !== null) return (await must(db.from("jarvis_settings").update({ value }).eq("name", name).eq("value", old).select("name"))).data.length > 0;
+      const { error } = await db.from("jarvis_settings").insert({ name, value });
+      if (error && error.code !== "23505") throw new Error("Database: " + error.message);
+      return !error;
+    },
     openTasks: async () => (await must(db.from("tasks").select("id,title,status,assigned_to,due").neq("status", "done").neq("id", 1).order("id"))).data as Task[], // task 1 is a note to the AIs
     addTask: async (task) => (await must(db.from("tasks").insert(task).select("id").single())).data.id,
     remember: async (fact) => { await must(db.from("jarvis_memory").insert({ fact })); },

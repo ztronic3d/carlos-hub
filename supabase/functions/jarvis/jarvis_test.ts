@@ -3,6 +3,7 @@ import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
+import { type Clock, myTurn, readWoke, woke } from "./who.ts";
 import { cloudflare, groqFirst, photon, supabaseStore, telegram, claudeTask, textZara, twilio } from "./services.ts";
 import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, think, type Turn } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
@@ -38,6 +39,7 @@ function fakeStore(tasks: Partial<Job>[] = [], usedToday = 0, paused = false) {
     saveState: (d, s) => { states[d] = structuredClone(s); return Promise.resolve(); },
     setting: (n) => Promise.resolve(settings[n] ?? null),
     saveSetting: (n, v) => { settings[n] = v; return Promise.resolve(); },
+    swapSetting: (n, old, v) => { const ok = (settings[n] ?? null) === old; if (ok) settings[n] = v; return Promise.resolve(ok); },
     openTasks: () => Promise.resolve(all.filter((j) => j.kind === "task" && j.status !== "done")),
     addTask: (t) => Promise.resolve(added.push(t)),
     remember: (f) => { facts.push(f); return Promise.resolve(); },
@@ -809,4 +811,54 @@ Deno.test("Groq answers first, never sees Zara's saved facts, and the backup ste
     for (const bad of [() => new Response("", { status: 429 }), () => new Response("", { status: 401 }), () => Response.json({ choices: [{ message: { content: "" } }] })]) { groq = bad; assertEquals(await ask("why is the sea salty", 60), "From the backup."); }
     assert(sent.every((s) => !/Robin|locker/.test(s)));
   } finally { globalThis.fetch = real; }
+});
+
+Deno.test("the Echo and the laptop both listen, and exactly one answers", async () => {
+  // a pretend clock that lets both devices run side by side
+  const world = () => {
+    let t = 1_000_000; const sleepers: [number, () => void][] = [];
+    const clock: Clock = { now: () => t, sleep: (ms) => new Promise((r) => { sleepers.push([t + ms, () => r()]); }) };
+    const until = async <T>(work: Promise<T>) => {
+      let over = false; work.finally(() => over = true);
+      while (!over) {
+        await new Promise((r) => setTimeout(r, 0));
+        if (!over && sleepers.length) { sleepers.sort((a, b) => a[0] - b[0]); const [at, go] = sleepers.shift()!; t = Math.max(t, at); go(); }
+      }
+      return await work;
+    };
+    return { clock, until, store: fakeStore().store, now: () => t, go: (ms: number) => t += ms };
+  };
+  // each: [when it stops listening, how clearly it heard, what it heard]
+  const race = async (laptop: [number, number, string], echo: [number, number, string], w = world()) => {
+    await woke(w.store, "laptop", w.clock); w.go(400); await woke(w.store, "echo", w.clock);
+    const start = w.now();
+    const one = async (d: string, [after, level, said]: [number, number, string], since: number) => { await w.clock.sleep(after); return await myTurn(w.store, d, { ago: w.clock.now() - since, level }, said, w.clock); };
+    return await w.until(Promise.all([one("laptop", laptop, start - 400), one("echo", echo, start)]));
+  };
+  assertEquals(await race([3000, 30, "what's next"], [2500, 20, "what's next"]), [true, false]);
+  assertEquals(await race([3000, 20, "what's next"], [2500, 30, "what's next"]), [false, true]);
+  assertEquals(await race([3000, 25, "what's next"], [3000, 25, "what's next"]), [true, false]); // a tie
+  assertEquals(await race([3000, 10, "open Spotify"], [2500, 30, "Open Spotify."]), [true, false]); // only the laptop has apps
+  assertEquals(await race([3000, 10, "open Netflix on the TV"], [2500, 30, "open Netflix on the TV"]), [false, true]);
+  assertEquals(await race([3000, 40, ""], [2500, 20, "turn off the lamp"]), [false, true]); // heard only noise
+  assertEquals(await race([9000, 40, "turn off the lamp"], [2500, 20, "turn off the lamp"]), [false, true]); // too late: the Echo already did it
+  const w = world(); // the Echo leans on its tilt
+  await w.store.saveSetting("wake_tilt", "15");
+  assertEquals(await race([3000, 30, "what's next"], [2500, 20, "what's next"], w), [false, true]);
+  w.go(20_000); // later, alone: no waiting
+  await woke(w.store, "laptop", w.clock); w.go(3000);
+  const before = w.now();
+  assertEquals([await myTurn(w.store, "laptop", { ago: 3000, level: 5 }, "what's next", w.clock), w.now()], [true, before]);
+  assertEquals([readWoke(undefined), readWoke({ ago: "1", level: 2 }), readWoke({ ago: 5, level: 2 })], [null, null, { ago: 5, level: 2 }]);
+});
+
+Deno.test("the quiet one hears nothing and does nothing", async () => {
+  const f = fakeStore(), d = await deps({ store: f.store, hear: () => Promise.resolve("add a task: film clip two") });
+  assertEquals((await handle(post("wake", {}), d)).status, 200);
+  await f.store.saveSetting("wake_echo", JSON.stringify({ at: Date.now(), level: 50 }));
+  const said = () => handle(post("ask", { audio: "UklGRg==", woke: { ago: 0, level: 20 } }), d).then((r) => r.json());
+  assertEquals(await said(), { heard: "", answer: "", quiet: true });
+  assertEquals([f.added.length, f.turns.length], [0, 0]);
+  await f.store.saveSetting("wake_echo", JSON.stringify({ at: Date.now(), level: 10 }));
+  assertEquals((await said()).answer, "Added to your list: Film clip two.");
 });

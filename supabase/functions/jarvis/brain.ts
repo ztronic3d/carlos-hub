@@ -39,6 +39,7 @@ export interface Store {
   saveState(device: string, state: State): Promise<void>;
   setting(name: string): Promise<string | null>;
   saveSetting(name: string, value: string): Promise<void>;
+  swapSetting(name: string, old: string | null, value: string): Promise<boolean>; // false if someone else changed it first
   decide(id: number, decision: "yes" | "no" | "change", words: string): Promise<string | null>;
 }
 
@@ -54,7 +55,8 @@ export const DAILY_FREE_ANSWERS = 80;
 export const dailyAnswers = (chat: Chat | null) => chat?.outside ? 130 : DAILY_FREE_ANSWERS; // Groq has its own free allowance
 const PRIVATE_FOR = 10 * 60_000; // as long as recentTurns goes back
 export const FREE_USED_UP = "I've used today's free answers. Your hub, tasks, ideas and room still work.";
-const TEXTS = ["imessage", "telegram"], LAPTOPS = ["laptop", "hp"], IN_THE_ROOM = [...LAPTOPS, "echo"];
+export const LAPTOPS = ["laptop", "hp"];
+const TEXTS = ["imessage", "telegram"], IN_THE_ROOM = [...LAPTOPS, "echo"];
 const NAMES_CLAUDE = /\b(claude|cloud|the team|my team|ai team)\b/i; // speech-to-text often hears "cloud"
 
 const WANTS_TASK = /\b(add|put|task|to-?do|list|remind|reminder|note|don't (?:let me )?forget)\b/i;
@@ -193,9 +195,13 @@ export function roomCommand(said: string): Room | string | null {
   return { do: on as "on" | "off", what: names };
 }
 
+// Jarvis can hear the end of someone else's sentence first: only what comes after the last "hey Jarvis" was meant for him.
+const clean = (said: string) => said.trim().replace(/^.*\bhey,? jarvis\b[\s,.!?]*(?=\w)/is, "").replace(/^(hey,? |ok,? |okay,? )?jarvis\b[\s,.!?]*/i, "").replace(/^(hey|hi|hello|yo|ok|okay|so)\b[\s,.!]*/i, "").replace(/^(please|can you|could you)\s+/i, "");
+const OPEN = /^open (?:up )?(?:my |the )?([\w .'-]{2,40}?)\W*$/i;
+export const needsLaptop = (said: string) => OPEN.test(clean(said)) && !roomCommand(clean(said)); // apps and pages open there only
+
 async function fixedCommand(store: Store, chat: Chat | null, device: string, said: string, now: Date): Promise<Answer | null> {
-  // Jarvis can hear the end of someone else's sentence first: only what comes after the last "hey Jarvis" was meant for him.
-  const text = said.trim().replace(/^.*\bhey,? jarvis\b[\s,.!?]*(?=\w)/is, "").replace(/^(hey,? |ok,? |okay,? )?jarvis\b[\s,.!?]*/i, "").replace(/^(hey|hi|hello|yo|ok|okay|so)\b[\s,.!]*/i, "").replace(/^(please|can you|could you)\s+/i, "");
+  const text = clean(said);
   const free = (answer: string, open?: string): Answer => ({ answer, used: "none", open });
   let m;
   if (!text) return free("Yes?"); // only the name: the laptop hears the question mark and keeps listening
@@ -221,7 +227,7 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   if ((m = text.match(/^(?:add|put)(?: a)?(?: new)? (?:task|to-?do)(?: to)?[\s:,]+(.{3,})$/is) ?? text.match(/^(?:add|put) (.{3,}?) (?:to|on) my (?:to-?do )?list\W*$/is))) return free(await addFromWords(store, m[1], "Zara", now));
   if ((m = text.match(/^(?:save (?:an|this) idea|(?:i have an|new) idea)[\s:,.]+(.{5,})$/is))) return free(await saveIdea(store, m[1], "Zara"));
   if ((m = text.match(/^remember(?: that)?[\s:,]+(.{5,})$/is))) { await store.remember(m[1].trim().slice(0, 500)); await store.saveSetting("private_talk", now.toISOString()); return free("I'll remember that."); }
-  if ((m = text.match(/^open (?:up )?(?:my |the )?([\w .'-]{2,40}?)\W*$/i))) return free(`Opening ${m[1]}.`, m[1].toLowerCase());
+  if ((m = text.match(OPEN))) return free(`Opening ${m[1]}.`, m[1].toLowerCase());
   return null;
 }
 
