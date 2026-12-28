@@ -22,8 +22,8 @@ export async function whatNeedsZara(store: Store, now: Date, texting: boolean): 
   const today = clock(now).date, tomorrow = clock(new Date(now.getTime() + 86_400_000)).date;
   const [jobs, paused] = await Promise.all([store.jobs(), store.teamPaused()]);
   const stuck = jobs.filter((j) => j.kind === "task" && j.status === "blocked");
-  // While the team is paused, its finished work and questions wait too: Zara put those projects on hold.
-  const waiting = paused ? [] : jobs.filter((j) => j.kind === "item" || j.status === "needs_approval");
+  // While the team is paused, the questions on the hub wait too. A job that needs an OK always counts.
+  const waiting = jobs.filter((j) => j.status === "needs_approval" || (j.kind === "item" && !paused));
   const due = jobs.filter((j) => j.kind === "task" && j.assigned_to === "Zara" && !["blocked", "needs_approval"].includes(j.status) && !!j.due && j.due <= tomorrow).sort(byDue);
   if (!stuck.length && !waiting.length && !due.length) return null;
   const parts = [];

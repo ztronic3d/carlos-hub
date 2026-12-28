@@ -263,13 +263,13 @@ Deno.test("iPhone Messages: only Zara's own new message is answered, once", asyn
     assertEquals(sent, [["Added to your list: Test.", "answer-pho_msg_aaaaaaaaaa1"], ["I can read texts, photos and PDFs, but not that.", "answer-pho_msg_aaaaaaaaaa5"]]);
     assertEquals(f.added.length, 1);
 
-    // news: Messages by day, Telegram at night or when Photon is down, and nothing if a second phone appears
-    const tg: string[] = [], news = textZara(messages, (t, silent) => { tg.push(t + (silent ? " quietly" : "")); return Promise.resolve(); })!;
-    await news("day"); await news("night", true);
+    // news: Messages, Telegram when Photon is down, and nothing if a second phone appears
+    const tg: string[] = [], news = textZara(messages, (t) => { tg.push(t); return Promise.resolve(); })!;
+    await news("up");
     down = true; await news("down"); down = false;
     phones.push({ handle: "+1777", assignedPhoneNumber: "+1666" });
     await textZara(await photon(db, "photon-key", "https://x"), (t) => { tg.push(t); return Promise.resolve(); })!("two phones");
-    assertEquals([sent.slice(2).map(([t]) => t), tg], [["day"], ["night quietly", "down", "two phones"]]);
+    assertEquals([sent.slice(2).map(([t]) => t), tg], [["up"], ["down", "two phones"]]);
   } finally { globalThis.fetch = realFetch; }
 });
 
@@ -528,9 +528,12 @@ Deno.test("the morning check-in: on time, once a day, only with news, and no nag
   await morningCheckIn(g.store, flaky, new Date("2027-01-11T12:15:00Z")).then(() => assert(false), () => {});
   fail = false;
   assertEquals(await morningCheckIn(g.store, flaky, new Date("2027-01-11T12:30:00Z")), "sent");
-  // while the team is paused, its finished work stays quiet
-  const p = fakeStore([{ title: "Calendar", status: "needs_approval" }, { title: "Team job", due: "2027-01-11" }], 0, true);
-  assertEquals(await morningCheckIn(p.store, () => { throw new Error("must stay quiet"); }, new Date("2027-01-11T12:15:00Z")), "quiet");
+  // while the team is paused, questions wait, but a job that needs an OK is still in it
+  const p = fakeStore([{ title: "Which color?", kind: "item" }, { title: "Team job", due: "2027-01-11" }], 0, true), monday = new Date("2027-01-11T12:15:00Z");
+  assertEquals(await morningCheckIn(p.store, () => { throw new Error("must stay quiet"); }, monday), "quiet");
+  const q = fakeStore([{ title: "Calendar", status: "needs_approval" }, { title: "Which color?", kind: "item" }], 0, true);
+  assertEquals(await morningCheckIn(q.store, (m) => { sent.push(m); return Promise.resolve(); }, monday), "sent");
+  assertMatch(sent.at(-1)!, /Waiting for you: Calendar \(reply "yes \d+" or "no \d+"\)\.$/);
 });
 
 Deno.test("Zara can ask for the check-in, move it and switch it off, without AI", async () => {
@@ -612,7 +615,7 @@ Deno.test("the hub page: only Zara's own login gets answers, also about photos",
   assertEquals([await zara({ email: "zara@x.com", email_confirmed_at: "2026" }), await zara({ email: "zara@x.com" }), await zara({ email: "other@x.com", email_confirmed_at: "2026" }), await zara(null)], [true, false, false, false]);
 });
 
-Deno.test("goodnight sets the room and keeps the Echo quiet, and by day it speaks up once per job", async () => {
+Deno.test("goodnight sets the room and keeps the Echo quiet, and otherwise it speaks up once per job, also late", async () => {
   const noon = new Date("2026-12-28T17:00:00Z"), at = (minutes: number) => new Date(noon.getTime() + minutes * 60_000), job = (title: string, when: Date) => ({ title, status: "needs_approval", updated_at: when.toISOString() });
   const f = fakeStore([job("Old one", at(-300)), job("The poster", at(-1))]);
   assertEquals(await news(f.store, noon), { say: 'Zara, The poster needs your OK. Say "Jarvis, read it" to hear it.', again: 60 });
@@ -632,10 +635,16 @@ Deno.test("goodnight sets the room and keeps the Echo quiet, and by day it speak
   assertEquals((await think(f.store, noAi, "imessage", "goodnight", at(12))).room, undefined);
   assertEquals(await news(f.store, at(13)), { again: 600 });
   const g = fakeStore([job("Late", new Date("2026-12-29T03:00:00Z"))]);
-  assertEquals(await news(g.store, new Date("2026-12-29T03:01:00Z")), { again: 600 }); // 10 PM
-  g.all[0].updated_at = "2026-12-29T13:30:00Z";
-  await think(g.store, noAi, "echo", "goodnight", new Date("2026-12-29T03:02:00Z"));
-  assertMatch((await news(g.store, new Date("2026-12-29T13:31:00Z"))).say!, /Late/); // 8:31 AM, the next morning
+  assertMatch((await news(g.store, new Date("2026-12-29T03:01:00Z"))).say!, /Late needs your OK/); // 10:01 PM: Zara works late
+  g.all.push({ ...g.all[0], id: 60, title: "Stuck one", status: "blocked", updated_at: "2026-12-29T05:30:00Z" });
+  assertMatch((await news(g.store, new Date("2026-12-29T05:31:00Z"))).say!, /Stuck one is stuck/); // 12:31 AM
+  assertMatch((await think(g.store, noAi, "echo", "read it", new Date("2026-12-29T05:32:00Z"))).answer, /Stuck one/);
+  g.all.push({ ...g.all[0], id: 62, title: "Night", updated_at: "2026-12-29T05:40:00Z" });
+  assertEquals(await news(g.store, new Date("2026-12-29T06:01:00Z")), { again: 600 }); // 1:01 AM, without a goodnight
+  await think(g.store, noAi, "echo", "goodnight", new Date("2026-12-29T07:03:00Z"));
+  g.all.push({ ...g.all[0], id: 61, title: "Early", updated_at: "2026-12-29T12:30:00Z" });
+  assertEquals(await news(g.store, new Date("2026-12-29T12:31:00Z")), { again: 600 }); // 7:31 AM, still asleep
+  assertMatch((await news(g.store, new Date("2026-12-29T13:01:00Z"))).say!, /Early/); // 8:01 AM, the next morning
   const h = fakeStore([job("X", noon)]);
   assertMatch((await think(h.store, noAi, "echo", "stop speaking up", noon)).answer, /won't speak first/);
   assertEquals(await news(h.store, at(1)), { again: 600 });

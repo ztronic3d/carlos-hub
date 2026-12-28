@@ -12,7 +12,7 @@
 //   POST /notify    the database calls this when a job needs Zara or is finished: a text, plus a call for big things
 //   POST /checkin   the database asks every 15 minutes if it is time for the morning check-in
 //   POST /call      the phone company, during a call
-import { bigThing, bedtime, callZara, duringCall, mayCallNow } from "./calls.ts";
+import { bigThing, callZara, duringCall, mayCallNow } from "./calls.ts";
 import { morningCheckIn } from "./checkin.ts";
 import { news as speakFirst } from "./news.ts";
 import { type Fetched, seeFiles, type Sight } from "./sight.ts";
@@ -26,7 +26,7 @@ export type Deps = {
   sight: Sight | null; // reads photos and PDFs
   isZara(login: string): Promise<boolean>; // a hub login that belongs to an owner of the hub
   keyHash(device: string): Promise<string | null>;
-  text: ((message: string, silent?: boolean) => Promise<void>) | null;
+  text: ((message: string) => Promise<void>) | null;
   bot: Bot | null; // the Telegram bot
   messages: Messages | null; // iPhone Messages, through Photon
   later(work: Promise<unknown>): void; // finish this after answering
@@ -251,7 +251,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   const news = `${now.title} ${word}.`;
   const how = now.status === "needs_approval" ? `\nReply "yes ${now.id}", "no ${now.id}" or "change ${now.id}: what to change".` : now.status === "blocked" ? "\nOpen your hub to see why." : "";
   const sent = await Promise.allSettled([
-    deps.text?.(news + how, bedtime()),
+    deps.text?.(news + how),
     (async () => {
       if (!finished && deps.phone && bigThing(now) && (await mayCallNow(deps.store))) await callZara(deps, deps.phone, news, now.status === "needs_approval" ? now.id : null);
     })(),

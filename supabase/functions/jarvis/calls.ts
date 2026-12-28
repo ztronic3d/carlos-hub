@@ -15,7 +15,7 @@ export function bigThing(job: { details?: string | null; due?: string | null }, 
   const tomorrow = eastern(new Date(now.getTime() + 24 * 3600_000)).date;
   return /^call zara\b/im.test(job.details ?? "") || (!!job.due && job.due <= tomorrow);
 }
-// Texts from 10 PM to 7 AM arrive without a sound, so they wait for the morning.
+// No calls from 10 PM to 7 AM. Texts come at any hour.
 export const bedtime = (now = new Date()) => { const { hour } = eastern(now); return hour >= 22 || hour < 7; };
 // Never at night, in school hours, or more than a few times a day. Zara still gets the text.
 export async function mayCallNow(store: Store, now = new Date()): Promise<boolean> {

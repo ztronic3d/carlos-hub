@@ -164,10 +164,10 @@ export async function telegram(db: any, token: string, webhook: string): Promise
     if (error) throw new Error("Database: " + error.message);
     return data?.value ?? null;
   };
-  const text = async (text: string, silent = false) => {
+  const text = async (text: string) => {
     const id = await chatId();
     if (!id) return; // not paired yet
-    await api("sendMessage", { chat_id: id, text: text.slice(0, 4000), disable_notification: silent });
+    await api("sendMessage", { chat_id: id, text: text.slice(0, 4000) });
   };
   return {
     bot: {
@@ -266,17 +266,15 @@ export async function photon(db: any, key: string, webhook: string): Promise<Mes
   };
 }
 
-// News goes to iPhone Messages. Telegram gets it when that fails, and at night, because only Telegram can arrive without a sound.
+// News goes to iPhone Messages. at any hour, because Zara works late. Telegram gets it when that fails.
 export function textZara(messages: Pick<Messages, "send"> | null, telegram: Deps["text"]): Deps["text"] {
   if (!messages) return telegram;
-  return async (text, silent = false) => {
-    if (!silent || !telegram) {
-      try { return await messages.send(text); } catch (e) {
-        if (!telegram) throw e;
-        console.error("Messages failed, using Telegram:", (e as Error).message);
-      }
+  return async (text) => {
+    try { return await messages.send(text); } catch (e) {
+      if (!telegram) throw e;
+      console.error("Messages failed, using Telegram:", (e as Error).message);
     }
-    await telegram!(text, silent);
+    await telegram(text);
   };
 }
 
