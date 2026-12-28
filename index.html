@@ -109,7 +109,7 @@ details>summary{cursor:pointer;color:var(--cy);min-height:32px;font-weight:500}d
 .passed{display:flex;gap:18px;align-items:center;justify-content:center;max-width:680px;margin:6px auto 0;min-height:52px}.passed .link{flex:none}
 .lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-top:14px}
 dialog{border:0;color:var(--ink);background-color:rgba(3,16,26,.96);max-width:none;max-height:none}dialog::backdrop{background:rgba(1,4,8,.35)}
-#tell{background-color:#04141F;width:min(660px,100%);margin:auto auto 0;padding:22px 26px}#tell[open]{animation:up .35s cubic-bezier(.2,.8,.2,1)}
+#tell{background-color:#04141F;width:min(660px,100%);margin:auto auto 0;padding:22px 26px}.chat{max-height:38vh;overflow:auto;margin:0 0 14px;display:grid;gap:6px}.chat p{white-space:pre-line}.chat .small{margin-top:8px}#tell [hidden]{display:none}.btn.file{position:relative;overflow:hidden;cursor:pointer}.btn.file input{position:absolute;inset:0;opacity:0;cursor:pointer}.btn.file:focus-within{outline:2px solid var(--cy);outline-offset:2px}#tell[open]{animation:up .35s cubic-bezier(.2,.8,.2,1)}
 #nav{width:100%;height:100%;margin:0;padding:34px clamp(24px,7vw,110px);background:rgba(2,8,15,.94)}#nav[open]{animation:fade .2s}
 #nav .big{display:block;border:0;background:none;font-size:clamp(34px,5.6vh,52px);font-weight:300;line-height:1.2;padding:5px 0;text-align:left;min-height:48px;color:var(--soft)}#nav .big:hover,#nav .big[aria-current]{color:#fff}#nav .big[aria-current]:before{content:"";display:inline-block;width:26px;height:4px;background:#E03A4E;vertical-align:middle;margin-right:14px}
 #nav .cols{display:flex;gap:clamp(40px,9vw,150px);flex-wrap:wrap;margin-top:18px}#nav[open] .big{animation:in .4s calc(var(--i)*45ms) cubic-bezier(.2,.8,.2,1) both}
@@ -195,6 +195,7 @@ UI.tab = sessionStorage.getItem("zh-tab") || "jarvis";      // a fresh visit sta
 // When Zara last had the Jarvis page open on this device, so it can mark what happened since
 let lastSeen = localStorage.getItem("zh-seen") || "";
 let J = {enter:true, live:false, at:null, all:false, pan:"ok", open:new Set(), change:"", drafts:{}, undo:null, tell:{kind:"do",project:"",who:"",due:"",note:""}};   // on-screen state: open folds, half-typed text, last decision
+J.chat = []; J.files = [];                    // the talk with Jarvis on this visit, and photos about to be sent
 let timer = {left:1500,run:false,iv:null};
 const saveUI = () => { sessionStorage.setItem("zh-tab", UI.tab); localStorage.setItem("zh-ui", JSON.stringify({tab:UI.tab,proj:UI.proj,low:UI.low,easy:UI.easy,calm:UI.calm})); };
 
@@ -387,6 +388,7 @@ function labState(){
 const WORK_FRESH_MS = 2*60*60*1000;
 const isWorking = t => t.status==="doing" && Date.now()-new Date(t.updated_at)<WORK_FRESH_MS;
 const aiJobs = () => D.tasks.filter(t=>t.id!==STANDING_NOTE && !isHire(t) && t.assigned_to!==ME);
+const stuckFor = t => { const n=Math.floor((Date.now()-new Date(t.updated_at))/864e5); return n>0?`for ${plural(n,"day","days")}`:"since today"; };
 const plural = (n,one,many) => `${n} ${n===1?one:many}`;
 const andList = a => a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a.at(-1);
 const says = p => [p.needs&&plural(p.needs,"thing needs you","things need you"),p.working&&plural(p.working,"job in progress","jobs in progress"),p.stuck&&plural(p.stuck,"job stuck","jobs stuck"),p.queued&&plural(p.queued,"job waiting","jobs waiting")].filter(Boolean).join(", ")||"quiet";
@@ -404,8 +406,8 @@ function asks(M){
   const yes = (k,act,l) => `<button class="btn y" data-act="${act}" data-k="${k}">${l}</button>`;
   const card = (k,meta,title,text,btns,more="") => ({k, title, html:brief=>`<div class="ask" id="ask-${k}"><p class="small">${meta}</p><h3>${esc(title)}</h3>${text?`<p class="txt ${brief?"clamp":""}">${linkify(text)}</p>${brief&&text.length>150?`<button class="link" data-act="goto" data-k="${k}">Read it all</button>`:""}`:""}<div class="row">${btns}</div>${more}</div>`});
   return [
-    ...[...M.approvals].reverse().map(t=>{ const k="task-"+t.id; return card(k,`${where(t)}, from ${esc(deptOf(t)==="General"||!/^Claude/.test(t.assigned_to)?t.assigned_to:worker(t).n)}`,jobName(t),t.result||"No result was written. Ask for one with Change.",yes(k,"approve","Approve")+change(k,"Change"),
-      J.change===k?`${box(k,"What should change?","Make the captions shorter","Send it back")} <button class="btn" data-act="drop" data-k="${k}">No, drop this job</button>`:""); }),
+    ...[...M.approvals].reverse().map(t=>{ const k="task-"+t.id; return card(k,`${where(t)}, from ${esc(deptOf(t)==="General"||!/^Claude/.test(t.assigned_to)?t.assigned_to:worker(t).n)}`,jobName(t),t.result||"No result was written. Ask for one with Change.",yes(k,"approve","Approve")+(t.result?change("edit-"+t.id,"Edit"):"")+change(k,"Change"),
+      J.change==="edit-"+t.id?`<label class="f" style="margin:14px 0 8px">Make it yours, then approve it<textarea class="field" rows="9" data-draft="edit-${t.id}">${esc(J.drafts["edit-"+t.id]??t.result)}</textarea></label><div class="row"><button class="btn y" data-act="edit-ok" data-k="${k}">Save and approve</button><button class="btn" data-act="edit-save" data-k="${k}">Just save</button></div>`:J.change===k?`${box(k,"What should change?","Make the captions shorter","Send it back")} <button class="btn" data-act="drop" data-k="${k}">No, drop this job</button>`:""); }),
     ...M.mine.map(t=>card("task-"+t.id,`${where(t)}, only you can do this${t.due?", due "+when(t.due):""}`,jobName(t),t.details,yes("task-"+t.id,"did","Done"))),
     ...M.open.map(i=>{ const k="item-"+i.id, ok=/^approve\b/i.test(i.question), q=/\?|^(decide|pick|choose|name|find out)\b/i.test(i.question);
       return card(k,`${where(i)}, asked by ${esc(i.asked_by)}`,i.question,i.notes,
@@ -415,14 +417,14 @@ function asks(M){
 const status = M => { const w=aiJobs().filter(isWorking), who=[...new Set(w.map(t=>worker(t)?.n||t.assigned_to))]; return `${M.waiting?plural(M.waiting,"thing needs you","things need you"):"Nothing needs you"}. ${w.length?`${andList(who)} ${who.length===1?"is":"are"} working`:"No AI is working right now"}.`; };
 
 function jarvis(M){
-  const list=asks(M), work=aiJobs().filter(isWorking), stuck=aiJobs().filter(t=>t.status==="blocked"), next=aiJobs().filter(t=>t.status==="todo"||(t.status==="doing"&&!isWorking(t))).sort(byDue), dl=D.deadlines.find(x=>days(x.date)>=0), lab=labState(), run=nextRun();
+  const list=asks(M), work=aiJobs().filter(isWorking), stuck=aiJobs().filter(t=>t.status==="blocked").sort((a,b)=>a.updated_at<b.updated_at?-1:1), next=aiJobs().filter(t=>t.status==="todo"||(t.status==="doing"&&!isWorking(t))).sort(byDue), dl=D.deadlines.find(x=>days(x.date)>=0), lab=labState(), run=nextRun();
   const isNew = l => lastSeen && l.actor!==ME && l.created_at>lastSeen, fresh=D.log.filter(isNew).length, log=fresh?D.log.filter(isNew):D.log;
   const li = (a,b,x="") => `<div class="li"><span class="${x}">${a}</span><span>${b}</span></div>`;
   const ps=pieces(M), n=ps.length||1;
   const P4 = {
     ok: `<h2><span>Needs your OK</span><span id="ok-n">${M.waiting}</span></h2>${undoBar()}${list[0]?list[0].html(true):"<h3>You're all caught up</h3>"}${list.length>1?`<button class="link" data-tab="ok">See all ${list.length}</button>`:""}`,
     up: `<h2><span>${fresh?"Since you were last here":"Latest"}</span><span>${fresh||""}</span></h2>${log.slice(0,3).map(l=>li(`<span class="clamp" style="-webkit-line-clamp:2">${esc(l.actor)} ${esc(l.note)}</span>`,agoOf(l.created_at))).join("")||"<p>Nothing yet.</p>"}`,
-    wk: `<h2>Working now</h2>${work.slice(0,2).map(t=>`<h3>${esc(jobName(t))}</h3><p class="small">${esc(worker(t)?.n||t.assigned_to)}, ${esc((M.proj(t.project)||{}).short||"Whole life")}</p>${progress(t)}`).join("")||`<h3>No one is working right now</h3>${run?`<p class="small">The team ${run.what} ${run.label}</p>`:""}${next.some(t=>worker(t))?`<p>${startLink("Start the next jobs on my hub")}</p>`:""}`}${stuck.length?`<p class="bad" style="margin-top:8px">Stuck: ${esc(jobName(stuck[0]))}</p>`:""}<button class="link" data-tab="ai">See your team</button>`,
+    wk: `<h2>Working now</h2>${work.slice(0,2).map(t=>`<h3>${esc(jobName(t))}</h3><p class="small">${esc(worker(t)?.n||t.assigned_to)}, ${esc((M.proj(t.project)||{}).short||"Whole life")}</p>${progress(t)}`).join("")||`<h3>No one is working right now</h3>${run?`<p class="small">The team ${run.what} ${run.label}</p>`:""}${next.some(t=>worker(t))?`<p>${startLink("Start the next jobs on my hub")}</p>`:""}`}${stuck.length?`<p class="bad" style="margin-top:8px">Stuck ${stuckFor(stuck[0])}: ${esc(jobName(stuck[0]))}${stuck.length>1?`, and ${stuck.length-1} more`:""}</p>`:""}<button class="link" data-tab="ai">See your team</button>`,
     nx: `<h2>Next</h2>${next.slice(0,2).map(t=>li(esc(jobName(t)),t.due?short(t.due):"")).join("")}${dl?li(esc(dl.label),short(dl.date)):""}${lab?li(esc(lab.text),lab.when,lab.bad?"bad":""):""}${!next.length&&!dl&&!lab?"<p>Nothing is lined up.</p>":""}`};
   const box = k => `<section class="pan ${k==="ok"&&M.waiting?"gold":k==="wk"&&stuck.length?"stuck":""}" data-pan="${k}">${P4[k]}</section>`;
   const tab = (k,l,c) => `<button data-act="pan" data-k="${k}" aria-pressed="${J.pan===k}" class="${k==="ok"&&c?"g":""}">${l}${c?" "+c:""}</button>`;
@@ -462,7 +464,7 @@ function worker(t){
   return named || TEAM.find(e=>!e.shares&&e.d&&(e.d===d||e.also===d)) || TEAM[0];
 }
 const statusName = s => (STATUSES.find(x=>x[0]===s)||[0,s])[1];
-const jobLine = t => `<div class="job"><p>${esc(jobName(t))}</p><p class="small">${isWorking(t)?"Working now":statusName(t.status)}, ${t.status==="done"?dayOf(t.updated_at):t.due?"due "+when(t.due):"no date"}</p>${t.result&&t.status!=="needs_approval"?`<p class="small" style="white-space:pre-line">${linkify(t.result)}</p>`:""}</div>`;
+const jobLine = t => `<div class="job"><p>${esc(jobName(t))}</p><p class="small">${isWorking(t)?"Working now":t.status==="blocked"?"Stuck "+stuckFor(t):statusName(t.status)}, ${t.status==="done"?dayOf(t.updated_at):t.due?"due "+when(t.due):"no date"}</p>${t.result&&t.status!=="needs_approval"?`<p class="small" style="white-space:pre-line">${linkify(t.result)}</p>`:""}</div>`;
 /* Progress is only what the team really ticked off. A job carries a list in its details, and no list means no bar:
      Steps:
      [x] Networking: find 10 places
@@ -521,7 +523,7 @@ async function flyOne(p){
 function ai(M){
   const run=nextRun(), jobs=aiJobs(), moved=passes();
   const team=TEAM.map((e,i)=>{ const ts=jobs.filter(t=>worker(t)===e), open=ts.filter(t=>t.status!=="done"), need=open.filter(t=>t.status==="needs_approval").at(-1), work=open.find(isWorking), stuck=open.find(t=>t.status==="blocked"), now=work||need||stuck||[...open].sort(byDue)[0];
-    const mood=work?"work":need?"gold":stuck?"stuck":"", state=work?"working now":need?"needs your OK":stuck?"stuck":now?.due?"due "+when(now.due):now?"in line":"";
+    const mood=work?"work":need?"gold":stuck?"stuck":"", state=work?"working now":need?"needs your OK":stuck?"stuck "+stuckFor(stuck):now?.due?"due "+when(now.due):now?"in line":"";
     return {...e, i, ts, need, now, mood, state, steps:now&&stepsOf(now), last:ts.find(t=>t.status==="done"&&!/^Dropped:/.test(t.result||""))}; });
   const me=team.find(e=>e.n===J.emp)||["work","gold","stuck"].map(m=>team.find(e=>e.mood===m)).find(Boolean)||team.find(e=>e.now)||team[0];
   const place = i => { const a=i*2*Math.PI/team.length; return [50+Math.sin(a)*40.5, 47-Math.cos(a)*38]; };
@@ -722,22 +724,39 @@ function paintMenu(){
   navBox.innerHTML=`<div class="row" style="justify-content:flex-end"><button class="btn" data-act="menu">Close</button></div><div class="cols"><nav aria-label="Pages">${TABS.map(([k,l],i)=>`<button class="big" style="--i:${i}" data-tab="${k}" ${UI.tab===k?'aria-current="page"':""}>${l}${k==="jarvis"&&M.waiting?` <span class="g" style="font-size:.5em">${M.waiting} for you</span>`:""}</button>`).join("")}</nav>
     <div><h2>Make it easier</h2><div class="stack" style="gap:10px;align-items:flex-start">${sw("easy","Easy reading")}${sw("calm","Calm, no motion")}${sw("low","Low-energy day")}<button class="btn" data-act="logout">Log out</button></div></div></div>`;
 }
+/* Jarvis's real brain, the same one the laptop, the Echo and the texts use. Zara's hub login is the key. */
+async function askJarvis(text, files){
+  const {data:{session}} = await sb.auth.getSession(); if (!session) throw new Error("Log in again first.");
+  let r; try { r = await fetch(C.supabaseUrl+"/functions/v1/jarvis/hub",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},body:JSON.stringify({text,files}),signal:AbortSignal.timeout(90000)}); }
+  catch { throw new Error("I couldn't reach Jarvis. Check your internet and try again."); }
+  const j = await r.json().catch(()=>({})); if (!r.ok||!j.answer) throw new Error(j.error||"Jarvis didn't answer. Try again in a minute."); return j.answer;
+}
+const bare64 = url => url.slice(url.indexOf(",")+1);
+// Photos are made smaller here, which also turns Apple's own photo format into one Jarvis can read
+async function readyFile(file){
+  if (file.type==="application/pdf") { if (file.size>5e6) throw new Error("That PDF is over 5 MB. Screenshot the part you need."); return bare64(await new Promise((ok,no)=>{ const fr=new FileReader(); fr.onload=()=>ok(fr.result); fr.onerror=no; fr.readAsDataURL(file); })); }
+  let b; try { b = await createImageBitmap(file); } catch { throw new Error(`This browser can't open ${file.name}. Send a screenshot of it.`); }
+  const k=Math.min(1,1600/Math.max(b.width,b.height)), c=document.createElement("canvas"); c.width=Math.round(b.width*k); c.height=Math.round(b.height*k); const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(b,0,0,c.width,c.height); b.close();
+  return bare64(c.toDataURL("image/jpeg",.85));
+}
+const isJob = T => !!(T.who||T.project||T.due||T.kind==="idea");      // anything picked under "More choices" makes it a job for the team
 const isStaff = n => TEAM.some(e=>e.n===n);
 function paintTell(){
   const T=J.tell, opt=(v,l,cur)=>`<option value="${esc(v)}" ${v===cur?"selected":""}>${esc(l)}</option>`, others=D.agents.filter(a=>!["Claude","Zara","Carlos"].includes(a.name));
   tellBox.innerHTML=`<form data-form="tell"><h2><span>${isStaff(T.who)?"A task for "+esc(T.who):"Tell Jarvis"}</span><button type="button" class="link" data-act="tell-close" style="padding:0;min-height:30px">Close</button></h2>
-    <textarea class="field" rows="3" data-draft="tell" aria-label="What do you want to tell Jarvis?" placeholder="${J.mic?"Listening…":"A job, an idea or a question"}">${esc(J.drafts.tell||"")}</textarea>
+    ${J.chat.length&&!isJob(T)?`<div class="chat" aria-live="polite">${J.chat.slice(-6).map(c=>`<p class="small">You: ${esc(c.me)}</p><p>${c.text?linkify(c.text):"Thinking…"}</p>`).join("")}</div>`:""}
+    <textarea class="field" rows="3" data-draft="tell" aria-label="What do you want to tell Jarvis?" placeholder="${J.mic?"Listening…":isJob(T)?"What should they do?":"Ask anything, or give him a job"}">${esc(J.drafts.tell||"")}</textarea>
     <p class="small" id="tell-say" role="status" style="margin-top:8px">${esc(T.note||"")}</p>
     ${`<details class="sci" data-d="tell" ${J.open.has("tell")?"open":""}><summary>More choices</summary><div class="grid g2e" style="gap:0 14px;margin-top:8px">
       <label class="f">Who does it<select class="field" data-tell="who">${opt("","Jarvis picks",T.who)}<optgroup label="Your AI team">${TEAM.map(e=>opt(e.n,e.n,T.who)).join("")}</optgroup><optgroup label="You pass it on">${others.map(a=>opt(a.name,FIT[a.name]?`${a.name}: ${FIT[a.name]}`:a.name,T.who)).join("")}</optgroup></select></label>
       <label class="f">Project<select class="field" data-tell="project">${opt("","Whole life",T.project)}${D.projects.map(p=>opt(p.slug,p.short,T.project)).join("")}</select></label>
       <label class="f">What it is<select class="field" data-tell="kind">${opt("do","A job to do",T.kind)}${opt("idea","An idea to develop",T.kind)}</select></label>
       <label class="f">Due (optional)<input class="field" type="date" data-tell="due" value="${esc(T.due)}"></label></div></details>`}
-    <div class="row" style="margin-top:14px"><button class="btn go">Send</button>${Mic?`<button type="button" class="btn" data-act="mic" aria-pressed="${!!J.mic}">${J.mic?"Stop listening":"Speak"}</button>`:""}</div></form>`;
+    <div class="row" style="margin-top:14px"><button class="btn go" ${J.asking?"disabled":""}>${isJob(T)?"Send":"Ask Jarvis"}</button><button class="btn" name="job" value="1" id="as-job" ${isJob(T)?"hidden":""}>Give it to the team</button>${isJob(T)?"":`<label class="btn file">${J.files.length?plural(J.files.length,"file","files")+" added":"Add a photo or PDF"}<input type="file" id="tell-files" accept="image/*,application/pdf" multiple></label>`}${Mic?`<button type="button" class="btn" data-act="mic" aria-pressed="${!!J.mic}">${J.mic?"Stop listening":"Speak"}</button>`:""}</div></form>`;
 }
 const newTell = () => ({kind:"do",project:"",who:"",due:"",note:""});
 function openTell(set={}, listen=false){ Object.assign(J.tell,set); paintTell(); if(!tellBox.open) tellBox.showModal(); if (listen&&Mic) toggleMic(); else tellBox.querySelector("textarea").focus(); }
-tellBox.addEventListener("close",()=>{ J.mic?.stop(); J.tell=newTell(); });
+tellBox.addEventListener("close",()=>{ J.mic?.stop(); J.tell=newTell(); J.files=[]; });
 
 /* ---------------- voice: free, built into the browser ---------------- */
 const Mic = window.SpeechRecognition||window.webkitSpeechRecognition, canSpeak = "speechSynthesis" in window;
@@ -770,7 +789,7 @@ function toggleMic(){
   m.onresult=e=>{ core.word(); J.drafts.tell=(start?start+" ":"")+[...e.results].map(x=>x[0].transcript).join("").trim(); const b=tellBox.querySelector("textarea"); if(b) b.value=J.drafts.tell; };
   m.onerror=e=>{ if(e.error!=="aborted"&&e.error!=="no-speech") toast(e.error==="not-allowed"?"Allow the microphone for this site, then try again.":"The microphone didn't work here. Use the mic on your keyboard.", true); };
   m.onend=()=>{ J.mic=null; paintTalk(); if (tellBox.open) paintTell(); };
-  J.mic=m; try { m.start(); } catch { J.mic=null; } paintTalk(); if (tellBox.open) paintTell();
+  J.mic=m; J.tell.spoken=true; try { m.start(); } catch { J.mic=null; } paintTalk(); if (tellBox.open) paintTell();
 }
 /* A few questions the page can answer by itself, from what is on the board. Anything else becomes a job. */
 function quick(text){
@@ -843,9 +862,14 @@ async function decide(key, kind){
   const row = D[table].find(x=>x.id==id); if (!row) return;
   const note = (J.drafts[key]||"").trim(), title = isTask?jobName(row):row.question, on = short(todayIso());
   if (kind==="reply" && !note) return toast(isTask?"Type what should change first.":"Type your answer first.", true);
+  const mine = J.drafts["edit-"+id]?.trim(), edited = isTask && kind.startsWith("edit") && mine!==undefined && mine!==(row.result||"").trim();
+  if (kind.startsWith("edit") && mine==="") return toast("Your version is empty. Write something, or use Change.", true);
+  if (kind==="edit-save" && !edited) return toast("Nothing has changed yet.");
   let patch, log, msg;
   if (isTask) {
     if (kind==="approve") { patch={status:"done"}; log=`approved "${title}"`; msg=`Approved: ${title}`; }
+    if (kind==="edit-ok") { patch={status:"done",...(edited?{result:mine}:{})}; log=`approved "${title}"${edited?" after editing it":""}`; msg=`Approved: ${title}`; }
+    if (kind==="edit-save") { patch={result:mine}; log=`edited "${title}"`; msg="Your version is saved. Approve it when you're ready."; }
     if (kind==="did") { patch={status:"done"}; log=`finished "${title}"`; msg=`Done: ${title}`; }
     if (kind==="drop") { patch={status:"done",result:`Dropped: Zara said no (${on}).${note?" "+note:""}${row.result?"\n"+row.result:""}`}; log=`said no to "${title}"`; msg=`Dropped: ${title}`; }
     if (kind==="reply") { patch={status:"todo",details:`${row.details?row.details+"\n\n":""}Change asked by Zara (${on}): ${note}`}; log=`asked for a change to "${title}": ${note}`;
@@ -866,8 +890,8 @@ async function decide(key, kind){
     if (hand.msg) msg = hand.msg;
     if (isTask && isHire(row)) msg = kind==="approve"?`${hireName(row)} is hired. Your team sets them up next.`:`Not hiring: ${hireName(row)}`;
     const before = Object.fromEntries(Object.keys(patch).map(k=>[k,row[k]]));
-    J.undo = {table, id:row.id, before, at:r.data[0].updated_at, title, msg, key, note, hand:hand.undo}; J.change=""; delete J.drafts[key];
-    await foldAway("ask-"+key); await refresh(); hand.err ? toast(hand.err, true) : toast(msg);
+    J.undo = {table, id:row.id, before, at:r.data[0].updated_at, title, msg, key, note, hand:hand.undo}; J.change=""; delete J.drafts[key]; if (isTask) delete J.drafts["edit-"+id];
+    if (kind!=="edit-save") await foldAway("ask-"+key); await refresh(); hand.err ? toast(hand.err, true) : toast(msg);
   } finally { deciding = false; }
 }
 async function undoDecision(){
@@ -899,7 +923,7 @@ document.addEventListener("click", async e=>{
     P[k] = a.includes(v) ? a.filter(x=>x!==v) : a.concat([v]); saveP(); return render(); }
   if (t.dataset.habit) { const h=t.dataset.habit, d=t.dataset.d; P.ticks[h]=P.ticks[h]||{}; P.ticks[h][d]=!P.ticks[h][d]; if(P.ticks[h][d]) toast("Habit ticked! +5 XP"); saveP(); return render(); }
   const a = t.dataset.act;
-  if (a==="approve"||a==="did"||a==="drop"||a==="reply") return decide(t.dataset.k, a);
+  if (["approve","did","drop","reply","edit-ok","edit-save"].includes(a)) return decide(t.dataset.k, a);
   if (a==="undo") return undoDecision();
   if (a==="change") { const k=t.dataset.k; J.change=J.change===k?"":k; render(); return document.querySelector(`[data-draft="${k}"]`)?.focus(); }
   if (a==="goto") return openAsk(t.dataset.k);
@@ -957,7 +981,8 @@ document.addEventListener("change", async e=>{
   if (d.stat!==undefined||d.p!==undefined||d.fm!==undefined) return setTimeout(calmRender,300);   // a moment later, so a button tapped straight after typing still gets the tap
   if (d.answer) { const r=await sb.from("items").update({answer:el.value.trim()}).eq("id",d.answer); if(r.error) return toast("Could not save: "+r.error.message,true); D.items.find(i=>i.id==d.answer).answer=el.value.trim(); if(!el.value.trim()) { toast("Answer cleared"); return render(); }
     const h=await handOver(D.items.find(i=>i.id==d.answer), el.value.trim()); h.err?toast(h.err,true):toast(""+h.msg); return refresh(); }
-  if (d.tell) { J.tell[d.tell]=el.value; return; }
+  if (d.tell) { J.tell[d.tell]=el.value; paintTell(); return tellBox.querySelector(`[data-tell="${d.tell}"]`)?.focus(); }
+  if (el.id==="tell-files") { const all=[...el.files]; J.files=all.slice(0,3); if (all.length>3) toast("Jarvis reads 3 at a time. I kept the first 3."); return paintTell(); }
   if (d.status) { const v=el.value.trim(); if(!v) return; const r=await sb.from("projects").update({status:v}).eq("slug",d.status); if(r.error) return toast("Could not save: "+r.error.message,true); D.projects.find(p=>p.slug===d.status).status=v; toast("Status saved"); return; }
   if (d.task) { const t=D.tasks.find(x=>x.id==d.task); const r=await sb.from("tasks").update({status:el.value}).eq("id",t.id); if(r.error) return toast("Could not save: "+r.error.message,true);
     await logTask(t.id, `moved "${t.title}" to ${STATUSES.find(s=>s[0]===el.value)[1]}`); if(el.value==="done") toast("Job done! +10 XP"); return refresh(); }
@@ -972,10 +997,19 @@ document.addEventListener("submit", async e=>{
   if (k==="additem") { const v=f.t.value.trim(); if(!v) return; const s=f.dataset.slug; const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
     const r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:ME}); if(r.error) return toast("Could not save: "+r.error.message,true); return refresh(); }
   if (k==="tell") {
-    const text=(J.drafts.tell||"").trim(), T=J.tell; if(!text) return toast("Tell Jarvis something first.", true);
-    J.mic?.stop(); const q=!T.who&&quick(text);
+    const text=(J.drafts.tell||"").trim(), T=J.tell, job=isJob(T)||e.submitter?.name==="job", files=J.files; if(!text&&(job||!files.length)) return toast("Tell Jarvis something first.", true);
+    if (job&&files.length) return toast("The team can't get photos from here. Ask Jarvis about it first.", true);
+    const aloud=!!J.mic||T.spoken; J.mic?.stop(); const q=!job&&!files.length&&quick(text);
     if (q) { delete J.drafts.tell; if (q.go) { tellBox.close(); if (q.slug) UI.proj=q.slug; return go(q.go); } T.note=q.say; paintTell(); return say(q.say); }
-    const b=f.querySelector("button.go"); if(b.disabled) return; b.disabled=true;
+    if (!job) {
+      if (J.asking) return; J.asking=true;
+      const turn={me:text||plural(files.length,"file","files"),text:""}; J.chat.push(turn); delete J.drafts.tell; J.files=[]; T.note=""; T.spoken=false; paintTell(); core.pulse();
+      try { turn.text=await askJarvis(text, await Promise.all(files.map(readyFile))); if (aloud) say(turn.text); }
+      catch(err) { J.chat.pop(); J.drafts.tell??=text; J.files=files; T.note=err.message; }
+      J.asking=false; if (tellBox.open) { paintTell(); const c=tellBox.querySelector(".chat"); if (c) c.scrollTop=c.scrollHeight; tellBox.querySelector("textarea").focus(); }
+      return quietRefresh();          // he may have changed something on the board
+    }
+    const b=e.submitter||f.querySelector("button.go"); if(b.disabled) return; b.disabled=true;
     const staff=TEAM.find(e=>e.n===T.who), to=T.who&&!staff?T.who:"Claude", mine=to==="Claude", idea=T.kind==="idea", first=text.split("\n")[0].trim(), name=first.length>80?first.slice(0,77).trimEnd()+"…":first;
     const ask=idea ? "This is an idea, not a decided plan. Develop it: what it could become, what it needs (time, money, gear, people), what could go wrong, the questions Zara has to answer, and 3 next steps. Be honest if it is weak."
       : "Do this as far as you can without Zara.";

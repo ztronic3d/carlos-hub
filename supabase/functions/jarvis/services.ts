@@ -7,7 +7,7 @@ import type { Deadline, Handed, Job, Project, State } from "./hub.ts";
 // ---------- the hub's database ----------
 const midnight = () => new Date().toISOString().slice(0, 10) + "T00:00:00Z"; // Cloudflare's free allowance resets at 00:00 UTC
 // deno-lint-ignore no-explicit-any
-export function supabaseStore(db: any): { store: Store; keyHash(device: string): Promise<string | null> } {
+export function supabaseStore(db: any): { store: Store; keyHash(device: string): Promise<string | null>; isZara(login: string): Promise<boolean> } {
   // deno-lint-ignore no-explicit-any
   const must = async (query: any) => {
     const { data, error, count } = await query;
@@ -99,7 +99,13 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
     },
     saveTurn: async (turn) => { await must(db.from("jarvis_turns").insert(turn)); },
   };
-  return { store, keyHash: async (device) => (await must(db.from("device_keys").select("key_hash").eq("name", device).maybeSingle())).data?.key_hash ?? null };
+  const isZara = async (login: string) => {
+    const { data, error } = await db.auth.getUser(login); // Supabase checks the login itself
+    const email = data?.user?.email_confirmed_at && data.user.email?.toLowerCase();
+    if (error || !email) return false;
+    return (await must(db.from("app_owners").select("email"))).data.some((o: { email: string }) => o.email.toLowerCase() === email); // the same rule as is_owner()
+  };
+  return { store, isZara, keyHash: async (device) => (await must(db.from("device_keys").select("key_hash").eq("name", device).maybeSingle())).data?.key_hash ?? null };
 }
 
 // ---------- the free AI: Cloudflare Workers AI ----------

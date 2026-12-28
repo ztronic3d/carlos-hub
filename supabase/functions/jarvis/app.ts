@@ -3,6 +3,7 @@
 //                   and Home Assistant, for the Echo ("echo")
 //   POST /hear      the Echo's ears: {"audio": "<base64 wav>"} gives {"heard": "..."}
 //   POST /say       the Echo's voice: {"text": "..."} gives {"audio": "<base64>", "type": "mp3" or "wav"}
+//   POST /hub       Zara's Hub, with Zara's own hub login instead of a key: {"text": "...", "files": ["<base64>"]}
 //   POST /mcp       Muse, as a custom connector (MCP, streamable HTTP, no sessions)
 //   POST /telegram  texts from Zara
 //   POST /imessage  Photon says Zara sent something in iPhone Messages
@@ -21,6 +22,7 @@ export type Deps = {
   hear: ((audio: string) => Promise<string>) | null;
   speak: Speak | null;
   sight: Sight | null; // reads photos and PDFs
+  isZara(login: string): Promise<boolean>; // a hub login that belongs to an owner of the hub
   keyHash(device: string): Promise<string | null>;
   text: ((message: string, silent?: boolean) => Promise<void>) | null;
   bot: Bot | null; // the Telegram bot
@@ -59,6 +61,8 @@ export type Phone = {
 };
 
 const MAX_BODY = 1_500_000; // about 30 seconds of speech
+const MAX_HUB_BODY = 9_000_000; // photos the hub made smaller first, or one PDF of about 6 MB
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "POST" }; // the login is in a header, never a cookie, so other sites can't borrow it
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 export async function sha256(s: string) {
@@ -151,8 +155,36 @@ async function imessage(req: Request, deps: Deps): Promise<Response> {
   return json({ ok: true });
 }
 
+// The hub page. Same brain as everywhere else, so it can read, decide and add, but never send, post, buy or delete.
+async function hub(req: Request, deps: Deps): Promise<Response> {
+  const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: CORS });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (req.method !== "POST") return reply({ error: "POST only" }, 405);
+  const login = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
+  if (!login || !(await deps.isZara(login))) return reply({ error: "Log in to your hub first" }, 401);
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_HUB_BODY) return reply({ error: "Too big" }, 413);
+  const raw = await req.text();
+  if (raw.length > MAX_HUB_BODY) return reply({ error: "Too big" }, 413);
+  let body;
+  try { body = JSON.parse(raw); } catch { return reply({ error: "Not JSON" }, 400); }
+  const text = typeof body?.text === "string" ? body.text.trim() : "";
+  const files: string[] = Array.isArray(body?.files) ? body.files.filter((f: unknown) => typeof f === "string") : [];
+  if (!text && !files.length) return reply({ error: "Nothing to answer" }, 400);
+  try {
+    const answer = files.length
+      ? await seeFiles(deps.store, deps.sight, "hub", files.map((_, i) => String(i)), (i) => Promise.resolve(decode(files[+i])), text)
+      : (await think(deps.store, deps.chat, "hub", text)).answer;
+    return reply({ answer });
+  } catch (e) {
+    console.error("hub:", (e as Error).message);
+    return reply({ error: "Something went wrong on my side. Try again in a minute." }, 500);
+  }
+}
+const decode = (base64: string) => { try { return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)); } catch { return null; } };
+
 export async function handle(req: Request, deps: Deps): Promise<Response> {
   const route = new URL(req.url).pathname.split("/").pop();
+  if (route === "hub") return hub(req, deps);
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   if (route === "call") {
     const form = new URLSearchParams((await req.text()).slice(0, 20_000));

@@ -3,7 +3,7 @@ import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
-import { cloudflare, photon, telegram, textZara, twilio } from "./services.ts";
+import { cloudflare, photon, supabaseStore, telegram, textZara, twilio } from "./services.ts";
 import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, think, type Turn } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
@@ -59,7 +59,7 @@ const noAi: Chat = () => { throw new Error("The AI must not be called here"); };
 const KEY = "k".repeat(64), hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 async function deps(over: Partial<Deps> = {}, device = "laptop") {
   const h = await hash(KEY);
-  return { store: fakeStore().store, chat: null, hear: null, speak: null, sight: null, text: null, bot: null, messages: null, later: () => {}, phone: null, keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
+  return { store: fakeStore().store, chat: null, hear: null, speak: null, sight: null, text: null, bot: null, messages: null, later: () => {}, phone: null, isZara: () => Promise.resolve(false), keyHash: (d: string) => Promise.resolve(d === device ? h : null), ...over } as Deps;
 }
 const post = (route: string, body: unknown, headers: Record<string, string> = { authorization: "Bearer " + KEY }) =>
   new Request("http://x/functions/v1/jarvis/" + route, { method: "POST", headers, body: JSON.stringify(body) });
@@ -591,4 +591,22 @@ Deno.test("a photo from Zara goes from Photon to the free AI and back", async ()
     assertMatch(ai.messages[1].content[0].text, /what is this/);
     assertEquals(ai.tools, undefined);
   } finally { globalThis.fetch = realFetch; }
+});
+
+Deno.test("the hub page: only Zara's own login gets answers, also about photos", async () => {
+  const f = fakeStore([{ title: "Fix page", status: "blocked" }]), seen: number[] = [];
+  const d = await deps({ store: f.store, isZara: (l) => Promise.resolve(l === "zara-login"), sight: { look: (_s, _w, p) => { seen.push(p[0].bytes.length); return Promise.resolve("A cat.\nNOTES: cat"); }, pdf: () => Promise.resolve("") } });
+  const ask = (body: unknown, login = "zara-login") => handle(post("hub", body, { authorization: "Bearer " + login }), d);
+  assertEquals([(await ask({ text: "hi" }, "someone")).status, (await ask({ text: "hi" }, KEY)).status, (await handle(post("hub", { text: "hi" }, {}), d)).status, (await ask({})).status], [401, 401, 401, 400]);
+  const r = await ask({ text: "what's stuck?" });
+  assertMatch((await r.json()).answer, /^Stuck: Fix page/);
+  assertEquals(r.headers.get("access-control-allow-origin"), "*");
+  assertEquals((await (await ask({ text: "what is this?", files: ["/9gH"] })).json()).answer, "A cat.");
+  assertEquals(seen, [3]);
+  assertMatch((await (await ask({ files: ["not base64!"] })).json()).answer, /send it again/);
+  assertEquals((await handle(new Request("http://x/functions/v1/jarvis/hub", { method: "OPTIONS" }), d)).status, 204);
+
+  const owners = { from: () => ({ select: () => Promise.resolve({ data: [{ email: "Zara@x.com" }], error: null }) }) };
+  const zara = (user: unknown) => supabaseStore({ ...owners, auth: { getUser: () => Promise.resolve({ data: { user }, error: user ? null : { message: "bad" } }) } }).isZara("login");
+  assertEquals([await zara({ email: "zara@x.com", email_confirmed_at: "2026" }), await zara({ email: "zara@x.com" }), await zara({ email: "other@x.com", email_confirmed_at: "2026" }), await zara(null)], [true, false, false, false]);
 });
