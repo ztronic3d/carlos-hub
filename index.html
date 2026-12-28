@@ -97,6 +97,9 @@ details>summary{cursor:pointer;color:var(--cy);min-height:32px;font-weight:500}d
 .steps{display:flex;gap:4px;margin:12px 0 6px}.steps i{flex:1;height:7px;background:var(--rule)}.steps i.on{background:var(--cy)}.steps i.at{background:linear-gradient(90deg,rgba(88,207,242,.75),rgba(88,207,242,.12))}
 .todo{list-style:none;margin:10px 0 0;padding:0;color:var(--muted)}.todo li{padding:5px 0 5px 24px;position:relative}.todo li:before{content:"";position:absolute;left:0;top:11px;width:11px;height:11px;border:1px solid var(--dim)}.todo b{font-weight:500}.todo li.on:before{background:var(--cy);border-color:var(--cy)}.todo li.at{color:#F6FDFF}.todo li.at:before{border-color:var(--cy);box-shadow:0 0 8px var(--cy)}
 /* the team around the core */
+.nums{display:flex;gap:10px 34px;flex-wrap:wrap}.nums b{display:block;font-size:26px;font-weight:400;line-height:1.2;color:#F6FDFF}.nums .main b{font-size:52px;font-weight:300;line-height:1}
+.trend{position:relative;margin:16px 0 18px}.trend svg{display:block;width:100%;height:110px;overflow:visible}.trend path,.trend line{fill:none;vector-effect:non-scaling-stroke}.trend path{stroke:var(--cy);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.trend line{stroke:var(--rule)}.trend i{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--cy);box-shadow:0 0 0 2px var(--bg);transform:translate(-50%,-50%);pointer-events:none}.trend .small{display:flex;justify-content:space-between;margin-top:6px}
+.post{padding:10px 0;border-bottom:1px solid var(--rule)}.post:last-child{border:0}.post .clamp{-webkit-line-clamp:1;overflow-wrap:anywhere}.post>span{color:var(--soft)}
 .top.bare{min-height:96px;margin-bottom:10px}
 .team{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:34px;align-items:stretch}.side{display:flex;flex-direction:column;gap:20px;justify-content:space-between}.side .emp{margin:auto 0}.hires h3{font-size:19px}
 .map{position:relative;aspect-ratio:1.24;max-height:calc(100vh - 215px);width:100%;margin:auto}.map .slot{position:absolute;left:50%;top:47%;width:30%;height:auto;aspect-ratio:1;margin:0;transform:translate(-50%,-50%)}
@@ -189,7 +192,7 @@ const linkify = s => String(s??"").split(/(https?:\/\/[^\s<>"']+)/).map((x,i)=>{
 const dayOf = ts => new Date(ts).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:TZ});
 
 /* ---------------- state ---------------- */
-let D = {projects:[],deadlines:[],items:[],tasks:[],log:[],agents:[],lab:null};
+let D = {projects:[],deadlines:[],items:[],tasks:[],log:[],agents:[],lab:null,content:null};
 const DEFAULT_P = () => ({name:"Zara",vals:[],drain:"",fy3:"",fyMsg:"",dumpLines:"",q:["college","content",""],why:["Pays for the next four years","Gets my story in front of bookers",""],pb:[{o:"",t:""},{o:"",t:""},{o:"",t:""}],bl:[],nn:["Open my hub","Drink water","Phone away by 11pm"],signed:"",stats:[5,5,5],
   habits:[{id:"h1",name:"Open my hub"},{id:"h2",name:"Read or write 20 minutes"},{id:"h3",name:"Move my body"},{id:"h4",name:"Phone away by 11pm"}],ticks:{},side:[],dump:[],booked:[],fm:{text:"",date:"",time:"",place:"",quest:""}});
 let P = DEFAULT_P();
@@ -204,7 +207,7 @@ let timer = {left:1500,run:false,iv:null};
 const saveUI = () => { sessionStorage.setItem("zh-tab", UI.tab); localStorage.setItem("zh-ui", JSON.stringify({tab:UI.tab,proj:UI.proj,low:UI.low,easy:UI.easy,calm:UI.calm})); };
 
 async function load(){
-  const [p,d,i,t,l,a,h,lab] = await Promise.all([
+  const [p,d,i,t,l,a,h,lab,content] = await Promise.all([
     sb.from("projects").select("*").order("sort"),
     sb.from("deadlines").select("*").order("date"),
     sb.from("items").select("*").order("num"),
@@ -212,12 +215,13 @@ async function load(){
     sb.from("task_log").select("*").order("created_at",{ascending:false}).limit(60),
     sb.from("agents").select("*").order("sort"),
     sb.from("hub_profile").select("data").eq("id",1).maybeSingle(),
-    loadLab()
+    loadLab(),
+    loadContent()
   ]);
   const err = [p,d,i,t,l,a].find(r=>r.error); if (err) throw err.error;
   if (D.tasks.length) { const was=new Map(D.tasks.map(x=>[x.id,x.updated_at])); t.data.filter(x=>was.get(x.id)!==x.updated_at&&x.project).forEach(x=>core.hit(x.project)); }
   J.at = new Date();
-  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data,lab};
+  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data,lab,content};
   if (h.error) { profileOK = false; P = {...DEFAULT_P(), ...JSON.parse(localStorage.getItem("zh-profile")||"{}")}; }
   else {
     profileOK = true; const remote = h.data?.data || {}; const local = JSON.parse(localStorage.getItem("zh-profile")||"null");
@@ -229,6 +233,11 @@ async function load(){
 }
 // The HP sends its own status here. No table yet, or no report yet, just means no lab card.
 async function loadLab(){ const r = await sb.from("lab_status").select("report,reported_at").eq("id",1).maybeSingle(); return r.error||!r.data?.reported_at ? null : r.data; }
+// TikTok and Instagram numbers. No tables yet means the page says so, and the rest of the hub works as normal.
+async function loadContent(){
+  const [a,s,p] = await Promise.all([sb.from("content_accounts").select("*"), sb.from("content_stats").select("*").order("day",{ascending:false}).limit(180), sb.from("content_posts").select("*").order("posted_at",{ascending:false,nullsFirst:false}).limit(300)]);
+  return a.error||s.error||p.error ? null : {accounts:a.data, stats:s.data.reverse(), posts:p.data};
+}
 let saveT;
 function saveP(){
   clearTimeout(saveT);
@@ -346,7 +355,7 @@ const core = (()=>{
 
 /* ---------------- views ---------------- */
 // Six pages. "ok" (everything that needs Zara) opens from the Jarvis page, "proj" from Projects, "check" from You.
-const TABS = [["jarvis","Jarvis","Start here. What needs you right now"],["today","Today","Your top three, habits and a timer"],["ai","AI team","Watch them work and give them jobs"],["projects","Projects","Everything you're building"],["buy","To buy","Things worth getting, with prices"],["cal","Calendar","Deadlines and steps you booked"],["you","You","Your level, goals and Stat Check"]];
+const TABS = [["jarvis","Jarvis","Start here. What needs you right now"],["today","Today","Your top three, habits and a timer"],["ai","AI team","Watch them work and give them jobs"],["projects","Projects","Everything you're building"],["content","Content","Your TikTok and Instagram numbers"],["buy","To buy","Things worth getting, with prices"],["cal","Calendar","Deadlines and steps you booked"],["you","You","Your level, goals and Stat Check"]];
 const GUIDE = "https://claude.ai/artifact/Jf8gfSDVBoy9rWqNhgRKWm";   // private to Zara
 const here = () => ({ok:"jarvis",proj:"projects",check:"you"})[UI.tab]||UI.tab;   // which page name to light up
 const bare = s => String(s).replace(/^[^\p{L}\p{N}]+/u,"");      // saved answers start with an emoji: show them without
@@ -467,6 +476,61 @@ function buy(){
   ${pan("Add something you want",`<form class="row" data-form="buy" style="flex-wrap:nowrap"><input class="field" name="t" aria-label="Something you want to buy" placeholder="A light for filming"><button class="btn">Add</button></form>`)}
   ${old.length?fold("oldbuys",`Bought or skipped (${old.length})`,old.map(i=>`<div class="li"><span>${esc(i.question)}</span><span>${esc(i.status)} <button class="btn sm" data-act="rebuy" data-id="${i.id}">Put back</button></span></div>`).join(""),"pan"):""}</div>`;
 }
+
+/* ---- content: Zara's own TikTok and Instagram numbers ----
+   The content function saves one row a day per account. Until an account is connected, Zara can type its numbers in. */
+const APPS = [["tiktok","TikTok"],["instagram","Instagram"]];
+const big = n => n==null ? "Not known" : n<10000 ? n.toLocaleString("en-US") : new Intl.NumberFormat("en-US",{notation:"compact",maximumFractionDigits:1}).format(n);
+// Change since about a week ago. With less than a week saved, since the first day there is.
+function since(rows, k){
+  const have=rows.filter(r=>r[k]!=null), now=have.at(-1); if (have.length<2) return "";
+  const from=have.filter(r=>days(now.day)-days(r.day)>=7).at(-1)||have[0], n=now[k]-from[k], d=days(now.day)-days(from.day);
+  return `${n>0?"up "+big(n):n<0?"down "+big(-n):"no change"} in ${plural(d,"day","days")}`;
+}
+function trend(rows, name){
+  const have=rows.filter(r=>r.followers!=null), last=have.at(-1); if (have.length<2) return `<p class="small" style="margin:14px 0">The line starts once there are two days of numbers.</p>`;
+  const x0=days(have[0].day), span=days(last.day)-x0, v=have.map(r=>r.followers), lo=Math.min(...v), hi=Math.max(...v), X=r=>(days(r.day)-x0)/span*100, Y=r=>hi===lo?50:94-(r.followers-lo)/(hi-lo)*88;
+  const pts=have.map(r=>({x:+X(r).toFixed(2),y:+Y(r).toFixed(2),t:`${big(r.followers)} on ${short(r.day)}`}));
+  return `<div class="trend" data-trend="${esc(JSON.stringify(pts))}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${name} followers went from ${big(v[0])} on ${short(have[0].day)} to ${big(last.followers)} on ${short(last.day)}"><line x1="0" x2="100" y1="100" y2="100"/><path d="M${pts.map(p=>p.x+" "+p.y).join("L")}"/></svg><i style="left:${pts.at(-1).x}%;top:${pts.at(-1).y*1.1}px"></i>
+    <p class="small"><span>${short(have[0].day)}</span><span data-read data-rest="Followers">Followers</span><span>${short(last.day)}</span></p></div>`;
+}
+function account([id,name]){
+  const acc=D.content.accounts.find(a=>a.platform===id), rows=D.content.stats.filter(s=>s.platform===id), now=rows.at(-1), on=!!acc?.synced_at;
+  const stat = (k,l,x="") => `<div class="${x}"><span class="small">${l}</span><b>${big(now[k])}</b><span class="small">${since(rows,k)}</span></div>`;
+  return pan(`<span>${name}</span><span class="small">${acc?.username?"@"+esc(acc.username):""}</span>`,`${acc?.problem?`<p class="bad" style="margin-bottom:12px">${esc(acc.problem)}</p>`:""}
+    ${now?`<div class="nums">${stat("followers","Followers","main")}</div>${trend(rows,name)}<div class="nums">${stat("views","Views")}${stat("likes","Likes")}${stat("posts","Posts")}</div>`:"<p>No numbers yet.</p>"}
+    ${(!on||acc.problem)&&id==="tiktok"?`<button class="btn" data-act="connect" style="margin-top:14px">Connect TikTok</button>`:""}
+    ${on?"":fold("type-"+id,"Type the numbers in",`<form data-form="stats" data-app="${id}" style="margin-top:10px"><div class="row" style="align-items:flex-end">${[["followers","Followers"],["views","Views, all posts"],["likes","Likes, all posts"]].map(([k,l])=>`<label class="f" style="flex:1 1 110px">${l}<input class="field" name="${k}" type="number" min="0" step="1" inputmode="numeric" data-type="${id}-${k}"></label>`).join("")}</div><button class="btn">Save today's numbers</button></form>`,"sci")}`,acc?.problem?"stuck":"");
+}
+const postLine = p => `<div class="post"><div>${/^https:\/\//.test(p.url)?`<a class="clamp" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title||"No caption")}</a>`:`<span class="clamp">${esc(p.title||"No caption")}</span>`}<span class="small">${APPS.find(a=>a[0]===p.platform)[1]}${p.posted_at?", "+dayOf(p.posted_at):""}</span></div>
+  <span>${[["views","view"],["likes","like"],["comments","comment"],["shares","share"],["saves","save"]].filter(([k])=>p[k]!=null).map(([k,w])=>`${big(p[k])} ${p[k]===1?w:w+"s"}`).join(", ")}</span></div>`;
+function content(){
+  if (!D.content) return head("Content","This page isn't switched on yet.");
+  const {accounts,posts}=D.content, at=accounts.map(a=>a.synced_at).filter(Boolean).sort().at(-1), best=posts.filter(p=>p.views).sort((a,b)=>b.views-a.views).slice(0,5);
+  return `${head("Content",at?`Updated ${agoOf(at)}. New numbers come in every morning.`:"Your TikTok and Instagram numbers in one place.")}
+  ${accounts.length?`<button class="btn" data-act="stats-now" style="margin-bottom:18px" ${J.pulling?"disabled":""}>${J.pulling?"Updating":"Update now"}</button>`:""}
+  <div class="grid g2e" style="align-items:start">${APPS.map(account).join("")}
+  ${posts.length?pan("Newest posts",posts.slice(0,5).map(postLine).join(""))+pan("Most watched",best.map(postLine).join("")||"<p>No views yet.</p>"):""}</div>`;
+}
+async function contentCall(what){
+  const {data:{session}} = await sb.auth.getSession(); if (!session) throw new Error("Log in again first.");
+  let r; try { r = await fetch(C.supabaseUrl+"/functions/v1/content/"+what,{method:"POST",headers:{authorization:"Bearer "+session.access_token},signal:AbortSignal.timeout(90000)}); }
+  catch { throw new Error("I couldn't reach your numbers. Check your internet and try again."); }
+  const j = await r.json().catch(()=>({})); if (!r.ok) throw new Error(j.error||"That didn't work. Try again in a minute."); return j;
+}
+async function connectTiktok(b){ b.disabled=true; try { location.href=(await contentCall("connect")).url; } catch(e) { b.disabled=false; toast(e.message,true); } }
+async function statsNow(){
+  if (J.pulling) return; J.pulling=true; render();
+  try { const r=await contentCall("update"); J.pulling=false; await refresh(); r.problems.length?toast(r.problems[0],true):toast("Your numbers are up to date."); }
+  catch(e) { J.pulling=false; render(); toast(e.message,true); }
+}
+// Coming back from TikTok's own page
+const fromTiktok = new URLSearchParams(location.search).get("content");
+if (fromTiktok) { UI.tab="content"; saveUI(); history.replaceState(null,"",location.pathname);
+  const m={connected:["TikTok is connected."],cancelled:["TikTok wasn't connected.",true],expired:["That link ran out. Press Connect TikTok again.",true],problem:["TikTok had a problem. See below.",true]}[fromTiktok]; if (m) setTimeout(()=>toast(...m),1200); }
+// The line's readout: the nearest day to the finger or mouse
+app.addEventListener("pointermove", e=>{ const t=e.target.closest(".trend"); if(!t) return; const b=t.getBoundingClientRect(), x=(e.clientX-b.left)/b.width*100, p=JSON.parse(t.dataset.trend).reduce((a,c)=>Math.abs(c.x-x)<Math.abs(a.x-x)?c:a), i=t.querySelector("i"); i.style.left=p.x+"%"; i.style.top=p.y*1.1+"px"; t.querySelector("[data-read]").textContent=p.t; });
+app.addEventListener("pointerout", e=>{ const t=e.target.closest(".trend"); if(!t||t.contains(e.relatedTarget)) return; const p=JSON.parse(t.dataset.trend).at(-1), i=t.querySelector("i"), r=t.querySelector("[data-read]"); i.style.left=p.x+"%"; i.style.top=p.y*1.1+"px"; r.textContent=r.dataset.rest; });
 
 /* ---- the AI team ----
    A job belongs to an employee by the department in its title. Two pairs share a department, so a job given on this page
@@ -723,7 +787,7 @@ function check(M){
 
 function render(){
   document.body.classList.toggle("easy", !!UI.easy); document.body.classList.toggle("calm", !!UI.calm);
-  const M = model(), v = {jarvis,ok:okPage,today,projects,proj:hq,buy,cal,ai,you,check}[UI.tab] || jarvis;
+  const M = model(), v = {jarvis,ok:okPage,today,projects,proj:hq,content,buy,cal,ai,you,check}[UI.tab] || jarvis;
   const ae = document.activeElement; const key = app.contains(ae) && ae.dataset && Object.keys(ae.dataset).length ? JSON.stringify(ae.dataset) : null;
   app.innerHTML = shell(M, v(M)); paintToast(); core.set(pieces(M)); teamMoves(J.enter);
   if (UI.tab==="jarvis" && !document.hidden) localStorage.setItem("zh-seen", new Date().toISOString());
@@ -958,6 +1022,8 @@ document.addEventListener("click", async e=>{
   if (a==="start") { navigator.clipboard?.writeText(t.dataset.say).then(()=>toast(`Copied. Paste it in the chat: "${t.dataset.say}"`),()=>{}); return; }
   if (a==="give") return openTell({who:t.dataset.k||"",project:t.dataset.p||""});
   if (a==="emp") { J.emp=t.dataset.k; render(); if (innerWidth<=1000) app.querySelector(".emp").scrollIntoView({behavior:still()?"auto":"smooth",block:"nearest"}); return; }
+  if (a==="connect") return connectTiktok(t);
+  if (a==="stats-now") return statsNow();
   if (a==="bought"||a==="skip"||a==="rebuy") { const st={bought:"Bought",skip:"Skipped",rebuy:"To buy"}[a], r=await sb.from("items").update({status:st}).eq("id",t.dataset.id);
     if (r.error) return toast("Could not save: "+r.error.message,true); toast(a==="rebuy"?"Back on the list.":a==="skip"?"Skipped. You can put it back below.":"Nice. Moved to bought."); return refresh(); }
   if (a==="replay") return fly(passes().slice(-3));
@@ -1023,6 +1089,9 @@ document.addEventListener("submit", async e=>{
   if (k==="habit") { const v=f.t.value.trim(); if(!v) return; P.habits.push({id:uid(),name:v}); saveP(); return render(); }
   if (k==="additem") { const v=f.t.value.trim(); if(!v) return; const s=f.dataset.slug; const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
     const r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:ME}); if(r.error) return toast("Could not save: "+r.error.message,true); return refresh(); }
+  if (k==="stats") {
+    const app=f.dataset.app, typed=Object.fromEntries(["followers","views","likes"].filter(n=>f[n].value!=="").map(n=>[n,+f[n].value])); if(!Object.keys(typed).length) return toast("Type at least one number first.",true);
+    const r=await sb.from("content_stats").upsert({platform:app,day:todayIso(),...typed}); if(r.error) return toast("Could not save: "+r.error.message,true); f.reset(); toast("Saved for today."); return refresh(); }
   if (k==="buy") { const v=f.t.value.trim(); if(!v) return; const r=await sb.from("items").insert({project:null,num:Math.max(0,...D.items.filter(i=>!i.project).map(i=>i.num))+1,question:v,asked_by:ME,status:"To buy"});
     if(r.error) return toast("Could not save: "+r.error.message,true); f.reset(); return refresh(); }
   if (k==="tell") {
