@@ -64,7 +64,7 @@ export const howToReply = (j: Told) => j.status === "blocked" ? `Reply "${j.id}:
 // The text Zara gets when a job changes. Null: nothing worth a text.
 export function alertFor(j: Told, finished: boolean): string | null {
   if (j.status === "needs_approval") return `${jobName(j)} needs your OK.\n${decision(j, true)}\n${howToReply(j)}`;
-  if (j.status === "blocked") return `${jobName(j)} ${openQuestions(j).length ? "needs your answer" : "is stuck"}.\n${decision(j, true)}\n${howToReply(j)}`;
+  if (j.status === "blocked") return `${openQuestions(j).length ? `I need your answer. ${jobName(j)}` : `${jobName(j)} is stuck`}.\n${decision(j, true)}\n${howToReply(j)}`;
   return finished ? `${jobName(j)} is finished.${j.result.trim() ? "\n" + end(cut(j.result.trim(), 300)) : ""}` : null;
 }
 

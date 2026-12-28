@@ -729,6 +729,6 @@ Deno.test("an alert says what to decide and how to reply, and Jarvis remembers s
   const f = fair(""), sent: string[] = [], d = await deps({ store: f.store, text: (t) => { sent.push(t); return Promise.resolve(); } }, "notify");
   for (const record of f.all) await handle(post("notify", { record, old_record: null }), d);
   assertEquals(sent[1], 'Building: Fair app demo fixes needs your OK.\nThe new demo passed testing.\nYes means: the draft becomes the demo.\nLook at it: https://example.com/demo\nReply "yes 9", "no 9" or "change 9: what to change".');
-  assertEquals(sent[2], 'Quality checks: Fair app needs answers needs your answer.\nQuestion 1 of 3:\nWho drives us there?\nReply "11: your answer".');
+  assertEquals(sent[2], 'I need your answer. Quality checks: Fair app needs answers.\nQuestion 1 of 3:\nWho drives us there?\nReply "11: your answer".');
   assertEquals(f.turns.map((t) => [t.device, t.answered]), sent.map((t) => ["imessage", t]));
 });
