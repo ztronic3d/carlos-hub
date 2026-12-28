@@ -51,6 +51,26 @@ class Brain:
             LOG.exception("The room failed")
             return "Something went wrong with the room."
 
+    async def speak_first(self):
+        """Ask the brain now and then if there is something to say, and say it on the Echo. The brain keeps it quiet at night."""
+        await asyncio.sleep(60)              # let the Echo connect after a restart
+        while True:
+            again = 300                      # after a problem, wait a bit longer
+            try:
+                news = await self.post("news")
+                again = min(3600, max(30, int(news.get("again") or 300)))
+                echoes = [s.entity_id for s in self.hass.states.async_all("assist_satellite")
+                          if s.state == "idle" and s.attributes.get("supported_features", 0) & 1]      # 1: it can announce
+                if news.get("say") and echoes:
+                    await self.hass.services.async_call("assist_satellite", "announce", {"entity_id": echoes, "message": news["say"]}, blocking=True)
+                elif news.get("say"):
+                    LOG.warning("There was news, but no Echo was free to say it")
+            except (aiohttp.ClientError, TimeoutError, HomeAssistantError) as e:
+                LOG.warning("Speaking first failed: %s", e)
+            except Exception:
+                LOG.exception("Speaking first failed")
+            await asyncio.sleep(again)
+
     def home(self, path, body=None):
         """What room.py asks of Home Assistant. Runs in a worker thread."""
         return asyncio.run_coroutine_threadsafe(self.home_async(path, body), self.hass.loop).result(timeout=15)
@@ -72,6 +92,7 @@ class Brain:
 async def async_setup_entry(hass, entry):
     entry.runtime_data = Brain(hass, entry.data["key"])
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_create_background_task(hass, entry.runtime_data.speak_first(), "jarvis speaks first")
     return True
 
 

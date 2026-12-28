@@ -7,6 +7,7 @@
 
 import { addFromWords, type Deadline, type Handed, HUB_TOOLS, hubCommand, type Job, type Project, type State } from "./hub.ts";
 import { checkInCommand } from "./checkin.ts";
+import { GOODNIGHT, isGoodnight, newsCommand, sleep } from "./news.ts";
 import { WORLD_TOOLS, worldCommand } from "./world.ts";
 
 export type Task = { id: number; title: string; status: string; assigned_to: string; due: string | null };
@@ -45,7 +46,7 @@ export type Reply = { content?: string | null; tool_calls?: { id: string; functi
 export type Chat = (messages: Message[], tools: unknown[]) => Promise<Reply>;
 export type Answer = { answer: string; used: "none" | "free"; open?: string; room?: Room };
 // Something to do in Zara's room. The brain can't reach Home Assistant, so the laptop, or Home Assistant itself for the Echo, does it.
-export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status" | "show" | "game" | "games"; what: string[]; steps?: number };
+export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status" | "show" | "game" | "games" | "scene"; what: string[]; steps?: number; off?: string[]; on?: string[]; say?: string }; // off, on and say belong to a scene
 
 export const DAILY_FREE_ANSWERS = 80;
 export const FREE_USED_UP = "I've used today's free answers. Your hub, tasks, ideas and room still work.";
@@ -193,6 +194,12 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   if (!text) return free("Yes?"); // only the name: the laptop hears the question mark and keeps listening
   const checkIn = await checkInCommand(store, text, now, TEXTS.includes(device)); // before the room, because of "turn off my check-ins"
   if (checkIn) return free(checkIn);
+  const speaking = await newsCommand(store, text); // also before the room: "turn off announcements"
+  if (speaking) return free(speaking);
+  if (isGoodnight(text)) {
+    await sleep(store, now);
+    return IN_THE_ROOM.includes(device) ? { ...free("Goodnight, Zara."), room: GOODNIGHT } : free("Goodnight, Zara. I can only switch your room when you say it to the Echo or your laptop.");
+  }
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
   if (typeof room === "string") return free(room);
   if (room) return { ...free("Update Jarvis here, and then I can control your room."), room }; // a device that knows how says its own words instead

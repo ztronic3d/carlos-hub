@@ -3,6 +3,7 @@
 //                   and Home Assistant, for the Echo ("echo")
 //   POST /hear      the Echo's ears: {"audio": "<base64 wav>"} gives {"heard": "..."}
 //   POST /say       the Echo's voice: {"text": "..."} gives {"audio": "<base64>", "type": "mp3" or "wav"}
+//   POST /news      Home Assistant asks every minute if the Echo has something to say first: gives {"say": "...", "again": seconds}
 //   POST /hub       Zara's Hub, with Zara's own hub login instead of a key: {"text": "...", "files": ["<base64>"]}
 //   POST /mcp       Muse, as a custom connector (MCP, streamable HTTP, no sessions)
 //   POST /telegram  texts from Zara
@@ -13,6 +14,7 @@
 //   POST /call      the phone company, during a call
 import { bigThing, bedtime, callZara, duringCall, mayCallNow } from "./calls.ts";
 import { morningCheckIn } from "./checkin.ts";
+import { news as speakFirst } from "./news.ts";
 import { type Fetched, seeFiles, type Sight } from "./sight.ts";
 import { type Chat, runTool, type Store, think, TOOLS } from "./brain.ts";
 
@@ -194,7 +196,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (route === "telegram") return telegram(req, deps);
   if (route === "imessage") return imessage(req, deps);
   const bearer = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1] ?? null;
-  const names = route === "ask" ? ["laptop", "hp", "echo"] : route === "say" || route === "hear" ? ["echo"] : route === "mcp" ? ["muse"] : ["notify", "connect", "checkin"].includes(route ?? "") ? ["notify"] : [];
+  const names = route === "ask" ? ["laptop", "hp", "echo"] : ["say", "hear", "news"].includes(route ?? "") ? ["echo"] : route === "mcp" ? ["muse"] : ["notify", "connect", "checkin"].includes(route ?? "") ? ["notify"] : [];
   const device = await whichDevice(deps, bearer, names);
   if (!device) return json({ error: "Wrong key" }, 401);
 
@@ -227,6 +229,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     audio ||= await deps.speak(text, true);
     return json({ audio, type: audio.startsWith("UklGR") ? "wav" : "mp3" }); // "RIFF" in base64
   }
+
+  if (route === "news") return json(await speakFirst(deps.store));
 
   if (route === "checkin") return json({ checkin: deps.text ? await morningCheckIn(deps.store, deps.text) : "not now" });
 

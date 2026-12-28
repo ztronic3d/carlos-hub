@@ -7,6 +7,7 @@ import { cloudflare, photon, supabaseStore, telegram, textZara, twilio } from ".
 import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, roomCommand, type Store, think, type Turn } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
+import { news } from "./news.ts";
 import { kindOf, seeFiles, type Sight } from "./sight.ts";
 import { morningCheckIn } from "./checkin.ts";
 import { type Deps, GOOD_VOICE_A_DAY, handle } from "./app.ts";
@@ -609,4 +610,36 @@ Deno.test("the hub page: only Zara's own login gets answers, also about photos",
   const owners = { from: () => ({ select: () => Promise.resolve({ data: [{ email: "Zara@x.com" }], error: null }) }) };
   const zara = (user: unknown) => supabaseStore({ ...owners, auth: { getUser: () => Promise.resolve({ data: { user }, error: user ? null : { message: "bad" } }) } }).isZara("login");
   assertEquals([await zara({ email: "zara@x.com", email_confirmed_at: "2026" }), await zara({ email: "zara@x.com" }), await zara({ email: "other@x.com", email_confirmed_at: "2026" }), await zara(null)], [true, false, false, false]);
+});
+
+Deno.test("goodnight sets the room and keeps the Echo quiet, and by day it speaks up once per job", async () => {
+  const noon = new Date("2026-12-28T17:00:00Z"), at = (minutes: number) => new Date(noon.getTime() + minutes * 60_000), job = (title: string, when: Date) => ({ title, status: "needs_approval", updated_at: when.toISOString() });
+  const f = fakeStore([job("Old one", at(-300)), job("The poster", at(-1))]);
+  assertEquals(await news(f.store, noon), { say: 'Zara, The poster needs your OK. Say "Jarvis, read it" to hear it.', again: 60 });
+  assertMatch((await think(f.store, noAi, "echo", "read it", at(1))).answer, /The poster/);
+  assertEquals(await news(f.store, at(5)), { again: 60 });
+  f.all.push({ ...f.all[1], id: 50, title: "A", updated_at: at(5).toISOString() }, { ...f.all[1], id: 51, title: "B", updated_at: at(5).toISOString() });
+  await think(f.store, noAi, "echo", "what's next", at(6));
+  assertEquals(await news(f.store, at(7)), { again: 60 }); // Zara is talking to it, so it waits
+  assertMatch((await news(f.store, at(9))).say!, /2 jobs need your OK/);
+  assertEquals((await news(f.store, at(10))).say, undefined);
+
+  f.all.push({ ...f.all[1], id: 52, title: "C", updated_at: at(11).toISOString() });
+  for (const s of ["Goodnight.", "Good night, Jarvis!", "Jarvis, goodnight"]) {
+    const r = await think(f.store, noAi, "echo", s, at(12));
+    assertEquals([r.used, r.room], ["none", { do: "scene", what: [], off: ["tv", "bed lights"], on: ["fan"], say: "Goodnight, Zara." }], s);
+  }
+  assertEquals((await think(f.store, noAi, "imessage", "goodnight", at(12))).room, undefined);
+  assertEquals(await news(f.store, at(13)), { again: 600 });
+  const g = fakeStore([job("Late", new Date("2026-12-29T03:00:00Z"))]);
+  assertEquals(await news(g.store, new Date("2026-12-29T03:01:00Z")), { again: 600 }); // 10 PM
+  g.all[0].updated_at = "2026-12-29T13:30:00Z";
+  await think(g.store, noAi, "echo", "goodnight", new Date("2026-12-29T03:02:00Z"));
+  assertMatch((await news(g.store, new Date("2026-12-29T13:31:00Z"))).say!, /Late/); // 8:31 AM, the next morning
+  const h = fakeStore([job("X", noon)]);
+  assertMatch((await think(h.store, noAi, "echo", "stop speaking up", noon)).answer, /won't speak first/);
+  assertEquals(await news(h.store, at(1)), { again: 600 });
+  await think(h.store, noAi, "echo", "turn on announcements", at(1));
+  assertMatch((await news(h.store, at(4))).say!, /X needs/);
+  assertEquals((await handle(post("news", {}), await deps({ store: h.store }, "laptop"))).status, 401); // only the Echo's own key
 });
