@@ -675,6 +675,7 @@ Deno.test("asking what a job needs gives its own words, never a guess", async ()
   assertMatch(await ask("Why is building stuck"), /^Nothing there is stuck\. Building: Fair app demo fixes/);
   const heard = await ask("what does building need", "echo");
   assert(!/http|\n/.test(heard), heard);
+  assertMatch(await ask("what has the developer been doing"), /^Developer\. Waiting for your OK: Fair app demo fixes\./);
   // not about a job: the AI answers, with the real jobs in front of it
   let system = "";
   const ai: Chat = (m) => { system = String(m[0].content); return Promise.resolve({ content: "Water and light." }); };

@@ -114,12 +114,15 @@ function aboutJobs(jobs: Job[], state: State, said: string, now: Date): string |
   let on = found.filter((j) => ask.kind === "stuck" ? j.status === "blocked" : ask.kind === "questions" ? j.status === "blocked" || j.kind === "item" : onZara(j));
   if (ask.kind === "questions" && !ask.about) {
     const items = jobs.filter((j) => j.kind === "item");
-    if (!on.length) return items.length ? `${items.length === 1 ? "One question is" : `${items.length} questions are`} waiting on your hub. Say "go through my hub" to answer them.` : "No job has a question for you right now.";
+    on = on.filter((j) => j.kind === "task");
+    if (!on.length) return items.length ? `No job has a question for you. ${onTheHub(items)}` : "No job has a question for you right now.";
   }
   if (!on.length && ask.kind !== "need") { on = found.filter(onZara); if (on.length) return `Nothing there is stuck. ${tell(on, state)}`; }
   if (!on.length) return ask.about ? `${listed(found.slice(0, 3).map((j) => `${name(j)} ${SO_FAR[j.status] ?? "is open"}`))}. Nothing there is waiting for your OK.` : "No job needs a decision from you right now.";
-  return tell(on, state, ask.kind === "questions");
+  const items = ask.about ? [] : jobs.filter((j) => j.kind === "item");
+  return tell(on, state, ask.kind === "questions") + (items.length && !state.asked ? `${gap(state)}${onTheHub(items)}` : "");
 }
+const onTheHub = (items: Job[]) => `Your hub has ${items.length === 1 ? "one question" : `${items.length} questions`}: ${listed(items.slice(0, 3).map(name))}${items.length > 3 ? `, and ${items.length - 3} more` : ""}. Say "go through my hub" to answer.`;
 function tell(on: Job[], state: State, all = false): string {
   const now = on.slice(0, 3), sep = state.screen ? "\n\n" : " ";
   state.list = now.map(({ kind, id }) => ({ kind, id })); state.focus = on.length === 1 ? state.list[0] : undefined; state.asked = undefined;
@@ -396,6 +399,7 @@ async function understand(store: Store, chat: Chat | null, state: State, text: s
     return fresh[0].status === "blocked" ? await reply(store, state, fresh[0], text, now) : await act(store, state, readDecision(text) as Verb, fresh[0]);
   }
   if ((m = text.match(new RegExp(`^(?:what(?:'s| is|s)|how(?:'s| is|s)) ${CALLED}(?: (?:working on|doing|up to|going))?(?: (?:right )?now)?$`, "i")))) { const e = who(m[1]); if (e) return await employeeStatus(store, state, e, jobs); }
+  if ((m = text.match(new RegExp(`^(?:what|how)(?: has|'s| have| did| is) ${CALLED} (?:been (?:doing|up to|working on)|do(?:ne)?|get done|finish(?:ed)?)(?: (?:lately|today|so far|recently|this week))?$`, "i")))) { const e = who(m[1]); if (e) return await employeeStatus(store, state, e, jobs); }
   if ((m = text.match(/^(?:ask|tell|have|get|give|prompt|message) (.+)$/is))) { const to = whoFirst(m[1]); if (to && to.job.length > 3) return await giveEmployee(store, to.e, to.job); }
   if ((m = text.match(/^(change|answer) (.+?)(?:[:,]| \u2014| \u2013| -)\s*(.{3,})$/is) ?? text.match(/^(change|answer) (.+)$/i))) return await onOne(store, state, jobs, m[1].toLowerCase() as Verb, m[2], m[3]?.trim() ?? "", true, now);
   if ((m = text.match(/^(?:move|push|reschedule|change|set)(?: back)? (.+?)(?: (?:due|deadline|due date))? (?:to|for|until|due|by) (.+)$/i))) {
