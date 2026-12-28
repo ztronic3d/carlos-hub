@@ -175,7 +175,7 @@ async function hub(req: Request, deps: Deps): Promise<Response> {
   try { body = JSON.parse(raw); } catch { return reply({ error: "Not JSON" }, 400); }
   if (body?.tv) { // the hub on the TV asks which page Zara wants to see
     const { page, at } = JSON.parse((await deps.store.setting("tv_page")) ?? "{}");
-    if (!page || Date.now() - at > 30_000) return reply({});
+    if (!page || Date.now() - at > 120_000) return reply({}); // long enough for the Xbox to wake and Edge to open
     await deps.store.saveSetting("tv_seen", String(at));
     return reply({ page, at });
   }
