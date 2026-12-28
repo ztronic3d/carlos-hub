@@ -73,7 +73,7 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
       const r = await fetch(db.supabaseUrl + "/realtime/v1/api/broadcast", { method: "POST", signal: AbortSignal.timeout(5000), headers: { apikey: db.supabaseKey, "content-type": "application/json" },
         body: JSON.stringify({ messages: [{ topic: "hub-tv", event: "look", payload: {} }] }) });
       if (!r.ok) console.error("The TV nudge got", r.status);
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 15; i++) {
         if (Number(await store.setting("tv_seen")) >= at) return true;
         await new Promise((done) => setTimeout(done, 300));
       }

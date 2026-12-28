@@ -1169,11 +1169,13 @@ async function tvPage(){
   if (tvBusy || document.hidden || document.activeElement?.matches("input,textarea,select")) return; tvBusy=true;
   try {
     const {data:{session}} = await sb.auth.getSession(); if (!session) return;
-    const r=await fetch(C.supabaseUrl+"/functions/v1/jarvis/hub",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},body:'{"tv":true}',signal:AbortSignal.timeout(10000)}), {page,at}=r.ok?await r.json():{};
-    if (!page || at<=tvAt) return; tvAt=at;
+    const say=async m=>{ const r=await fetch(C.supabaseUrl+"/functions/v1/jarvis/hub",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},body:JSON.stringify({tv:true,...m}),signal:AbortSignal.timeout(10000)}); return r.ok?r.json():{}; };
+    const {page,at}=await say(); if (!page || at<=tvAt) return; tvAt=at;
     const names=TABS.map(([k])=>k), i=names.indexOf(here()), to=page==="next"?names[(i+1)%names.length]:page==="back"?names[(i+names.length-1)%names.length]:page;
     if (names.includes(to)) go(to);
     else if (["down","up","top","bottom"].includes(page)) scrollTo({top:page==="top"?0:page==="bottom"?document.documentElement.scrollHeight:scrollY+innerHeight*.75*(page==="up"?-1:1),behavior:still()?"auto":"smooth"});
+    else return location.reload(); // a word this copy of the hub doesn't know yet: get the newest copy
+    await say({did:at});
   } catch {} finally { tvBusy=false; }
 }
 sb.auth.onAuthStateChange((ev,session)=>{

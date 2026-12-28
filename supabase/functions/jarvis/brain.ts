@@ -232,7 +232,7 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
     return IN_THE_ROOM.includes(device) ? { ...free("Goodnight, Zara."), room: GOODNIGHT } : free("Goodnight, Zara. I can only switch your room when you say it to the Echo or your laptop.");
   }
   const page = IN_THE_ROOM.includes(device) ? hubPage(text) : null; // before the room, because of "open my projects on the TV"
-  if (page) return free((await store.showPage(page.page)) ? page.say : "Your hub isn't open on the TV. Say \"show yourself\" first.");
+  if (page) return free((await store.showPage(page.page)) ? page.say : "The hub on your TV didn't answer. Reload it there, or say \"show yourself\" if the TV is off.");
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
   if (typeof room === "string") return free(room);
   if (room) return { ...free("Update Jarvis here, and then I can control your room."), room }; // a device that knows how says its own words instead
