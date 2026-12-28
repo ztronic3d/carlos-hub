@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-import room
+import apps, room
 
 HERE = Path(__file__).resolve().parent
 URL = os.environ.get("JARVIS_URL", "https://lzqwpqivyihldrikccyq.supabase.co/functions/v1/jarvis/ask")
@@ -20,7 +20,7 @@ MAX_SECONDS, QUIET_SECONDS, START_SECONDS = 20, 1.2, 5
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 VOICE = 9                            # in the Kokoro voice pack: 9 = George, 10 = Lewis
 
-# "Open ..." only works for things on this list. Add your own lines: name = web address.
+# "Open ..." only works for the pages on this list and the apps in apps.py. Add your own lines: name = web address.
 OPEN = {
     "hub": "https://carlos-hub-blond.vercel.app",
     "schoology": "https://app.schoology.com",
@@ -325,9 +325,16 @@ class Jarvis:
             self.screen.show(you=reply["heard"])
         answer, wanted = reply.get("answer", ""), reply.get("open")
         if wanted:
-            if wanted in OPEN:
+            page, app = apps.on_list(wanted, OPEN), apps.on_list(wanted, apps.APPS)
+            if app:                          # before the page, because an app was picked by Zara
+                try:
+                    answer = apps.open_app(app)
+                except Exception as e:
+                    log(f"Opening an app failed: {type(e).__name__}: {e}")
+                    answer = "I couldn't open that. The reason is in jarvis log."
+            elif page:
                 import webbrowser
-                webbrowser.open(OPEN[wanted])
+                webbrowser.open(OPEN[page])
             else:
                 answer = f"I don't have {wanted} on this laptop's list."
         if reply.get("room"):
