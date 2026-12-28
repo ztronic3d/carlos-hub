@@ -1,6 +1,6 @@
 // The morning check-in: one text about what is stuck, due or waiting for Zara. No AI, and no text when there is nothing to say.
 // The database asks every 15 minutes (supabase/jarvis-checkin.sql); this decides if it is time.
-import { asksZara } from "./jobs.ts";
+import { asksZara, jobName } from "./jobs.ts";
 import { byDue, day, type Store } from "./brain.ts";
 
 export const CHECKIN_AT = "07:15"; // Eastern, until Zara picks another time
@@ -31,11 +31,11 @@ export async function whatNeedsZara(store: Store, now: Date, texting: boolean): 
   if (stuck.length) {
     parts.push(`Stuck: ${some(stuck.map((j) => {
       const since = Date.parse(j.updated_at), days = Number.isNaN(since) ? 0 : daysBetween(clock(new Date(since)).date, today);
-      return j.title + (days > 0 ? ` (${days} ${days === 1 ? "day" : "days"})` : "");
+      return jobName(j) + (days > 0 ? ` (${days} ${days === 1 ? "day" : "days"})` : "");
     }))}.${texting && stuck.some(asksZara) ? ` Text "what do you need" and I'll ask you.` : ""}`);
   }
-  if (due.length) parts.push(`Due: ${some(due.map((j) => `${j.title}, ${j.due! < today ? "was due " + day(j.due!) : j.due === today ? "today" : "tomorrow"}`))}.`);
-  if (waiting.length) parts.push(`Waiting for you: ${some(waiting.map((j) => j.title + (texting && j.kind === "task" ? ` (reply "yes ${j.id}" or "no ${j.id}")` : "")))}.`);
+  if (due.length) parts.push(`Due: ${some(due.map((j) => `${jobName(j)}, ${j.due! < today ? "was due " + day(j.due!) : j.due === today ? "today" : "tomorrow"}`))}.`);
+  if (waiting.length) parts.push(`Waiting for you: ${some(waiting.map(jobName))}.${texting && waiting.some((j) => j.kind === "task") ? ` You can just say "yes to" and which one, or tell me what to change.` : ""}`);
   const key = [...stuck, ...due, ...waiting].map((j) => `${j.kind[0]}${j.id}${j.status}${due.includes(j) ? j.due! < today ? "late" : j.due === today ? "today" : "soon" : ""}`).join(",");
   return { text: parts.join(texting ? "\n" : " "), key };
 }

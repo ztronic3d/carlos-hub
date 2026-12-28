@@ -6,7 +6,7 @@
 // Nothing here can send, post, buy or delete.
 
 import { addFromWords, type Deadline, type Handed, HUB_TOOLS, hubCommand, type Job, type Project, type State } from "./hub.ts";
-import { hubNotes } from "./jobs.ts";
+import { hubNotes, plainTitle } from "./jobs.ts";
 import { checkInCommand } from "./checkin.ts";
 import { GOODNIGHT, isGoodnight, newsCommand, sleep } from "./news.ts";
 import { WORLD_TOOLS, worldCommand } from "./world.ts";
@@ -117,9 +117,9 @@ export function readDecision(words: string): "yes" | "no" | "change" {
 export async function answerJob(store: Store, id: number, words: string, decision = readDecision(words)): Promise<string> {
   const job = await store.decide(id, decision, words.trim().slice(0, 1000));
   if (!job) return "That job isn't waiting on you any more.";
-  if (decision === "yes") return `Approved: ${job}. Nothing gets sent, posted or bought from that.`;
-  if (decision === "no") return `Dropped: ${job}.`;
-  return `Got it. I saved your change on ${job}` + (await store.teamPaused() ? `. ${PAUSED}` : " for the team's next run.");
+  if (decision === "yes") return `Okay, ${plainTitle(job)} is approved. Nothing gets sent, posted or bought from that.`;
+  if (decision === "no") return `Okay, I dropped ${plainTitle(job)}. Say undo if you didn't mean that.`;
+  return `Got it. I saved your change on ${plainTitle(job)}` + (await store.teamPaused() ? `. ${PAUSED}` : " for the team's next run.");
 }
 
 // The same abilities, for the free AI and for Muse.

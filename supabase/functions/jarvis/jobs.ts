@@ -7,7 +7,10 @@ const LINK = /https:\/\/[^\s<>()"']+/g;
 const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
 const cut = (s: string, max: number) => s.length <= max ? s : s.slice(0, max).replace(/\s+\S*$/, "") + "...";
 const end = (s: string) => /[.?!:]$/.test(s) ? s : s + ".";
-export const jobName = (j: Pick<Job, "title">) => j.title.replace(/[.\s]+$/, "");
+// "Building: Snow app demo (draft copy)" is said as "Snow app demo". The department is for the hub.
+export const plainTitle = (title: string) => title.replace(/^(?:marketing|networking|cfo|building|troubleshooting|quality checks|3d printing):\s+(?=\S)/i, "").replace(/\s*\([^()]*\)\s*$/, "").replace(/[.\s]+$/, "") || title;
+export const jobName = (j: Pick<Job, "title">) => plainTitle(j.title);
+const suggested = (q: string) => q.replace(/\s*\bRecommended:\s*(\S)/i, (_, c) => ` I'd say ${/[A-Z]/.test(c) ? c.toLowerCase() : c}`);
 export const onZara = (j: Pick<Job, "kind" | "status">) => j.kind === "task" && (j.status === "needs_approval" || j.status === "blocked");
 
 // The questions a stuck job asks Zara, and which are answered. Each answer is a line "Answer 2 from Zara (Dec 27): ..." under them.
@@ -40,7 +43,8 @@ export function withAnswers(j: Told, answers: { n: number; words: string }[], on
 export function askNext(j: Told, screen: boolean): string {
   const all = questions(j), next = openQuestions(j)[0];
   if (!next) return `It's stuck${j.result.trim() ? ": " + end(cut(j.result.trim(), 400)) : ", but the job doesn't say why. Your hub has all its notes."}`;
-  return `${all.length > 1 ? `Question ${all.findIndex((q) => q.n === next.n) + 1} of ${all.length}:${screen ? "\n" : " "}` : ""}${end(cut(next.text, 400))}`;
+  const more = all.filter((q) => !q.answered).length - 1;
+  return `${end(cut(suggested(next.text), 400))}${more ? `${screen ? "\n" : " "}(${more} more after that.)` : ""}`;
 }
 
 // What Zara has to decide. "screen" keeps links and line breaks. "all" gives every open question, not only the next one.
@@ -48,32 +52,31 @@ export function decision(j: Told, screen: boolean, all = false): string {
   const out: string[] = [];
   if (j.status === "blocked") {
     const open = openQuestions(j);
-    if (all && open.length > 1) out.push(...open.map((q) => `${q.n}. ${end(cut(q.text, 300))}`));
+    if (all && open.length > 1) out.push(...open.map((q) => `${q.n}. ${end(cut(suggested(q.text), 300))}`));
     else out.push(askNext(j, screen));
   } else {
     const yes = lines(j.details).findLast((l) => /^yes means\b/i.test(l)), links = `${j.details}\n${j.result}`.match(LINK);
     const about = j.result.trim() || lines(j.details).filter((l) => !/^(for|steps|yes means|doc|draft):?\b|^\[/i.test(l)).join("\n").replace(LINK, "").trim();
     out.push(about ? end(cut(about, 400)) : "The job doesn't say what you're deciding, so look at it on your hub first.");
-    if (yes) out.push(cut(yes, 250));
-    if (links && screen) out.push(`Look at it: ${links.at(-1)!.replace(/[.,;:]+$/, "")}`);
+    if (yes) out.push(cut(yes.replace(/^yes means:?\s*/i, "If you say yes, "), 250));
+    if (links && screen) out.push(`Here it is: ${links.at(-1)!.replace(/[.,;:]+$/, "")}`);
   }
   return screen ? out.join("\n") : out.map(end).join(" ").replace(LINK, "a link on your hub").replace(/[#*_`>]+/g, "").replace(/\s+/g, " ");
 }
-export const howToReply = (j: Told) => j.status === "blocked" ? `Reply "${j.id}: your answer".` : `Reply "yes ${j.id}", "no ${j.id}" or "change ${j.id}: what to change".`;
 
 // The text Zara gets when a job changes. Null: nothing worth a text.
 export function alertFor(j: Told, finished: boolean): string | null {
-  if (j.status === "needs_approval") return `${jobName(j)} needs your OK.\n${decision(j, true)}\n${howToReply(j)}`;
-  if (j.status === "blocked") return `${openQuestions(j).length ? `I need your answer. ${jobName(j)}` : `${jobName(j)} is stuck`}.\n${decision(j, true)}\n${howToReply(j)}`;
-  return finished ? `${jobName(j)} is finished.${j.result.trim() ? "\n" + end(cut(j.result.trim(), 300)) : ""}` : null;
+  if (j.status === "needs_approval") return `Hey Zara, got a sec? It's about ${jobName(j)}.\n${decision(j, true)}\nIs that a yes, or should something change?`;
+  if (j.status === "blocked") return openQuestions(j).length ? `Hey Zara, quick question about ${jobName(j)}.\n${decision(j, true)}` : `Hey Zara, ${jobName(j)} got stuck.\n${decision(j, true)}\nTell me what to do about it and I'll pass it on.`;
+  return finished ? `Good news, ${jobName(j)} is done.${j.result.trim() ? "\n" + end(cut(j.result.trim(), 300)) : ""}` : null;
 }
 
 const MEANS: Record<string, string> = { needs_approval: "the work is finished and waits for Zara's yes or no", blocked: "stuck", doing: "being worked on", todo: "not started" };
 // The hub as the free AI sees it with every question.
 export function hubNotes(jobs: Job[]): string {
   const need = jobs.filter(onZara).slice(0, 8), rest = jobs.filter((j) => j.kind === "task" && !onZara(j)).slice(0, 12), asked = jobs.filter((j) => j.kind === "item").slice(0, 8);
-  const all = [...need.map((j) => `- Job ${j.id}, "${jobName(j)}": ${MEANS[j.status]}. ${decision(j, false, true)} Zara answers with: ${howToReply(j)}`),
-    ...rest.map((j) => `- Job ${j.id}, "${jobName(j)}": ${MEANS[j.status] ?? j.status}, for ${j.assigned_to}${j.due ? `, due ${j.due}` : ""}.`),
+  const all = [...need.map((j) => `- "${jobName(j)}": ${MEANS[j.status]}. ${decision(j, false, true)} Zara answers with: ${j.status === "blocked" ? `answer ${jobName(j)}: their answer` : `yes to ${jobName(j)}, no to ${jobName(j)}, or change ${jobName(j)}: what to change`}`),
+    ...rest.map((j) => `- "${jobName(j)}": ${MEANS[j.status] ?? j.status}, for ${j.assigned_to}${j.due ? `, due ${j.due}` : ""}.`),
     ...asked.map((j) => `- A question waiting for Zara: ${jobName(j)}`)];
   return all.join("\n") || "- Nothing is open.";
 }

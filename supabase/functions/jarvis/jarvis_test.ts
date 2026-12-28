@@ -11,7 +11,7 @@ import { news } from "./news.ts";
 import { kindOf, seeFiles, type Sight } from "./sight.ts";
 import { openQuestions, withAnswers } from "./jobs.ts";
 import { morningCheckIn } from "./checkin.ts";
-import { type Deps, GOOD_VOICE_A_DAY, handle } from "./app.ts";
+import { type Deps, FULL_ANSWERS_A_DAY, handle } from "./app.ts";
 
 function fakeStore(tasks: Partial<Job>[] = [], usedToday = 0, paused = false) {
   const added: NewTask[] = [], turns: Turn[] = [], facts: string[] = [], decided: unknown[] = [];
@@ -115,20 +115,17 @@ Deno.test("room commands need no AI, and nothing else is mistaken for one", asyn
 });
 
 Deno.test("the Echo can use the room, and has its own voice with a daily limit", async () => {
-  const f = fakeStore(), voices: boolean[] = [];
-  let down = false;
-  const d = await deps({ store: f.store, speak: (_, plain) => { voices.push(plain); return down && !plain ? Promise.reject(new Error("full")) : Promise.resolve(plain ? "UklGRxxx" : "SUQz"); } }, "echo");
+  const f = fakeStore(), voices: string[] = [];
+  const d = await deps({ store: f.store, speak: (t) => { voices.push(t); return Promise.resolve("SUQz"); } }, "echo");
   const call = async (route: string, body: unknown) => await (await handle(post(route, body), d)).json();
   assertEquals((await call("ask", { text: "pause the TV" })).room, { do: "pause", what: ["tv"] });
   const page = await call("ask", { text: "open my hub" });
   assertEquals([page.open, page.answer], [undefined, "I can only open pages on your laptop."]);
   assertEquals(await call("say", { text: "Paused." }), { audio: "SUQz", type: "mp3" });
-  down = true;
-  assertEquals(await call("say", { text: "Paused." }), { audio: "UklGRxxx", type: "wav" });
-  down = false;
-  f.turns.push({ device: "echo", said: "x", answered: "y".repeat(GOOD_VOICE_A_DAY), used: "free" });
-  assertEquals((await call("say", { text: "Hello" })).type, "wav");
-  assertEquals(voices, [false, false, true, true]);
+  f.turns.push({ device: "echo", said: "x", answered: "y".repeat(FULL_ANSWERS_A_DAY), used: "free" });
+  await call("say", { text: "Two jobs need you today. The first is the poster." }); // a busy day: short, but never silent
+  await call("say", { text: "Done." });
+  assertEquals(voices, ["Paused.", "Two jobs need you today.", "Done."]);
   assertEquals((await handle(post("hear", { audio: "xx" }), d)).status, 409);
   assertEquals(await (await handle(post("hear", { audio: "xx" }), { ...d, hear: () => Promise.resolve("what's next") })).json(), { heard: "what's next" });
   assertEquals((await handle(post("say", { text: " " }), d)).status, 400);
@@ -279,7 +276,7 @@ Deno.test("Zara gets one text when a job needs them or is finished, not on every
   const d = await deps({ text: (t) => { sent.push(t); return Promise.resolve(); } }, "notify");
   const change = (before: string | null, now: string, more = {}) => handle(post("notify", { record: { id: 5, title: "Job", status: now, assigned_to: "Claude", ...more }, old_record: before && { status: before } }), d);
   await change("doing", "needs_approval"); await change("needs_approval", "needs_approval"); await change(null, "blocked"); await change("doing", "done");
-  assertEquals(sent.map((s) => s.split(".")[0]), ["Job needs your OK", "Job is stuck", "Job is finished"]);
+  assertEquals(sent.map((s) => s.split(".")[0]), ["Hey Zara, got a sec? It's about Job", "Hey Zara, Job got stuck", "Good news, Job is done"]);
   // quiet: Zara's own answer, Zara's own task, a small part of a bigger job, a dropped job, work starting
   await change("needs_approval", "done"); await change("todo", "done", { assigned_to: "Zara" }); await change("doing", "done", { details: "Part of: #4" }); await change("doing", "done", { result: "Dropped: duplicate" }); await change("todo", "doing");
   assertEquals(sent.length, 3);
@@ -303,7 +300,7 @@ Deno.test("Muse's side works with the official MCP client", async () => {
 Deno.test("Zara's yes, no or change is read strictly and saved", async () => {
   assertEquals(["Yes.", "yeah", "Yes, but not today", "No", "No, make it blue", "I guess so", "yes yes no"].map(readDecision), ["yes", "yes", "change", "no", "change", "change", "change"]);
   const f = fakeStore([{ id: 12, title: "OK the calendar", status: "needs_approval" }]), again = () => { f.all[0].status = "needs_approval"; };
-  assertMatch((await think(f.store, noAi, "telegram", "yes 12")).answer, /^Approved: OK the calendar\. Nothing gets sent/); again();
+  assertMatch((await think(f.store, noAi, "telegram", "yes 12")).answer, /^Okay, OK the calendar is approved\. Nothing gets sent/); again();
   assertMatch((await think(f.store, noAi, "telegram", "Change 12: move Monday to Tuesday")).answer, /saved your change/); again();
   assertMatch((await think(f.store, noAi, "telegram", "change 12 \u2014 move Monday to Tuesday")).answer, /saved your change/);
   assertMatch((await think(f.store, noAi, "telegram", "no 99")).answer, /isn't waiting/);
@@ -331,7 +328,7 @@ Deno.test("a whole phone call, with real signature checks", async () => {
   };
   assertEquals((await twilioSays("?n=1&job=12", { SpeechResult: "Yes." }, "wrong")).status, 403);
   assertEquals(f.decided, []);
-  assertMatch(await (await twilioSays("?n=1&job=12", { SpeechResult: "Yes.", Direction: "outbound-api" })).text(), /Approved: OK the calendar.*Anything else\?/);
+  assertMatch(await (await twilioSays("?n=1&job=12", { SpeechResult: "Yes.", Direction: "outbound-api" })).text(), /OK the calendar is approved.*Anything else\?/);
   assertMatch(await (await twilioSays("?n=2", { SpeechResult: "What's next?" })).text(), /Nothing is waiting on you/);
   assertMatch(await (await twilioSays("?n=3", { SpeechResult: "No thanks." })).text(), /Talk soon/);
   // calling in: a stranger gets nothing, Zara gets called back on their real phone
@@ -353,18 +350,18 @@ Deno.test("the hub by voice: hear it, read it, decide, undo, all without AI", as
     { kind: "item", id: 20, title: "Which platforms do you want to focus on?", status: "Open", project: "content", assigned_to: "Claude" } as Partial<Job>,
   ]);
   const say = talk(f);
-  assertEquals(await say("What's next?"), "4 things are waiting on you. First: Networking: draft a first email and one follow-up, due Wednesday, December 30, needs your OK. Second: Turn the post ideas into a 4-week calendar, needs your OK. Third: Email the library. Say what else for more.");
+  assertEquals(await say("What's next?"), "4 things are waiting on you. First: draft a first email and one follow-up, due Wednesday, December 30, needs your OK. Second: Turn the post ideas into a 4-week calendar, needs your OK. Third: Email the library. Say what else for more.");
   assertEquals(await say("What else?"), "Which platforms do you want to focus on?");
   assertEquals(await say("Read the calendar."), "Turn the post ideas into a 4-week calendar. Week 1: suit clip. Week 2: talk. Do you approve it?");
   assertEquals(await say("No."), "Okay, I left it waiting. Say drop it if you don't want it.");
-  assertMatch(await say("Approve it"), /^Approved: Turn the post ideas/);
+  assertMatch(await say("Approve it"), /^Okay, Turn the post ideas.* is approved/);
   assertEquals(f.all[0].status, "done");
   assertMatch(await say("Undo that."), /^Undone\. Turn the post ideas/);
   assertEquals(f.all[0].status, "needs_approval");
   assertMatch(await say("undo"), /nothing to undo/);
 
   // two emails: the one waiting for an OK is meant, and a plain "email" asks which
-  assertMatch(await say("approve the email"), /^Approved: Networking/);
+  assertMatch(await say("approve the email"), /^Okay, draft a first email.* is approved/);
   await say("undo");
   assertMatch(await say("mark the email done"), /^I found 2: .* Which one\?$/);
   assertEquals(await say("the library one"), "Done: Email the library.");
@@ -374,7 +371,7 @@ Deno.test("the hub by voice: hear it, read it, decide, undo, all without AI", as
   assertEquals(await say("change the calendar"), "What should change in Turn the post ideas into a 4-week calendar?");
   assertMatch(await say("Make the captions shorter."), /saved your change/);
   assertEquals(f.decided.at(-1), [3, "change", "Make the captions shorter"]);
-  assertEquals(await say("move the money plan to next Friday"), "Moved CFO: money plan to Friday, January 8.");
+  assertEquals(await say("move the money plan to next Friday"), "Moved money plan to Friday, January 8.");
   assertEquals(f.all[3].due, "2027-01-08");
   assertMatch(await say("read the platforms question"), /What's your answer\?$/);
   assertMatch(await say("TikTok and Instagram"), /^Saved your answer/);
@@ -396,7 +393,7 @@ Deno.test("the hub: what was said long ago or on another device doesn't count, a
   // the room still works in the middle of a question
   await say("read the calendar");
   assertEquals((await think(f.store, chat, "echo", "turn off the fan", DEC27)).room, { do: "off", what: ["fan"] });
-  assertMatch(await say("yes"), /^Approved: Calendar/);
+  assertMatch(await say("yes"), /^Okay, Calendar is approved/);
 });
 
 Deno.test("help me prompt: two questions, one draft, changes, and Claude only gets it after a yes", async () => {
@@ -436,7 +433,7 @@ Deno.test("going through the hub one job at a time", async () => {
     { id: 6, title: "Film clip 1", assigned_to: "Zara" }, { kind: "item", id: 7, title: "Which platforms?", status: "Open", assigned_to: "Claude" } as Partial<Job>,
   ]), say = talk(f);
   assertEquals(await say("Go through my hub."), "5 to go through. Calendar. Four weeks. Yes, no, change or skip?");
-  assertMatch(await say("Yes."), /^Approved: Calendar\. Nothing gets sent, posted or bought from that\. Email\. The job doesn't say what you're deciding, so look at it on your hub first\. Yes, no, change or skip\?$/);
+  assertMatch(await say("Yes."), /^Okay, Calendar is approved\. Nothing gets sent, posted or bought from that\. Email\. The job doesn't say what you're deciding, so look at it on your hub first\. Yes, no, change or skip\?$/);
   assertEquals(await say("Skip."), "Skipped. Budget. The job doesn't say what you're deciding, so look at it on your hub first. Yes, no, change or skip?");
   assertEquals(await say("Change it."), "What should change in Budget?");
   assertMatch(await say("Use last month's numbers"), /saved your change.* Film clip 1\. Is it done, or skip\?$/);
@@ -517,7 +514,7 @@ Deno.test("the morning check-in: on time, once a day, only with news, and no nag
   const jobs = [{ title: "Fix page", status: "blocked", updated_at: "2027-01-08T15:00:00Z" }, { title: "Call library", assigned_to: "Zara", due: "2027-01-11" }, { title: "Later", assigned_to: "Zara", due: "2027-02-01" }, { title: "Calendar", status: "needs_approval" }];
   const f = fakeStore(jobs), sent: string[] = [], at = (t: string) => morningCheckIn(f.store, (m) => { sent.push(m); return Promise.resolve(); }, new Date(t));
   assertEquals([await at("2027-01-11T12:00:00Z"), await at("2027-01-11T12:15:00Z"), await at("2027-01-11T12:30:00Z")], ["not now", "sent", "not now"]); // 7:00, 7:15 and 7:30 Eastern
-  assertEquals(sent, ['Good morning, Zara.\nStuck: Fix page (3 days).\nDue: Call library, today.\nWaiting for you: Calendar (reply "yes 5" or "no 5").']);
+  assertEquals(sent, ['Good morning, Zara.\nStuck: Fix page (3 days).\nDue: Call library, today.\nWaiting for you: Calendar. You can just say "yes to" and which one, or tell me what to change.']);
   f.all[1].status = "done";
   assertEquals([await at("2027-01-12T12:15:00Z"), await at("2027-01-13T12:15:00Z"), await at("2027-01-14T12:15:00Z"), await at("2027-01-15T12:15:00Z")], ["sent", "quiet", "quiet", "sent"]);
   assertEquals(await at("2027-01-18T15:00:00Z"), "not now"); // 10 AM is too late
@@ -534,7 +531,7 @@ Deno.test("the morning check-in: on time, once a day, only with news, and no nag
   assertEquals(await morningCheckIn(p.store, () => { throw new Error("must stay quiet"); }, monday), "quiet");
   const q = fakeStore([{ title: "Calendar", status: "needs_approval" }, { title: "Which color?", kind: "item" }], 0, true);
   assertEquals(await morningCheckIn(q.store, (m) => { sent.push(m); return Promise.resolve(); }, monday), "sent");
-  assertMatch(sent.at(-1)!, /Waiting for you: Calendar \(reply "yes \d+" or "no \d+"\)\.$/);
+  assertMatch(sent.at(-1)!, /Waiting for you: Calendar\. You can just say/);
 });
 
 Deno.test("Zara can ask for the check-in, move it and switch it off, without AI", async () => {
@@ -664,15 +661,15 @@ Deno.test("asking what a job needs gives its own words, never a guess", async ()
   const now = new Date("2026-12-28T03:55:00Z"), f = fair("2026-12-28T03:45:00Z"), ask = async (s: string, d = "imessage") => (await think(f.store, noAi, d, s, now)).answer;
   for (const s of ["What are the questions u have", "what are the quality check questions?", "What questions do you have for me"]) {
     const a = await ask(s);
-    assert(["Who drives us there?", "Bring two helpers? Recommended: yes.", "Start in spring?"].every((q) => a.includes(q)) && !a.includes("expert"), s + a);
+    assert(["Who drives us there?", "Bring two helpers? I'd say yes.", "Start in spring?"].every((q) => a.includes(q)) && !a.includes("expert"), s + a);
   }
-  assertEquals(await ask("What does building need"), "Building: Fair app demo fixes.\nThe new demo passed testing.\nYes means: the draft becomes the demo.\nLook at it: https://example.com/demo\nDo you approve it?");
+  assertEquals(await ask("What does building need"), "Fair app demo fixes.\nThe new demo passed testing.\nIf you say yes, the draft becomes the demo.\nHere it is: https://example.com/demo\nDo you approve it?");
   const stuck = await ask("Why is fair app stuck");
-  assertMatch(stuck, /needs answers\.\nQuestion 1 of 3:\nWho drives us there\?/);
+  assertMatch(stuck, /needs answers\.\nWho drives us there\?\n\(2 more after that\.\)/);
   assert(!/demo|expert/.test(stuck));
   const all = await ask("What do you need from me");
-  assert(["3 jobs need you", 'Reply "yes 8"', 'Reply "yes 9"', "Who drives us there?", 'Reply "11: your answer"'].every((w) => all.includes(w)), all);
-  assertMatch(await ask("Why is building stuck"), /^Nothing there is stuck\. Building: Fair app demo fixes/);
+  assert(["3 jobs need you", 'like "yes to Fair app questions for an expert"', "Who drives us there?"].every((w) => all.includes(w)) && !/Building|Quality|\b(8|9|11)\b/.test(all), all);
+  assertMatch(await ask("Why is building stuck"), /^Nothing there is stuck\. Fair app demo fixes/);
   const heard = await ask("what does building need", "echo");
   assert(!/http|\n/.test(heard), heard);
   assertMatch(await ask("what has the developer been doing"), /^Developer\. Waiting for your OK: Fair app demo fixes\./);
@@ -680,18 +677,18 @@ Deno.test("asking what a job needs gives its own words, never a guess", async ()
   let system = "";
   const ai: Chat = (m) => { system = String(m[0].content); return Promise.resolve({ content: "Water and light." }); };
   assertEquals((await think(f.store, ai, "telegram", "what does a plant need", now)).answer, "Water and light.");
-  assert(["Job 9", "waits for Zara's yes or no", "Who drives us there?", "Never guess about a job"].every((w) => system.includes(w)));
+  assert(["Fair app demo fixes", "waits for Zara's yes or no", "Who drives us there?", "Never guess about a job"].every((w) => system.includes(w)));
 });
 
 Deno.test("Zara's texted answers are saved word for word, and the last one unsticks the job", async () => {
   const now = new Date("2026-12-28T03:55:00Z"), at = (min: number) => new Date(now.getTime() + min * 60_000), fresh = "2026-12-28T03:45:00Z";
   let f = fair(fresh);
   const ask = async (s: string, min = 0, d = "imessage") => (await think(f.store, noAi, d, s, at(min))).answer, job = () => f.all.find((j) => j.id === 11)!;
-  assertMatch(await ask("11: my teacher, Ms. Lee"), /^Saved: "my teacher, Ms\. Lee"\.\nQuestion 2 of 3:\nBring two helpers\? Recommended: yes\.$/);
+  assertMatch(await ask("11: my teacher, Ms. Lee"), /^Got it: "my teacher, Ms\. Lee"\.\nBring two helpers\? I'd say yes\.\n\(1 more after that\.\)$/);
   assertEquals([job().status, job().details], ["blocked", STUCK + "\nAnswer 1 from Zara (Dec 27): my teacher, Ms. Lee"]);
-  assertMatch(await ask("yes 9", 1), /^Approved: Building/); // another job in between
+  assertMatch(await ask("yes 9", 1), /^Okay, Fair app demo fixes is approved/); // another job in between
   assertMatch(await ask("what are the questions", 2), /2\. Bring two helpers\?[^]*3\. Start in spring\?/);
-  assertMatch(await ask("yes", 20), /^Saved: "yes"\.\nQuestion 3 of 3/); // much later, a plain text still answers it
+  assertMatch(await ask("yes", 20), /^Got it: "yes"\.\nStart in spring/); // much later, a plain text still answers it
   assertMatch(await ask("only if it's warm", 21), /isn't stuck any more\. It won't start by itself: open Zara's Company and type go to Checker\.$/);
   assertEquals(job().status, "todo");
   assertMatch(job().details, /Answer 3 from Zara \(Dec 27\): only if it's warm$/);
@@ -700,13 +697,13 @@ Deno.test("Zara's texted answers are saved word for word, and the last one unsti
 
   f = fair(fresh);
   await ask("what are the questions");
-  assertMatch(await ask("1. my teacher 2. yes 3. no, summer"), /^Saved 3 answers\.\n.*isn't stuck any more/);
+  assertMatch(await ask("1. my teacher 2. yes 3. no, summer"), /^Got it, I saved all 3 answers\.\n.*isn't stuck any more/);
   // right after the alerts: a bare yes could mean three jobs, so nothing is decided
   f = fair(fresh);
   assertMatch(await ask("yes"), /^Which one\? 3 jobs need you/);
   assertEquals([f.decided, job().status, job().details], [[], "blocked", STUCK]);
   f = fair(fresh);
-  assertMatch(await ask("My teacher"), /^Saved: "My teacher"/); // only one job asked a question
+  assertMatch(await ask("My teacher"), /^Got it: "My teacher"/); // only one job asked a question
   // questions, commands and small talk are never saved as an answer
   f = fair(fresh);
   const ai: Chat = () => Promise.resolve({ content: "Sure." });
@@ -729,8 +726,8 @@ Deno.test("Zara's texted answers are saved word for word, and the last one unsti
 Deno.test("an alert says what to decide and how to reply, and Jarvis remembers sending it", async () => {
   const f = fair(""), sent: string[] = [], d = await deps({ store: f.store, text: (t) => { sent.push(t); return Promise.resolve(); } }, "notify");
   for (const record of f.all) await handle(post("notify", { record, old_record: null }), d);
-  assertEquals(sent[1], 'Building: Fair app demo fixes needs your OK.\nThe new demo passed testing.\nYes means: the draft becomes the demo.\nLook at it: https://example.com/demo\nReply "yes 9", "no 9" or "change 9: what to change".');
-  assertEquals(sent[2], 'I need your answer. Quality checks: Fair app needs answers.\nQuestion 1 of 3:\nWho drives us there?\nReply "11: your answer".');
+  assertEquals(sent[1], "Hey Zara, got a sec? It's about Fair app demo fixes.\nThe new demo passed testing.\nIf you say yes, the draft becomes the demo.\nHere it is: https://example.com/demo\nIs that a yes, or should something change?");
+  assertEquals(sent[2], "Hey Zara, quick question about Fair app needs answers.\nWho drives us there?\n(2 more after that.)");
   assertEquals(f.turns.map((t) => [t.device, t.answered]), sent.map((t) => ["imessage", t]));
 });
 
@@ -755,4 +752,32 @@ Deno.test("the last answer starts Zara's Company once, and nothing else does", a
   assertMatch(sent[0], /is saved, but I couldn't start your company/);
   let bad = ""; try { claudeTask("https://evil.example/fire", "k"); } catch (e) { bad = (e as Error).message; }
   assertMatch(bad, /isn't a Claude scheduled task/);
+});
+
+Deno.test("Zara answers alerts in plain words, and an unclear yes is never guessed", async () => {
+  const now = new Date("2026-12-28T03:55:00Z"), updated_at = "2026-12-28T03:45:00Z", alert = { device: "imessage", said: "(Jarvis texted first)", answered: "Hey Zara", used: "none" as const };
+  const make = (...titles: string[]) => { const f = fakeStore(titles.map((title, i) => ({ id: i + 8, title, status: "needs_approval", updated_at }))); f.turns.push(alert); return f; };
+  const ask = async (f: ReturnType<typeof make>, s: string) => (await think(f.store, () => Promise.resolve({ content: "(ai)" }), "imessage", s, now)).answer;
+  const two = () => make("Quality checks: Fair app questions for an expert", "Building: Fair app demo fixes (draft copy)");
+  for (const s of ["yes to the demo", "Yes, the demo", "yeah the demo one", "approve the demo", "yes 9"]) { const f = two(); assertMatch(await ask(f, s), /^Okay, Fair app demo fixes is approved/, s); assertEquals(f.decided.length, 1); }
+  for (const s of ["no to the demo", "no, the demo"]) assertMatch(await ask(two(), s), /^Okay, I dropped Fair app demo fixes/, s);
+  // which one?
+  let f = two();
+  assertMatch(await ask(f, "yes"), /^Which one\?/);
+  assertEquals(f.decided, []);
+  assertMatch(await ask(f, "the demo"), /demo fixes is approved/);
+  f = two();
+  assertMatch(await ask(f, "no, make the colors darker"), /^Which one should change: Fair app questions for an expert; and Fair app demo fixes\?/);
+  assertMatch(await ask(f, "the demo one"), /I saved your change on Fair app demo fixes/);
+  assertEquals(f.decided, [[9, "change", "make the colors darker"]]);
+  // one job: no name needed
+  for (const s of ["no, change the colors", "change the colors", "yes but make it blue"]) { f = make("Building: Poster"); assertMatch(await ask(f, s), /I saved your change on Poster/, s); }
+  assertMatch(await ask(make("Building: Poster"), "Yes"), /^Okay, Poster is approved/);
+  assertMatch(await ask(make("Building: Poster"), "no"), /^Okay, I dropped Poster/);
+  // a yes to something else the two were talking about is checked first
+  f = make("Building: Poster");
+  assertEquals(await ask(f, "tell me a joke"), "(ai)");
+  assertMatch(await ask(f, "yes"), /^Just checking, is that a yes to Poster\?/);
+  assertEquals(f.decided, []);
+  assertMatch(await ask(f, "yes"), /^Okay, Poster is approved/);
 });

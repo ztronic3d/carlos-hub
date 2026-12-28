@@ -1,5 +1,6 @@
 // Speaking first: the Echo says when a job starts waiting for Zara's OK or gets stuck. Home Assistant asks every minute (POST /news), because nothing on the internet can reach the Echo.
 // Zara works late, so it speaks until "goodnight", or 1 AM if that is never said, and then not before the morning. The text always goes out as well.
+import { jobName } from "./jobs.ts";
 import type { Room, Store } from "./brain.ts";
 
 const BED = 1, MORNING = 8; // Eastern hours when it is quiet even without a "goodnight"
@@ -24,7 +25,7 @@ export async function news(store: Store, now = new Date()): Promise<{ say?: stri
   if (!fresh.length) return { again: 60 };
   const one = fresh.length === 1 ? fresh[0] : null;
   if (one) await store.saveState("echo", { at: now.getTime(), focus: { kind: one.kind, id: one.id } }); // so "read it" works
-  const say = one ? `Zara, ${one.title.replace(/[.\s]+$/, "")} ${one.status === "blocked" ? "is stuck" : "needs your OK"}. Say "Jarvis, read it" to hear it.`
+  const say = one ? `Zara, ${jobName(one)} ${one.status === "blocked" ? "is stuck" : "needs your OK"}. Say "Jarvis, read it" to hear it.`
     : fresh.some((j) => j.status === "blocked") ? `Zara, ${fresh.length} jobs need you. Say "Jarvis, check in" to hear which.` : `Zara, ${fresh.length} jobs need your OK. Say "Jarvis, go through my hub" to hear them.`;
   await store.saveTurn({ device: "echo", said: "(Jarvis spoke first)", answered: say, used: "none" });
   return { say, again: 60 };

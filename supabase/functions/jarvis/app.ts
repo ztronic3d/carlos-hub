@@ -35,9 +35,9 @@ export type Deps = {
   startWork: ((jobId: number) => Promise<void>) | null; // wakes Zara's Company. Zara said yes to one start per answered job
 };
 
-// Text to base64 sound. The plain voice costs almost none of the free allowance; the good one about 1,400 of the 10,000 units per 1,000 letters.
-export type Speak = (text: string, plain: boolean) => Promise<string>;
-export const GOOD_VOICE_A_DAY = 2500; // letters. The rest of the day's allowance is for hearing and answering
+// Text to base64 sound. It costs about 1,400 of the 10,000 free units a day per 1,000 letters.
+export type Speak = (text: string) => Promise<string>;
+export const FULL_ANSWERS_A_DAY = 5000; // letters read out in full. After that only the first sentence, so there is something left for hearing and answering
 
 export type Bot = {
   secret: string; // Telegram sends this back with every message, so nobody else can pretend to be Telegram
@@ -224,11 +224,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     const text = typeof body?.text === "string" ? body.text.trim().slice(0, 1500) : "";
     if (!text) return json({ error: "Nothing to say" }, 400);
     if (!deps.speak) return json({ error: "No voice connected" }, 409);
-    let audio = "";
-    if ((await deps.store.spokenToday(device)) <= GOOD_VOICE_A_DAY) {
-      try { audio = await deps.speak(text, false); } catch (e) { console.error("voice:", (e as Error).message); }
-    }
-    audio ||= await deps.speak(text, true);
+    const short = (await deps.store.spokenToday(device)) > FULL_ANSWERS_A_DAY;
+    const audio = await deps.speak(short ? text.match(/^.{15,200}?[.!?](?=\s|$)/s)?.[0] ?? text.slice(0, 200) : text);
     return json({ audio, type: audio.startsWith("UklGR") ? "wav" : "mp3" }); // "RIFF" in base64
   }
 
