@@ -1,11 +1,12 @@
 // Run: deno test -A supabase/functions/jarvis
+import { slower } from "./slow.ts";
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
 import { type Clock, myTurn, readWoke, woke } from "./who.ts";
 import { cloudflare, groqFirst, photon, supabaseStore, telegram, claudeTask, textZara, twilio } from "./services.ts";
-import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, type Turn, needsLaptop } from "./brain.ts";
+import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, stacked, type Turn, needsLaptop } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
 import { news } from "./news.ts";
@@ -957,4 +958,36 @@ Deno.test("the Echo's voice can be changed by ear", async () => {
   assertMatch((await think(store, null, "echo", "Change your voice.")).answer, /voice 2/);
   assertMatch((await think(store, null, "echo", "use helios")).answer, /British man/);
   assertEquals(await store.setting("voice"), "helios");
+});
+
+Deno.test("slowed speech lasts longer at the same pitch", () => {
+  const rate = 24000, n = rate, wav = new Uint8Array(44 + n * 2), view = new DataView(wav.buffer);
+  const word = (p: number, s: string) => { for (let i = 0; i < 4; i++) wav[p + i] = s.charCodeAt(i); };
+  word(0, "RIFF"); word(8, "WAVE"); word(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint16(34, 16, true); word(36, "data"); view.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) view.setInt16(44 + i * 2, Math.round(8000 * Math.sin((2 * Math.PI * 200 * i) / rate)), true);
+  const out = slower(wav, 0.85), o = new DataView(out.buffer), samples = (out.length - 44) / 2;
+  assert(Math.abs(samples / n - 1 / 0.85) < 0.05);
+  let crossings = 0;
+  for (let i = 1; i < samples; i++) if (o.getInt16(44 + (i - 1) * 2, true) < 0 && o.getInt16(44 + i * 2, true) >= 0) crossings++;
+  assert(Math.abs(crossings / (samples / rate) - 200) < 4, `pitch ${crossings / (samples / rate)}`);
+});
+
+Deno.test("several commands in one breath, laptop controls and staying in the chat", async () => {
+  const { store } = fakeStore();
+  const two = await think(store, null, "echo", "Turn off the lamp and pause the TV.");
+  assertEquals(two.room?.do, "all");
+  assertEquals(two.room?.each?.map((r) => r.do), ["off", "pause"]);
+  assertEquals(two.listen, true);
+  assertEquals(stacked("remind me to call mom and dad"), null);
+  assertEquals(stacked("turn off the lamp and the fan"), null);
+  assertEquals((await think(store, null, "laptop", "Close this window.")).desk?.do, "close_window");
+  assertEquals((await think(store, null, "laptop", "type turn off the lamp and pause the TV")).desk, { do: "type", text: "turn off the lamp and pause the TV" });
+  assertEquals((await think(store, null, "echo", "scroll down on my laptop")).desk, undefined);
+  assertEquals((await think(store, null, "laptop", "pause")).room?.do, "pause");
+  assertEquals((await think(store, null, "echo", "That's all.")).listen, false);
+  await think(store, null, "echo", "stop chatting");
+  assertEquals((await think(store, null, "echo", "turn off the lamp")).listen, false);
+  await think(store, null, "echo", "talk slower");
+  assertEquals(await store.setting("voice_speed"), "0.77");
 });

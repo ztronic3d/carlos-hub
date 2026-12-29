@@ -37,6 +37,11 @@ class HomeAssistant(http.server.BaseHTTPRequestHandler):
                      "App": [{"title": "Netflix", "media_content_type": "app", "media_content_id": "id Netflix", "can_expand": False}]}
             self.calls.pop()
             return self.reply(200, {"changed_states": [], "service_response": {body["entity_id"]: {"children": items[body.get("media_content_id")]}}})
+        action = self.path.removeprefix("/api/services/")
+        if not self.broken and not self.stuck and action.split("/")[0] in ("switch", "light"):
+            for thing in self.things:
+                if thing["entity_id"] == body.get("entity_id"):
+                    thing["state"] = action.rsplit("_", 1)[1]
         self.reply(500 if self.broken else 200, [])
 
 
@@ -47,7 +52,7 @@ class Room(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         room.KEY = Path(self.folder.name) / "home-key.txt"
         self.key("good")
-        HomeAssistant.calls, HomeAssistant.broken = [], False
+        HomeAssistant.calls, HomeAssistant.broken, HomeAssistant.stuck = [], False, False
         self.tv("playing")
 
     def tearDown(self):
@@ -157,6 +162,14 @@ class Room(unittest.TestCase):
             HomeAssistant.things[0]["state"] = "on"
             sleep(.4)
             self.assertEqual([c[1]["media_content_id"] for c in HomeAssistant.calls if c[0] == "media_player/play_media"], ["id Minecraft"])
+        finally:
+            room.time.sleep = sleep
+
+    def test_a_plug_that_does_not_move_is_reported(self):
+        HomeAssistant.stuck, sleep, room.time.sleep = True, room.time.sleep, lambda s: None
+        try:
+            HomeAssistant.things = [{"entity_id": "switch.lamp", "state": "off", "attributes": {"friendly_name": "Lamp"}}]
+            self.assertIn("hasn't", self.did("on", "lamp")[0])
         finally:
             room.time.sleep = sleep
 

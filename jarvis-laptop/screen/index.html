@@ -77,6 +77,7 @@ function show(e) {
   if (e.answer !== undefined) answer(e.answer);
   if (e.level !== undefined) J.level = e.level;
   if (e.problem) problem(e.problem);
+  if (e.hush) hush();
   if (e.play !== undefined) play(e.play);
 }
 function answer(text) { $("answer").textContent = text; $("answer").classList.toggle("long", text.length > 170); $("words").scrollTop = 0; }

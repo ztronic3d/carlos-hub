@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { type Bot, type Deps, type Messages, type Phone, sha256, type Speak } from "./app.ts";
+import { slower } from "./slow.ts";
 import type { Chat, Store, Task, Turn } from "./brain.ts";
 import { type Fetched, MAX_BYTES, type Sight } from "./sight.ts";
 import type { Deadline, Handed, Job, Project, State } from "./hub.ts";
@@ -167,8 +168,18 @@ export function cloudflare(account: string, token: string) {
   const chat: Chat = async (messages, tools) =>
     (await call("/v1/chat/completions", { model: "@cf/openai/gpt-oss-20b", messages, max_tokens: 700, ...(tools.length ? { tools } : {}) })).choices[0].message;
   const hear = async (audio: string) => String((await call("/run/@cf/openai/whisper-large-v3-turbo", { audio, language: "en" })).result?.text ?? "").trim();
-  const speak: Speak = async (text, voice = "orion") =>
-    Buffer.from(await (await send("/run/@cf/deepgram/aura-1", { text, speaker: voice, encoding: "mp3" })).arrayBuffer()).toString("base64"); // Cloudflare switched off its cheap voice (MeloTTS) in November 2026
+  // Cloudflare switched off its cheap voice (MeloTTS) in November 2026. Aura has no speed setting, so it is slowed here.
+  const voiced = async (text: string, voice: string, shape: Record<string, unknown>) =>
+    new Uint8Array(await (await send("/run/@cf/deepgram/aura-1", { text, speaker: voice, ...shape })).arrayBuffer());
+  const speak: Speak = async (text, voice = "orion", speed = 1) => {
+    if (speed !== 1) {
+      try {
+        const wav = await voiced(text, voice, { encoding: "linear16", container: "wav", sample_rate: 24000 });
+        return Buffer.from(slower(wav, speed)).toString("base64");
+      } catch (e) { console.error("Couldn't slow the voice:", (e as Error).message); }
+    }
+    return Buffer.from(await voiced(text, voice, { encoding: "mp3" })).toString("base64");
+  };
   const sight: Sight = {
     // Gemma 4 can see, and is the cheapest one here that can: a photo should cost well under 1% of the free day
     look: async (system, words, pictures) => String((await call("/v1/chat/completions", {

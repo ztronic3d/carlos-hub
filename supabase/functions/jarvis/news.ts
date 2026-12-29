@@ -1,13 +1,15 @@
 // Speaking first: the Echo says when a job starts waiting for Zara's OK or gets stuck. Home Assistant asks every minute (POST /news), because nothing on the internet can reach the Echo.
 // Zara works late, so it speaks until "goodnight", or 1 AM if that is never said, and then not before the morning. The text always goes out as well.
 import { jobName } from "./jobs.ts";
+import { hubCommand } from "./hub.ts";
 import { dueTimers } from "./timers.ts";
 import type { Room, Store } from "./brain.ts";
 
 const BED = 1, MORNING = 8; // Eastern hours when it is quiet even without a "goodnight"
 const FRESH = 60 * 60_000; // older news stays with the text
 const TALKING = 2 * 60_000; // Zara is in the middle of something
-type Saved = { off?: boolean; night?: string; seen?: number[] };
+type Saved = { off?: boolean; night?: string; seen?: number[]; dueDay?: string };
+const DUE_FROM = 11; // Eastern: once a day after this, the Echo says what is due
 const load = async (store: Store): Promise<Saved> => JSON.parse((await store.setting("speak_first")) ?? "{}");
 const save = (store: Store, s: Saved) => store.saveSetting("speak_first", JSON.stringify(s));
 const hour = (now: Date) => +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", hour: "2-digit" }).format(now);
@@ -37,13 +39,24 @@ export async function news(store: Store, now = new Date()): Promise<{ say?: stri
   if (fresh.length && now.getTime() - ((await store.state("echo")).at ?? 0) < TALKING) return { again: 60 };
   const ids = waiting.map((j) => j.id);
   if (ids.join() !== seen.join()) await save(store, { ...s, seen: ids });
-  if (!fresh.length) return { again: 60 };
+  if (!fresh.length) return await headsUp(store, s, h, now);
   const one = fresh.length === 1 ? fresh[0] : null;
   if (one) await store.saveState("echo", { at: now.getTime(), focus: { kind: one.kind, id: one.id } }); // so "read it" works
   const say = one ? `Zara, ${jobName(one)} ${one.status === "blocked" ? "is stuck" : "needs your OK"}. Say "Jarvis, read it" to hear it.`
     : fresh.some((j) => j.status === "blocked") ? `Zara, ${fresh.length} jobs need you. Say "Jarvis, check in" to hear which.` : `Zara, ${fresh.length} jobs need your OK. Say "Jarvis, go through my hub" to hear them.`;
   await store.saveTurn({ device: "echo", said: "(Jarvis spoke first)", answered: say, used: "none" });
   return { say, again: 60 };
+}
+
+// Once a day, if nothing needs a yes, say what is due
+async function headsUp(store: Store, s: Saved, h: number, now: Date): Promise<{ say?: string; again: number }> {
+  const day = now.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  if (h < DUE_FROM || s.dueDay === day || now.getTime() - ((await store.state("echo")).at ?? 0) < TALKING) return { again: 60 };
+  await save(store, { ...(await load(store)), dueDay: day });
+  const due = (await hubCommand(store, null, "echo", "what's due today", now))?.answer ?? "";
+  if (!due || due.startsWith("Nothing is due")) return { again: 60 };
+  await store.saveTurn({ device: "echo", said: "(Jarvis spoke first)", answered: due, used: "none" });
+  return { say: `Zara, a heads up. ${due}`, again: 60 };
 }
 
 export async function newsCommand(store: Store, said: string): Promise<string | null> {
