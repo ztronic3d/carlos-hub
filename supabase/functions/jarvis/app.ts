@@ -17,6 +17,7 @@ import { alertFor } from "./jobs.ts";
 import { bigThing, callZara, duringCall, mayCallNow } from "./calls.ts";
 import { morningCheckIn } from "./checkin.ts";
 import { news as speakFirst } from "./news.ts";
+import { textReminders } from "./timers.ts";
 import { type Fetched, seeFiles, type Sight } from "./sight.ts";
 import { LISTENERS, myTurn, readWoke, woke } from "./who.ts";
 import { type Chat, MUSE_TOOLS, runTool, type Store, think } from "./brain.ts";
@@ -210,7 +211,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (route === "telegram") return telegram(req, deps);
   if (route === "imessage") return imessage(req, deps);
   const bearer = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1] ?? null;
-  const names = ["ask", "wake"].includes(route ?? "") ? LISTENERS : ["say", "hear", "news"].includes(route ?? "") ? ["echo"] : route === "mcp" ? ["muse"] : ["notify", "connect", "checkin"].includes(route ?? "") ? ["notify"] : [];
+  const names = ["ask", "wake"].includes(route ?? "") ? LISTENERS : ["say", "hear", "news"].includes(route ?? "") ? ["echo"] : route === "mcp" ? ["muse"] : ["notify", "connect", "checkin", "tick"].includes(route ?? "") ? ["notify"] : [];
   const device = await whichDevice(deps, bearer, names);
   if (!device) return json({ error: "Wrong key" }, 401);
 
@@ -253,6 +254,14 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   }
 
   if (route === "news") return json(await speakFirst(deps.store));
+  if (route === "tick") { // every minute, from the database: text the reminders that are due
+    const send = deps.text;
+    if (!send) return json({ sent: 0 });
+    return json({ sent: await textReminders(deps.store, async (text) => {
+      await send(text);
+      await deps.store.saveTurn({ device: "imessage", said: "(Jarvis texted first)", answered: text, used: "none" });
+    }) });
+  }
 
   if (route === "checkin") return json({ checkin: deps.text ? await morningCheckIn(deps.store, deps.text) : "not now" });
 

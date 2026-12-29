@@ -9,6 +9,7 @@ import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roo
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
 import { news } from "./news.ts";
+import { dueTimers, textReminders, timerCommand } from "./timers.ts";
 import { kindOf, seeFiles, type Sight } from "./sight.ts";
 import { openQuestions, withAnswers } from "./jobs.ts";
 import { morningCheckIn } from "./checkin.ts";
@@ -905,12 +906,31 @@ Deno.test("wake up: the room, the Today page, and the day's jobs only once", asy
   assertEquals([needsLaptop("wake up"), needsLaptop("wake up at 7")], [true, false]);
 });
 
-Deno.test("a timed reminder is said when due, even at night, and only once", async () => {
-  const { store } = fakeStore(), night = new Date("2027-01-05T08:00:00Z");
+Deno.test("a reminder is texted on time, and said by the Echo once Zara is up", async () => {
+  const { store } = fakeStore(), night = new Date("2027-01-05T08:00:00Z"), later = (min: number) => new Date(night.getTime() + min * 60_000), sent: string[] = [];
   assertMatch((await think(store, null, "echo", "Remind me to check the print in 20 minutes.", night)).answer, /3:20/);
-  assertEquals((await news(store, night)).say, undefined);
-  assertEquals((await news(store, new Date(night.getTime() + 21 * 60_000))).say, "Zara, reminder: check the print.");
-  assertEquals((await news(store, new Date(night.getTime() + 22 * 60_000))).say, undefined);
+  assertEquals(await textReminders(store, async (t) => sent.push(t), later(21)), 1);
+  assertEquals(await textReminders(store, async (t) => sent.push(t), later(22)), 0);
+  assertEquals(sent, ["Reminder: check the print."]);
+  assertEquals((await news(store, later(23))).say, undefined); // quiet hours
+  assertEquals((await news(store, later(6 * 60))).say, "Zara, reminder: check the print.");
+  assertEquals((await news(store, later(6 * 60 + 2))).say, undefined);
+});
+
+Deno.test("tonight, at 3 and repeating reminders are understood", async () => {
+  const { store } = fakeStore(), noon = new Date("2027-01-05T17:00:00Z"); // Tuesday
+  const ask = async (said: string) => (await timerCommand(store, said, noon)) ?? "";
+  assertMatch(await ask("Remind me skincare tonight"), /at 8:00 PM/);
+  assertMatch(await ask("remind me about practice at 3"), /at 3:00 PM/);
+  assertMatch(await ask("remind me to stretch every night at 9"), /every day at 9:00 PM/);
+  assertMatch(await ask("remind me every Monday and Wednesday at 4:30 to practice"), /every Monday and Wednesday at 4:30 PM/);
+  assertMatch(await ask("remind me tomorrow to call mom"), /tomorrow at 9:00 AM/);
+  assertEquals(await ask("remind me to buy milk"), "");
+  assertEquals(await ask("remind me to pay the fee on Friday"), "");
+  assertMatch(await ask("cancel my stretch reminder"), /Cancelled it/);
+  await textReminders(store, async () => {}, new Date("2027-01-07T01:00:00Z"));
+  await dueTimers(store, new Date("2027-01-07T01:00:00Z"), false);
+  assertMatch(await ask("what reminders are set"), /practice every Monday and Wednesday at 4:30 PM/);
 });
 
 Deno.test("ending a chat needs no AI", async () => {
