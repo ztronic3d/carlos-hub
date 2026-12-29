@@ -683,10 +683,11 @@ async function flyOne(p){
 
 function usagePanel(){
   const u=D.usage; if (!u) return "";
-  const limit=u.groq?130:80, part=u.answers/limit, n=b=>u.calls.filter(c=>c.brain===b).length, failed=u.calls.filter(c=>!c.ok).length;
+  const limit=u.groq?130:u.calls.length?80:0, part=limit?u.answers/limit:0,  // 0: no call counted yet, so the limit is not known
+      n=b=>u.calls.filter(c=>c.brain===b).length, failed=u.calls.filter(c=>!c.ok).length;
   const by=[["Groq",n("groq")],["Cloudflare",n("cloudflare")]].filter(x=>x[1]).map(x=>x.join(" ")).join(", ");
-  return pan("Jarvis's free AI today",`<h3>${u.answers} of ${limit} free answers used</h3>
-    <div class="bar" aria-hidden="true" style="margin:10px 0"><div style="width:${Math.min(100,Math.round(part*100))}%${part>=.8?";background:var(--gold)":""}"></div></div>
+  return pan("Jarvis's free AI today",`<h3>${limit?`${u.answers} of ${limit} free answers used`:plural(u.answers,"free answer used","free answers used")}</h3>
+    ${limit?`<div class="bar" aria-hidden="true" style="margin:10px 0"><div style="width:${Math.min(100,Math.round(part*100))}%${part>=.8?";background:var(--gold)":""}"></div></div>`:""}
     ${part>=1?`<p class="bad">Today's free answers are used up.</p>`:part>=.8?`<p>Getting close to today's limit.</p>`:""}
     <p class="small">${u.calls.length?`${plural(u.calls.length,"AI call","AI calls")}: ${by}${failed?`. ${failed} failed`:""}.`:"No AI calls counted yet today."} Resets at ${timeOf(Date.parse(new Date().toISOString().slice(0,10))+864e5)}. This is not your Claude usage.</p>`);
 }
