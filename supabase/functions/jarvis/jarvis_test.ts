@@ -951,3 +951,10 @@ Deno.test("asking an employee what to approve reads it back, and a plain yes app
   assertMatch(read, /lawyer questions.*The questions are ready.*Do you approve it\?/s);
   assertMatch((await think(store, null, "echo", "yes")).answer, /is approved/);
 });
+
+Deno.test("the Echo's voice can be changed by ear", async () => {
+  const { store } = fakeStore();
+  assertMatch((await think(store, null, "echo", "Change your voice.")).answer, /voice 2/);
+  assertMatch((await think(store, null, "echo", "use helios")).answer, /British man/);
+  assertEquals(await store.setting("voice"), "helios");
+});
