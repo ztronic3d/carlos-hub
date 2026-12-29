@@ -1,6 +1,7 @@
 // Speaking first: the Echo says when a job starts waiting for Zara's OK or gets stuck. Home Assistant asks every minute (POST /news), because nothing on the internet can reach the Echo.
 // Zara works late, so it speaks until "goodnight", or 1 AM if that is never said, and then not before the morning. The text always goes out as well.
 import { jobName } from "./jobs.ts";
+import { dueTimers } from "./timers.ts";
 import type { Room, Store } from "./brain.ts";
 
 const BED = 1, MORNING = 8; // Eastern hours when it is quiet even without a "goodnight"
@@ -18,10 +19,18 @@ export async function news(store: Store, now = new Date()): Promise<{ say?: stri
     await store.saveSetting("say_once", "");
     return { say: once, again: 60 };
   }
+  // A timer Zara asked for is said even at night, but not over the top of them talking
+  if (now.getTime() - ((await store.state("echo")).at ?? 0) >= 30_000) {
+    const due = await dueTimers(store, now);
+    if (due) {
+      await store.saveTurn({ device: "echo", said: "(Jarvis spoke first)", answered: due, used: "none" });
+      return { say: due, again: 30 };
+    }
+  }
   const s = await load(store), h = hour(now);
   // "Goodnight" lasts until the next morning, or it was said more than half a day ago
   const asleep = !!s.night && now.getTime() - Date.parse(s.night) < 14 * 3600_000 && (h < MORNING || now.getTime() - Date.parse(s.night) < 5 * 3600_000);
-  if (s.off || asleep || (h >= BED && h < MORNING)) return { again: 600 };
+  if (s.off || asleep || (h >= BED && h < MORNING)) return { again: 60 };
   const waiting = (await store.jobs()).filter((j) => j.kind === "task" && ["needs_approval", "blocked"].includes(j.status)), seen = s.seen ?? [];
   const fresh = waiting.filter((j) => !seen.includes(j.id) && now.getTime() - Date.parse(j.updated_at) < FRESH);
   if (fresh.length && now.getTime() - ((await store.state("echo")).at ?? 0) < TALKING) return { again: 60 };

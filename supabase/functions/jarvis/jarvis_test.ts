@@ -398,7 +398,7 @@ Deno.test("the hub: what was said long ago or on another device doesn't count, a
   await say("read the calendar");
   assertEquals([await talk(f, chat, "laptop")("yes"), await say("yes", 6 * 60_000), await say("approve it", 7 * 60_000)], ["AI", "AI", "Which one? Ask me what's next to hear them."]);
   assertEquals(f.decided, []);
-  for (const s of ["tell me about black holes", "I finished my homework", "start a story", "dinner is done", "move over", "what is the capital of France", "more", "no", "set a timer for ten minutes"]) assertEquals(await say(s, 20 * 60_000), "AI", s);
+  for (const s of ["tell me about black holes", "I finished my homework", "start a story", "dinner is done", "move over", "what is the capital of France", "more", "no", "what should I cook tonight"]) assertEquals(await say(s, 20 * 60_000), "AI", s);
   // the room still works in the middle of a question
   await say("read the calendar");
   assertEquals((await think(f.store, chat, "echo", "turn off the fan", DEC27)).room, { do: "off", what: ["fan"] });
@@ -640,21 +640,21 @@ Deno.test("goodnight sets the room and keeps the Echo quiet, and otherwise it sp
     assertEquals([r.used, r.room], ["none", { do: "scene", what: [], off: ["tv", "bed lights"], on: ["fan"], say: "Goodnight, Zara." }], s);
   }
   assertEquals((await think(f.store, noAi, "imessage", "goodnight", at(12))).room, undefined);
-  assertEquals(await news(f.store, at(13)), { again: 600 });
+  assertEquals(await news(f.store, at(13)), { again: 60 });
   const g = fakeStore([job("Late", new Date("2026-12-29T03:00:00Z"))]);
   assertMatch((await news(g.store, new Date("2026-12-29T03:01:00Z"))).say!, /Late needs your OK/); // 10:01 PM: Zara works late
   g.all.push({ ...g.all[0], id: 60, title: "Stuck one", status: "blocked", updated_at: "2026-12-29T05:30:00Z" });
   assertMatch((await news(g.store, new Date("2026-12-29T05:31:00Z"))).say!, /Stuck one is stuck/); // 12:31 AM
   assertMatch((await think(g.store, noAi, "echo", "read it", new Date("2026-12-29T05:32:00Z"))).answer, /Stuck one/);
   g.all.push({ ...g.all[0], id: 62, title: "Night", updated_at: "2026-12-29T05:40:00Z" });
-  assertEquals(await news(g.store, new Date("2026-12-29T06:01:00Z")), { again: 600 }); // 1:01 AM, without a goodnight
+  assertEquals(await news(g.store, new Date("2026-12-29T06:01:00Z")), { again: 60 }); // 1:01 AM, without a goodnight
   await think(g.store, noAi, "echo", "goodnight", new Date("2026-12-29T07:03:00Z"));
   g.all.push({ ...g.all[0], id: 61, title: "Early", updated_at: "2026-12-29T12:30:00Z" });
-  assertEquals(await news(g.store, new Date("2026-12-29T12:31:00Z")), { again: 600 }); // 7:31 AM, still asleep
+  assertEquals(await news(g.store, new Date("2026-12-29T12:31:00Z")), { again: 60 }); // 7:31 AM, still asleep
   assertMatch((await news(g.store, new Date("2026-12-29T13:01:00Z"))).say!, /Early/); // 8:01 AM, the next morning
   const h = fakeStore([job("X", noon)]);
   assertMatch((await think(h.store, noAi, "echo", "stop speaking up", noon)).answer, /won't speak first/);
-  assertEquals(await news(h.store, at(1)), { again: 600 });
+  assertEquals(await news(h.store, at(1)), { again: 60 });
   await think(h.store, noAi, "echo", "turn on announcements", at(1));
   assertMatch((await news(h.store, at(4))).say!, /X needs/);
   assertEquals((await handle(post("news", {}), await deps({ store: h.store }, "laptop"))).status, 401); // only the Echo's own key
@@ -889,7 +889,7 @@ Deno.test("hub pages on the TV by voice", async () => {
 Deno.test("a sound test is said once, at any hour", async () => {
   const f = fakeStore(), night = new Date("2026-12-28T08:00:00Z");
   await f.store.saveSetting("say_once", "Testing.");
-  assertEquals([await news(f.store, night), await news(f.store, night)], [{ say: "Testing.", again: 60 }, { again: 600 }]);
+  assertEquals([await news(f.store, night), await news(f.store, night)], [{ say: "Testing.", again: 60 }, { again: 60 }]);
 });
 
 Deno.test("wake up: the room, the Today page, and the day's jobs only once", async () => {
@@ -903,4 +903,12 @@ Deno.test("wake up: the room, the Today page, and the day's jobs only once", asy
   const late = await think(f.store, noAi, "laptop", "wake up", new Date("2026-12-30T08:00:00Z"));
   assertEquals(late.answer, "I'm up, Zara."); // 3 AM is still the night before
   assertEquals([needsLaptop("wake up"), needsLaptop("wake up at 7")], [true, false]);
+});
+
+Deno.test("a timed reminder is said when due, even at night, and only once", async () => {
+  const { store } = fakeStore(), night = new Date("2027-01-05T08:00:00Z");
+  assertMatch((await think(store, null, "echo", "Remind me to check the print in 20 minutes.", night)).answer, /3:20/);
+  assertEquals((await news(store, night)).say, undefined);
+  assertEquals((await news(store, new Date(night.getTime() + 21 * 60_000))).say, "Zara, reminder: check the print.");
+  assertEquals((await news(store, new Date(night.getTime() + 22 * 60_000))).say, undefined);
 });

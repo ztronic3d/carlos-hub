@@ -516,11 +516,20 @@ function account([id,name]){
 }
 const postLine = p => `<div class="post"><div>${/^https:\/\//.test(p.url)?`<a class="clamp" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title||"No caption")}</a>`:`<span class="clamp">${esc(p.title||"No caption")}</span>`}<span class="small">${APPS.find(a=>a[0]===p.platform)[1]}${p.posted_at?", "+dayOf(p.posted_at):""}</span></div>
   <span>${[["views","view"],["likes","like"],["comments","comment"],["shares","share"],["saves","save"]].filter(([k])=>p[k]!=null).map(([k,w])=>`${big(p[k])} ${p[k]===1?w:w+"s"}`).join(", ")}</span></div>`;
+const CLIP = ["Need to film","Filmed","Edited","Ready","Posted"];
+function planPanel(){
+  const list=[...(P.plan||[])].filter(c=>c.state!=="Posted"||days(c.day)>=0).sort((a,b)=>a.day.localeCompare(b.day));
+  const row = c => `<div class="li"><span>${esc(c.text)}<br><span class="small ${days(c.day)<0?"bad":""}">${when(c.day)}</span></span><span class="row" style="flex-wrap:nowrap"><select class="field" style="width:auto" aria-label="Where ${esc(c.text)} is" data-clip="${c.id}">${CLIP.map(k=>`<option ${k===c.state?"selected":""}>${k}</option>`).join("")}</select><button class="btn sm" data-act="clip-del" data-id="${c.id}">Remove</button></span></div>`;
+  const soon=list.filter(c=>days(c.day)<=1), later=list.filter(c=>days(c.day)>1);
+  return pan("Today and tomorrow", `${soon.map(row).join("")||"<p>Nothing planned to film or photograph.</p>"}${later.length?fold("clips-later",`${later.length} later on`,later.map(row).join(""),"sci"):""}
+    <form class="row" data-form="clip" style="margin-top:14px"><input class="field" style="flex:1 1 220px" name="t" required aria-label="Clip or photo" placeholder="Clip or photo to get"><input class="field" style="width:auto" type="date" name="day" required aria-label="Day" value="${todayIso()}"><button class="btn">Add</button></form>`);
+}
 function content(){
-  if (!D.content) return head("Content","This page isn't switched on yet.");
+  if (!D.content) return `${head("Content","What to film next.")}${planPanel()}`;
   const {accounts,posts}=D.content, at=accounts.map(a=>a.synced_at).filter(Boolean).sort().at(-1), best=posts.filter(p=>p.views).sort((a,b)=>b.views-a.views).slice(0,5);
   return `${head("Content",at?`Updated ${agoOf(at)}. New numbers come in every morning.`:"Your TikTok and Instagram numbers in one place.")}
   ${accounts.length?`<button class="btn" data-act="stats-now" style="margin-bottom:18px" ${J.pulling?"disabled":""}>${J.pulling?"Updating":"Update now"}</button>`:""}
+  <div style="margin-bottom:18px">${planPanel()}</div>
   <div class="grid g2e" style="align-items:start">${APPS.map(account).join("")}
   ${posts.length?pan("Newest posts",posts.slice(0,5).map(postLine).join(""))+pan("Most watched",best.map(postLine).join("")||"<p>No views yet.</p>"):""}</div>`;
 }
@@ -1106,6 +1115,7 @@ document.addEventListener("click", async e=>{
   if (a==="show-all") { J.all=!J.all; return render(); }
   if (a==="logout") { navBox.close(); await sb.auth.signOut(); return; }
   if (a==="easy"||a==="calm"||a==="low") { UI[a]=!UI[a]; saveUI(); render(); paintMenu(); core.once(); return navBox.querySelector(`[data-act=${a}]`).focus(); }
+  if (a==="clip-del") { P.plan=P.plan.filter(c=>c.id!==t.dataset.id); saveP(); return render(); }
   if (a==="habit-del") { P.habits=P.habits.filter(h=>h.id!==t.dataset.id); saveP(); return render(); }
   if (a==="m-prev"||a==="m-next"||a==="m-today") { UI.month = a==="m-today"?0:UI.month+(a==="m-next"?1:-1); return render(); }
   if (a==="timer") { if (timer.run) { clearInterval(timer.iv); timer.run=false; } else { timer.run=true; timer.iv=setInterval(()=>{ timer.left--; const c=document.getElementById("focus"); if(c) c.textContent=clockLeft(); if(timer.left<=0){ clearInterval(timer.iv); timer.run=false; timer.left=1500; toast("Focus round done! Take a break."); render(); } },1000); } return render(); }
@@ -1142,6 +1152,7 @@ document.addEventListener("change", async e=>{
   if (d.item) return setItem(d.item, el.checked);
   if (d.work) { const w=D.school.work.find(x=>x.id===d.work), r=await sb.from("school_work").update({done:el.checked}).eq("id",w.id); if(r.error) { el.checked=w.done; return toast("Could not save: "+r.error.message,true); } w.done=el.checked; toast(w.done?"Ticked off.":"Back on the list."); return render(); }
   if (d.sideto) { const s=P.side.find(x=>x.id===d.sideto); s.to=el.value; saveP(); return; }
+  if (d.clip) { P.plan.find(c=>c.id===d.clip).state=el.value; saveP(); return render(); }
   if (d.side) { const s=P.side.find(x=>x.id===d.side); s.done=el.checked; if(el.checked) toast("Side quest done! +15 XP"); saveP(); return render(); }
   if (d.q!==undefined) { P.q[+d.q]=el.value; saveP(); return render(); }
   if (el.matches("[data-pick3]")) { P.q[2]=el.value; saveP(); toast("New main quest!"); return render(); }
@@ -1160,6 +1171,7 @@ document.addEventListener("submit", async e=>{
   e.preventDefault(); const f=e.target, k=f.dataset.form;
   if (k==="login") return login(f);
   if (k==="dump") { const v=f.t.value.trim(); if(!v) return; P.dump.unshift({text:v}); saveP(); return render(); }
+  if (k==="clip") { const v=f.t.value.trim(); if(!v) return; (P.plan=P.plan||[]).push({id:uid(),day:f.day.value,text:v,state:CLIP[0]}); saveP(); return render(); }
   if (k==="habit") { const v=f.t.value.trim(); if(!v) return; P.habits.push({id:uid(),name:v}); saveP(); return render(); }
   if (k==="additem") { const v=f.t.value.trim(); if(!v) return; const s=f.dataset.slug; const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
     const r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:ME}); if(r.error) return toast("Could not save: "+r.error.message,true); return refresh(); }

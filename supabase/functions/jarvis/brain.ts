@@ -8,6 +8,7 @@
 import { addFromWords, type Deadline, type Handed, HUB_TOOLS, hubCommand, type Job, type Project, type State } from "./hub.ts";
 import { hubNotes, plainTitle } from "./jobs.ts";
 import { checkInCommand } from "./checkin.ts";
+import { timerCommand } from "./timers.ts";
 import { GOODNIGHT, isGoodnight, newsCommand, sleep } from "./news.ts";
 import { WORLD_TOOLS, worldCommand } from "./world.ts";
 
@@ -257,6 +258,8 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   if (checkIn) return free(checkIn);
   const speaking = await newsCommand(store, text); // also before the room: "turn off announcements"
   if (speaking) return free(speaking);
+  const timer = await timerCommand(store, text, now); // before tasks: "remind me in 20 minutes" is not a to-do
+  if (timer) return free(timer);
   if (isGoodnight(text)) {
     await sleep(store, now);
     return IN_THE_ROOM.includes(device) ? { ...free("Goodnight, Zara."), room: GOODNIGHT } : free("Goodnight, Zara. I can only switch your room when you say it to the Echo or your laptop.");
