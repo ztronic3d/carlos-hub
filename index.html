@@ -459,11 +459,16 @@ function jarvis(M){
   <nav class="ptabs" aria-label="Panels">${tab("ok","Needs you",M.waiting)}${tab("wk","Working",work.length)}${tab("up","Updates",fresh)}${tab("nx","Next",next.length)}</nav></div>`;
 }
 
+const openHires = () => D.tasks.filter(t=>isHire(t)&&t.status==="needs_approval").sort((a,b)=>a.id-b.id).slice(0,3);
+const hireCard = t => `<div class="job" id="ask-task-${t.id}"><h3>${esc(hireName(t))}</h3><p>${esc(t.details||"")}</p>${t.result?`<p class="small">${esc(t.result)}</p>`:""}<div class="row" style="margin-top:10px"><button class="btn sm" data-act="approve" data-k="task-${t.id}">Hire</button><button class="btn sm" data-act="drop" data-k="task-${t.id}">No thanks</button></div></div>`;
 function okPage(M){
   const list=asks(M), show=J.all?list:list.slice(0,UI.low?2:5);
+  const stuck=aiJobs().filter(t=>t.status==="blocked"), hires=openHires();
   return `${head("Needs your OK",list.length?`${plural(list.length,"thing","things")}. Start at the top. Approving never sends, posts or buys anything.`:"You're all caught up.")}
   ${undoBar()}<div class="stack" style="max-width:860px">${show.map(a=>`<section class="pan gold">${a.html()}</section>`).join("")}
-  ${list.length>show.length||(J.all&&list.length>5)?`<button class="btn" data-act="show-all" style="align-self:flex-start">${J.all?"Show fewer":`Show all ${list.length}`}</button>`:""}</div>`;
+  ${list.length>show.length||(J.all&&list.length>5)?`<button class="btn" data-act="show-all" style="align-self:flex-start">${J.all?"Show fewer":`Show all ${list.length}`}</button>`:""}
+  ${stuck.length?fold("ok-stuck",`Stuck jobs (${stuck.length})`,stuck.map(t=>`<div class="li"><span>${esc(jobName(t))}<br><span class="small">Stuck ${stuckFor(t)}</span></span><button class="btn sm" data-tab="ai">AI team</button></div>`).join(""),"sci"):""}
+  ${hires.length?fold("ok-hires",`Hiring ideas (${hires.length})`,hires.map(hireCard).join(""),"sci"):""}</div>`;
 }
 
 /* ---- things to buy: rows in items with no project ----
@@ -668,8 +673,8 @@ function ai(M){
       ${me.last?`<p class="small" style="margin-top:10px">Last finished: ${esc(jobName(me.last))}, ${dayOf(me.last.updated_at)}</p>`:""}
       ${me.ts.length>1||me.last?fold("emp-"+me.n,me.ts.length===1?"See the job":`All ${me.ts.length} jobs`,me.ts.map(jobLine).join("")):""}
       <div class="foot">${me.need?`<button class="link g" data-act="goto" data-k="task-${me.need.id}">${me.need===me.now?"Look at it":"One needs your OK"}</button>`:""}<button class="link" data-act="give" data-k="${me.n}">Give a task</button></div></section>`;
-  const hires=D.tasks.filter(t=>isHire(t)&&t.status==="needs_approval").sort((a,b)=>a.id-b.id).slice(0,3);
-  const hire = `<section class="pan hires"><h2>Recommended employees</h2>${undoBar()}${hires.map(t=>`<div class="job" id="ask-task-${t.id}"><h3>${esc(hireName(t))}</h3><p>${esc(t.details||"")}</p>${t.result?`<p class="small">${esc(t.result)}</p>`:""}<div class="row" style="margin-top:10px"><button class="btn sm" data-act="approve" data-k="task-${t.id}">Hire</button><button class="btn sm" data-act="drop" data-k="task-${t.id}">No thanks</button></div></div>`).join("")||"<p>None right now</p>"}</section>`;
+  const hires=openHires();
+  const hire = `<section class="pan hires"><h2>Recommended employees</h2>${undoBar()}${hires.map(hireCard).join("")||"<p>None right now</p>"}</section>`;
   const others=D.agents.filter(a=>!/^(Claude|Zara|Carlos)/.test(a.name));
   return `${head("Your AI team",`${TEAM.length} roles, all done by Claude.${run?` The team ${run.what} ${run.label}.`:""}`,"")}
   <div class="team"><div><div class="map"><svg class="web" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${team.map(e=>{ const [x,y]=place(e.i); return `<path d="M50 47L${x} ${y}" class="${e.mood}"/>`; }).join("")}</svg>${slot}${team.map(node).join("")}</div>
