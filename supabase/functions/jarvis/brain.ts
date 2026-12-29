@@ -8,6 +8,7 @@
 import { addFromWords, type Deadline, type Handed, HUB_TOOLS, hubCommand, type Job, type Project, type State } from "./hub.ts";
 import { hubNotes, plainTitle } from "./jobs.ts";
 import { checkInCommand } from "./checkin.ts";
+import { timerCommand } from "./timers.ts";
 import { GOODNIGHT, isGoodnight, newsCommand, sleep } from "./news.ts";
 import { WORLD_TOOLS, worldCommand } from "./world.ts";
 
@@ -19,6 +20,7 @@ export interface Store {
   openTasks(): Promise<Task[]>;
   addTask(task: NewTask): Promise<number>;
   remember(fact: string): Promise<void>;
+  aboutZara(topic: string, facts: string): Promise<void>; // replaces what was saved on that topic
   memories(): Promise<string[]>;
   recentTurns(device: string): Promise<Turn[]>;
   freeAnswersToday(): Promise<number>;
@@ -144,6 +146,20 @@ export const TOOLS: Tool[] = [
   { name: "give_claude", description: "Hand a big job (building, deep research, long writing) to Claude. It uses Zara's limited Claude plan, so call it only when Zara clearly asks for Claude or the team.", schema: one("job", "The whole job in Zara's words"), run: (s, a, by) => giveClaude(s, a.job, by) },
 ];
 
+// Zara chose, Dec 28 2026, what Muse may tell Jarvis: everyday things. The Echo says them to whoever asks, so nothing else goes in.
+export const TOPICS = ["School days", "Practices", "Sleep", "Skincare", "Food", "Projects", "Content style", "How to talk to Zara"];
+export const MUSE_TOOLS: Tool[] = [...TOOLS, {
+  name: "update_about_zara",
+  description: "Keep what Jarvis knows about Zara up to date. It replaces everything saved on that topic, so send the whole topic, not only what changed. Only what Zara told you. Never grades, college applications, family, relationships, health, money, addresses or passwords.",
+  schema: { type: "object", properties: { topic: { type: "string", enum: TOPICS }, facts: { type: "string", description: "The whole topic in a few short sentences, at most 800 letters, with dates written out" } }, required: ["topic", "facts"], additionalProperties: false },
+  run: async (s, a) => {
+    if (!TOPICS.includes(a.topic)) throw new Error("The topic must be one of: " + TOPICS.join(", "));
+    if (a.facts.length > 800) throw new Error("Too long. At most 800 letters.");
+    await s.aboutZara(a.topic, a.facts);
+    return `Saved. Jarvis now knows this about ${a.topic}.`;
+  },
+}];
+
 export async function runTool(store: Store, name: string, args: Record<string, unknown>, by: string, tools = TOOLS): Promise<string> {
   const tool = tools.find((t) => t.name === name);
   if (!tool) throw new Error(`No tool called ${name}`);
@@ -242,13 +258,15 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   if (checkIn) return free(checkIn);
   const speaking = await newsCommand(store, text); // also before the room: "turn off announcements"
   if (speaking) return free(speaking);
+  const timer = await timerCommand(store, text, now); // before tasks: "remind me in 20 minutes" is not a to-do
+  if (timer) return free(timer);
   if (isGoodnight(text)) {
     await sleep(store, now);
     return IN_THE_ROOM.includes(device) ? { ...free("Goodnight, Zara."), room: GOODNIGHT } : free("Goodnight, Zara. I can only switch your room when you say it to the Echo or your laptop.");
   }
   if (IN_THE_ROOM.includes(device) && WAKE.test(text)) return await wakeUp(store, chat, device, now);
   const page = IN_THE_ROOM.includes(device) ? hubPage(text) : null; // before the room, because of "open my projects on the TV"
-  if (page) return free((await store.showPage(page.page)) ? page.say : "Your hub isn't open on the TV. Say \"show yourself\" first.");
+  if (page) return free((await store.showPage(page.page)) ? page.say : "The hub on your TV didn't answer. Reload it there, or say \"show yourself\" if the TV is off.");
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
   if (typeof room === "string") return free(room);
   if (room) return { ...free("Update Jarvis here, and then I can control your room."), room }; // a device that knows how says its own words instead
