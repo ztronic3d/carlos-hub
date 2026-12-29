@@ -6,7 +6,7 @@ import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/c
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
 import { type Clock, myTurn, readWoke, woke } from "./who.ts";
 import { cloudflare, groqFirst, photon, supabaseStore, telegram, claudeTask, textZara, twilio } from "./services.ts";
-import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, stacked, type Turn, needsLaptop } from "./brain.ts";
+import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, stacked, deskMode, type Turn, needsLaptop } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
 import { fit } from "./idea.ts";
@@ -1013,4 +1013,17 @@ Deno.test("typing into a named app", async () => {
   assertEquals((await think(store, null, "laptop", "Open Notepad and type hello there")).desk, { do: "type", app: "Notepad", text: "hello there" });
   assertEquals((await think(store, null, "laptop", "type see you in class")).desk, { do: "type", text: "see you in class" });
   assertEquals((await think(store, null, "laptop", "type buy milk into Notepad.")).desk, { do: "type", app: "Notepad", text: "buy milk" });
+});
+
+Deno.test("desk mode, the Echo stopping its chat by the laptop, and the laptop's voices", async () => {
+  const { store } = fakeStore();
+  assertEquals((await think(store, null, "laptop", "Change your voice.")).desk, { do: "voice", text: "next" });
+  assertEquals((await think(store, null, "laptop", "use lewis")).desk, { do: "voice", text: "lewis" });
+  assertMatch((await think(store, null, "echo", "change your voice")).answer, /This is voice/);
+  await think(store, null, "laptop", "desk mode");
+  assertEquals(await deskMode(store), true);
+  await think(store, null, "echo", "desk mode off");
+  assertEquals(await deskMode(store), false);
+  await store.saveSetting("wake_laptop", JSON.stringify({ at: Date.now(), level: null }));
+  assertEquals((await think(store, null, "echo", "turn off the lamp")).listen, false);
 });

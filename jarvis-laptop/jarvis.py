@@ -107,6 +107,32 @@ DESK_SAID = {"minimize_all": "Showing your desktop.", "minimize": "Minimized.", 
              "lock": "Locking it.", "screenshot": "Screenshot saved in your Pictures.", "copy": "Copied.", "paste": "Pasted.", "type": "Typed it."}
 
 
+# The voices in Kokoro's pack, in the order "change your voice" goes through them
+VOICES = {"george": (9, "a British man"), "lewis": (10, "another British man"), "michael": (6, "an American man"), "adam": (5, "another American man"),
+          "emma": (7, "a British woman"), "isabella": (8, "another British woman"), "bella": (1, "an American woman"), "sarah": (3, "another American woman")}
+VOICE_FILE = HERE / "voice-choice.txt"
+
+
+def voice_name():
+    try:
+        name = VOICE_FILE.read_text("utf-8").strip()
+    except OSError:
+        name = ""
+    return name if name in VOICES else "george"
+
+
+def chosen_voice():
+    return VOICES[voice_name()][0]
+
+
+def change_voice(wanted):
+    """Save the voice asked for, or the next one, and give back what to say in it."""
+    names = list(VOICES)
+    name = wanted if wanted in VOICES else names[(names.index(voice_name()) + 1) % len(names)]
+    VOICE_FILE.write_text(name, "utf-8")
+    return f"I'm {name.title()}, {VOICES[name][1]}. Say change your voice to hear the next one."
+
+
 def voice_worker():
     """Runs as its own program, because the voice and the "Hey Jarvis" listener each bring their own AI engine."""
     if sys.platform == "win32":              # Windows has its own old onnxruntime.dll; load the voice's one first
@@ -121,7 +147,8 @@ def voice_worker():
                                               tokens=str(folder / "tokens.txt"), data_dir=str(folder / "espeak-ng-data")),
         num_threads=min(4, os.cpu_count() or 2))))
     for line in sys.stdin:                   # one sentence in, one sound out; ends when Jarvis closes
-        audio = tts.generate(json.loads(line), sid=VOICE, speed=0.88)
+        text, voice = json.loads(line)
+        audio = tts.generate(text, sid=voice, speed=0.88)
         sound = wav(np.clip(np.array(audio.samples), -1, 1) * 32767, audio.sample_rate)
         print("SOUND " + base64.b64encode(sound).decode(), flush=True)
 
@@ -154,7 +181,7 @@ class Voice:
 
     def george(self, text):
         try:
-            self.worker.stdin.write(json.dumps(text) + "\n")
+            self.worker.stdin.write(json.dumps([text, chosen_voice()]) + "\n")
             self.worker.stdin.flush()
             sound = self.lines.get(timeout=60)
         except (OSError, queue.Empty):
@@ -377,7 +404,9 @@ class Jarvis:
             except Exception as e:
                 log(f"The room failed: {type(e).__name__}: {e}")
                 answer = "Something went wrong with the room. The reason is in jarvis log."
-        if reply.get("desk"):
+        if (reply.get("desk") or {}).get("do") == "voice":
+            answer = change_voice(reply["desk"].get("text"))
+        elif reply.get("desk"):
             try:
                 app = reply["desk"].get("app")
                 found, sure = apps.find(apps.installed(), app) if app else ([], True)

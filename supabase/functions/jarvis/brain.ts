@@ -9,7 +9,7 @@ import { addFromWords, type Deadline, type Handed, HUB_TOOLS, hubCommand, type J
 import { hubNotes, plainTitle } from "./jobs.ts";
 import { checkInCommand } from "./checkin.ts";
 import { timerCommand } from "./timers.ts";
-import { voiceCommand } from "./voice.ts";
+import { laptopVoice, voiceCommand } from "./voice.ts";
 import { type Desk, deskCommand } from "./desk.ts";
 import { GOODNIGHT, isGoodnight, newsCommand, sleep } from "./news.ts";
 import { WORLD_TOOLS, worldCommand } from "./world.ts";
@@ -258,6 +258,14 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   const free = (answer: string, open?: string): Answer => ({ answer, used: "none", open });
   let m;
   if (!text) return free("Yes?"); // only the name: the laptop hears the question mark and keeps listening
+  const spoken = LAPTOPS.includes(device) ? laptopVoice(text) : null;
+  if (spoken) return { ...free("Update Jarvis on this laptop, and then I can change my voice."), desk: { do: "voice", text: spoken } };
+  const deskMode = text.match(/^(?:(?:turn (on|off) )?(?:desk mode)(?: (on|off))?|(echo (?:be quiet|stay quiet))|(i'?m at my desk)|(i'?m back|echo you can talk))[\s.!]*$/i);
+  if (deskMode) {
+    const off = /off/i.test(deskMode[1] ?? deskMode[2] ?? "") || !!deskMode[5];
+    await store.saveSetting("desk_until", off ? "" : new Date(now.getTime() + DESK_HOURS * 3600_000).toISOString());
+    return free(off ? "Okay, the Echo answers again." : `Okay, the Echo stays quiet for ${DESK_HOURS} hours. Say desk mode off to bring it back.`);
+  }
   const desk = deskCommand(text); // first, so that "type ..." is typed and not obeyed
   if (desk) {
     if (LAPTOPS.includes(device)) return { ...free("Update Jarvis on this laptop, and then I can do that."), desk: desk.desk };
@@ -321,6 +329,11 @@ async function fixedCommands(store: Store, chat: Chat | null, device: string, sa
   return { answer: [...words, "Update Jarvis here, and then I can control your room."].join(" "), used: "none", room: each.length === 1 ? each[0] : { do: "all", what: [], each } };
 }
 
+// "Desk mode": Zara is at the laptop, so the Echo, which can hear them from across the room, says nothing
+const DESK_HOURS = 3;
+export const deskMode = async (store: Store, now = new Date()) => Date.parse(await store.setting("desk_until") ?? "") > now.getTime();
+export const ENDS_DESK = /\bdesk mode off\b|\boff desk mode\b|\bi'?m back\b|\becho you can talk\b/i;
+
 // Whether the Echo should keep listening after this answer. Not after goodbyes, goodnight, or starting something that makes noise.
 const DONE_TALKING = /^\s*(?:stop|never ?mind|that'?s all|that is all|that'?s it|(?:good ?)?bye|good ?night|night night|thanks|thank you|no thanks|i'?m (?:good|done)|shut up|be quiet)(?:,? jarvis)?[\s.!]*$/i;
 const LOUD = (r?: Room): boolean => !!r && (["play", "app", "game"].includes(r.do) || !!r.each?.some(LOUD));
@@ -338,6 +351,11 @@ You can't approve, finish or move anything on Zara's hub yourself: tell Zara to 
 You didn't understand a room command if you see one, and nothing moved: tell Zara to say it like "turn off the lamp", "pause the TV" or "open Netflix on the TV".
 Apps on Zara's laptop open when they say "open" and the app's name to the laptop, like "open Spotify". If they seem to want an app there, tell them to say just that.`;
 
+// The laptop heard "Hey Jarvis" in the last few minutes, so what the Echo hears next is probably meant for the laptop
+async function laptopInUse(store: Store, now: Date) {
+  for (const d of LAPTOPS) if (now.getTime() - (JSON.parse(await store.setting("wake_" + d) ?? "null")?.at ?? 0) < 3 * 60_000) return true;
+  return false;
+}
 // onCall: Zara is talking freely on the hub's call button, and what they mention gets filed
 export async function think(store: Store, chat: Chat | null, device: string, said: string, now = new Date(), onCall = false): Promise<Answer> {
   said = said.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').trim().slice(0, 4000); // phones type curly quotes
@@ -355,7 +373,7 @@ export async function think(store: Store, chat: Chat | null, device: string, sai
   if (!result && (await store.freeAnswersToday()) >= dailyAnswers(chat)) result = { answer: FREE_USED_UP, used: "none" };
   if (!result) result = await askFreeAi(store, chat!, device, said, now, onCall);
   await store.saveTurn({ device, said, answered: result.room ? "(done in the room)" : result.desk ? "(done on the laptop)" : result.answer, used: result.used });
-  if (device === "echo") result.listen = keepListening(said, result) && (await store.setting("follow_up")) !== "off";
+  if (device === "echo") result.listen = keepListening(said, result) && (await store.setting("follow_up")) !== "off" && !(await laptopInUse(store, now));
   return result;
 }
 
