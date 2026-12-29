@@ -25,7 +25,8 @@ export interface Store {
   aboutZara(topic: string, facts: string): Promise<void>; // replaces what was saved on that topic
   memories(): Promise<string[]>;
   plan(): Promise<Clip[]>; // what Zara is filming and posting, from the hub's Content page
-  addClip(clip: Clip): Promise<void>;
+  editPlan(change: (plan: Clip[]) => Clip[]): Promise<void>;
+  saveNumber(platform: string, field: string, value: number): Promise<void>; // on today's row
   numbers(): Promise<Numbers[]>; // the latest TikTok and Instagram numbers, one row per app
   recentTurns(device: string, everywhere?: boolean): Promise<Turn[]>;
   freeAnswersToday(): Promise<number>;
@@ -69,7 +70,7 @@ const NAMES_CLAUDE = /\b(claude|cloud|the team|my team|ai team)\b/i; // speech-t
 
 const WANTS_TASK = /\b(add|put|task|to-?do|list|remind|reminder|note|don't (?:let me )?forget)\b/i;
 
-export type Clip = { id: string; day: string; text: string; state: string };
+export type Clip = { id: string; day: string; text: string; state: string; where?: string };
 export type Numbers = { platform: string; day: string; followers: number | null; views: number | null; likes: number | null };
 export const day = (d: string) =>
   new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
@@ -169,28 +170,74 @@ export const MUSE_TOOLS: Tool[] = [...TOOLS, {
 
 // The hub's Content page, for Muse only: the Echo and the free AI don't get these.
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const WHERE = ["TikTok", "Instagram", "Both", "Not posting"], STATES = ["Need to film", "Filmed", "Edited", "Ready", "Posted"], FIELDS = ["followers", "views", "likes"];
+const pick = (value: string, list: string[]) => {
+  const found = list.find((x) => x.toLowerCase() === value.toLowerCase());
+  if (!found) throw new Error("It must be one of: " + list.join(", "));
+  return found;
+};
+const date = (value: string) => {
+  const d = new Date(value + "T12:00:00Z");
+  if (!/^\d{4}-\d\d-\d\d$/.test(value) || isNaN(+d) || d.toISOString().slice(0, 10) !== value) throw new Error("The day must be a real date written as YYYY-MM-DD.");
+  return value;
+};
+const found = async (s: Store, id: string) => {
+  const clip = (await s.plan()).find((c) => c.id === id);
+  if (!clip) throw new Error("No item with that id. Read content_page again.");
+  return clip;
+};
+const fields = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+const text = (description: string) => ({ type: "string", description }), oneOf = (list: string[]) => ({ type: "string", enum: list });
 MUSE_TOOLS.push({
   name: "content_page",
-  description: "Read Zara's Content page: what is planned to film or post, on which day, and the latest TikTok and Instagram numbers.",
+  description: "Read Zara's Content page: what to record and post on which day and where, each item's id, and the latest TikTok and Instagram numbers. Use it before recommending content or answering what to record today. Suggest ideas yourself and add only the ones Zara wants.",
   schema: none,
   run: async (s) => {
     const now = today();
     const plan = (await s.plan()).filter((c) => c.state !== "Posted" || c.day >= now).sort((a, b) => a.day.localeCompare(b.day));
     const nums = await s.numbers(), n = (v: number | null) => v ?? "not known";
-    return [`Today is ${day(now)}.`, "Planned:", ...(plan.length ? plan.map((c) => `${c.day}: ${c.text} (${c.state})`) : ["Nothing."]), "Numbers:",
+    return [`Today is ${day(now)} (${now}).`, "Planned:", ...(plan.length ? plan.map((c) => `${c.day}: ${c.text} (${c.state}${c.where ? ", post to: " + c.where : ""}) [id ${c.id}]`) : ["Nothing."]), "Numbers:",
       ...(nums.length ? nums.map((r) => `${r.platform} on ${r.day}: followers ${n(r.followers)}, views ${n(r.views)}, likes ${n(r.likes)}`) : ["None saved yet."])].join("\n");
   },
 }, {
   name: "plan_content",
-  description: "Add one video, photo or post to the plan on Zara's Content page. It only plans: nothing is posted.",
-  schema: { type: "object", properties: { text: { type: "string", description: "What to film or post" }, day: { type: "string", description: "The day, as YYYY-MM-DD" } }, required: ["text", "day"], additionalProperties: false },
+  description: "Add a clip to record or a post to Zara's Content page. It only plans: nothing is posted.",
+  schema: fields({ text: text("What to record or post"), day: text("The day, as YYYY-MM-DD"), where: oneOf(WHERE) }),
   run: async (s, a) => {
-    const d = new Date(a.day + "T12:00:00Z");
-    if (!/^\d{4}-\d\d-\d\d$/.test(a.day) || isNaN(+d) || d.toISOString().slice(0, 10) !== a.day) throw new Error("The day must be a real date written as YYYY-MM-DD.");
-    const text = a.text.slice(0, 200);
-    if ((await s.plan()).some((c) => c.day === a.day && c.text === text)) return "That is already on the plan.";
-    await s.addClip({ id: crypto.randomUUID(), day: a.day, text, state: "Need to film" });
-    return `Added to the Content page for ${day(a.day)}: ${text}`;
+    const clip = { id: crypto.randomUUID(), day: date(a.day), text: a.text.slice(0, 200), state: STATES[0], where: pick(a.where, WHERE) };
+    if ((await s.plan()).some((c) => c.day === clip.day && c.text === clip.text)) return "That is already on the plan.";
+    await s.editPlan((plan) => [...plan, clip]);
+    return `Added to the Content page for ${day(clip.day)}: ${clip.text}`;
+  },
+}, {
+  name: "change_content",
+  description: "Change one item on the Content page: its text, day, where it gets posted, or how far along it is. Get the id from content_page. Mark it Posted only when Zara says they posted it.",
+  schema: fields({ id: text("The item's id"), field: oneOf(["text", "day", "where", "state"]), value: text(`The new value. where: ${WHERE.join(", ")}. state: ${STATES.join(", ")}. day: YYYY-MM-DD`) }),
+  run: async (s, a) => {
+    const field = pick(a.field, ["text", "day", "where", "state"]);
+    const value = field === "day" ? date(a.value) : field === "where" ? pick(a.value, WHERE) : field === "state" ? pick(a.value, STATES) : a.value.slice(0, 200);
+    const clip = await found(s, a.id);
+    await s.editPlan((plan) => plan.map((c) => c.id === a.id ? { ...c, [field]: value } : c));
+    return `Changed ${field} of "${clip.text}" to ${value}.`;
+  },
+}, {
+  name: "remove_content",
+  description: "Remove one item from the Content page plan, only when Zara asks. Get the id from content_page. It never touches anything on TikTok or Instagram.",
+  schema: fields({ id: text("The item's id") }),
+  run: async (s, a) => {
+    const clip = await found(s, a.id);
+    await s.editPlan((plan) => plan.filter((c) => c.id !== a.id));
+    return `Removed from the plan: ${clip.text}`;
+  },
+}, {
+  name: "log_numbers",
+  description: "Save one of today's TikTok or Instagram numbers on the Content page, which draws the graph. Only a number Zara told you or showed you. Never a guess.",
+  schema: fields({ platform: oneOf(["tiktok", "instagram"]), field: oneOf(FIELDS), value: text("The whole number, like 272") }),
+  run: async (s, a) => {
+    const platform = pick(a.platform, ["tiktok", "instagram"]), field = pick(a.field, FIELDS), value = a.value.replace(/,/g, "");
+    if (!/^\d{1,12}$/.test(value)) throw new Error("The number must be a whole number, like 272.");
+    await s.saveNumber(platform, field, +value);
+    return `Saved today's ${platform} ${field}: ${value}.`;
   },
 });
 

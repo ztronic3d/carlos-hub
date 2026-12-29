@@ -520,10 +520,10 @@ const postLine = p => `<div class="post"><div>${/^https:\/\//.test(p.url)?`<a cl
 const CLIP = ["Need to film","Filmed","Edited","Ready","Posted"];
 function planPanel(){
   const list=[...(P.plan||[])].filter(c=>c.state!=="Posted"||days(c.day)>=0).sort((a,b)=>a.day.localeCompare(b.day));
-  const row = c => `<div class="li"><span>${esc(c.text)}<br><span class="small ${days(c.day)<0?"bad":""}">${when(c.day)}</span></span><span class="row" style="flex-wrap:nowrap"><select class="field" style="width:auto" aria-label="Where ${esc(c.text)} is" data-clip="${c.id}">${CLIP.map(k=>`<option ${k===c.state?"selected":""}>${k}</option>`).join("")}</select><button class="btn sm" data-act="clip-del" data-id="${c.id}">Remove</button></span></div>`;
+  const row = c => `<div class="li"><span>${esc(c.text)}<br><span class="small ${days(c.day)<0?"bad":""}">${when(c.day)}${c.where&&c.where!=="Not posting"?", post to "+esc(c.where==="Both"?"TikTok and Instagram":c.where):""}</span></span><span class="row" style="flex-wrap:nowrap"><select class="field" style="width:auto" aria-label="Where ${esc(c.text)} is" data-clip="${c.id}">${CLIP.map(k=>`<option ${k===c.state?"selected":""}>${k}</option>`).join("")}</select><button class="btn sm" data-act="clip-del" data-id="${c.id}">Remove</button></span></div>`;
   const soon=list.filter(c=>days(c.day)<=1), later=list.filter(c=>days(c.day)>1);
   return pan("Today and tomorrow", `${soon.map(row).join("")||"<p>Nothing planned to film or photograph.</p>"}${later.length?fold("clips-later",`${later.length} later on`,later.map(row).join(""),"sci"):""}
-    <form class="row" data-form="clip" style="margin-top:14px"><input class="field" style="flex:1 1 220px" name="t" required aria-label="Clip or photo" placeholder="Clip or photo to get"><input class="field" style="width:auto" type="date" name="day" required aria-label="Day" value="${todayIso()}"><button class="btn">Add</button></form>`);
+    <form class="row" data-form="clip" style="margin-top:14px"><input class="field" style="flex:1 1 220px" name="t" required aria-label="What to record or post" placeholder="What to record or post"><select class="field" style="width:auto" name="where" aria-label="Where to post it"><option>TikTok</option><option>Instagram</option><option>Both</option><option>Not posting</option></select><input class="field" style="width:auto" type="date" name="day" required aria-label="Day" value="${todayIso()}"><button class="btn">Add</button></form>`);
 }
 function content(){
   if (!D.content) return `${head("Content","What to film next.")}${planPanel()}`;
@@ -1272,7 +1272,7 @@ document.addEventListener("submit", async e=>{
   if (k==="login") return login(f);
   if (k==="app") { J.appMic?.abort(); return appTurn((J.drafts.app||"").trim(),{tapped:true}); }
   if (k==="dump") { const v=f.t.value.trim(); if(!v) return; P.dump.unshift({text:v}); saveP(); return render(); }
-  if (k==="clip") { const v=f.t.value.trim(); if(!v) return; (P.plan=P.plan||[]).push({id:uid(),day:f.day.value,text:v,state:CLIP[0]}); saveP(); return render(); }
+  if (k==="clip") { const v=f.t.value.trim(); if(!v) return; (P.plan=P.plan||[]).push({id:uid(),day:f.day.value,text:v,state:CLIP[0],where:f.where.value}); saveP(); return render(); }
   if (k==="habit") { const v=f.t.value.trim(); if(!v) return; P.habits.push({id:uid(),name:v}); saveP(); return render(); }
   if (k==="additem") { const v=f.t.value.trim(); if(!v) return; const s=f.dataset.slug; const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
     const r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:ME}); if(r.error) return toast("Could not save: "+r.error.message,true); return refresh(); }
