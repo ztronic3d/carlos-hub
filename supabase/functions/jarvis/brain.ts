@@ -431,7 +431,10 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   // ending a chat needs no AI. Fixed commands and waiting questions come first.
   if ((m = text.match(/^(never ?mind|that'?s all|that is all|(?:good ?)?bye|thanks|thank you)(?:,? jarvis)?[\s.!]*$/i))) return free(/^thank/i.test(m[1]) ? "You're welcome." : /bye/i.test(m[1]) ? "Bye, Zara." : "Okay.");
   if (/^(?:which|what) (?:ai )?(?:model|brain) (?:are you|are you using|do you use)[\s?.!]*$/i.test(text)) return free(chat?.outside ? "Mostly Groq's GPT OSS 120B. Cloudflare's smaller one takes over if Groq is down, or if it's about your private facts." : "Cloudflare's free GPT OSS 20B.");
-  if ((m = text.match(OPEN))) return free(`Opening ${m[1]}.`, m[1].toLowerCase());
+  if ((m = text.match(OPEN))) {
+    if (/^(?:my|the|a|an|up|up my|up the|that|this)$/i.test(m[1].trim())) return free("Open what?"); // the recording stopped too soon
+    return free(`Opening ${m[1]}.`, m[1].toLowerCase());
+  }
   return null;
 }
 

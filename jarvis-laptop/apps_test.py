@@ -85,3 +85,10 @@ def test_the_hub_comes_to_the_front_or_opens():
     away = FakeWindows(["Jarvis"])
     assert apps.show_hub("https://hub", "cal", away, opened.append) and opened == ["https://hub/#cal"]
     assert not apps.show_hub("https://hub", "down", away, opened.append) and len(opened) == 1
+
+
+def test_a_misheard_name_offers_the_closest(tmp_path):
+    (tmp_path / "Nightstand Holder v2.stl").write_text("x")
+    (tmp_path / "knee.stl").write_text("x")
+    assert apps.closest(apps.model_files(tmp_path), "night stand holder thing") == ["Nightstand Holder v2"]
+    assert apps.open_in_cura("lamp holder", tmp_path).startswith("I can't find lamp holder. The closest are Nightstand")

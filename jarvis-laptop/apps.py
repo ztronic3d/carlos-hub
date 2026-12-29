@@ -98,6 +98,16 @@ def find_models(files, wanted, home):
     return list(one_each.values())
 
 
+def closest(files, wanted):
+    """Names to offer when nothing fits: the ones sharing the most words with what was heard, even misheard a little."""
+    want = [w for w in words(wanted) if len(w) > 3]
+    def score(f):
+        have = words(f.stem) + words(f.parent.name)
+        return sum(max((difflib.SequenceMatcher(None, w, h).ratio() for h in have if len(h) > 2), default=0) >= 0.75 for w in want)
+    ranked = sorted(((score(f), f.stem) for f in files), key=lambda x: -x[0])     # newest first among equals
+    return list(dict.fromkeys(name for points, name in ranked if points))[:3]
+
+
 def cura_program():
     for root in ("ProgramFiles", "ProgramFiles(x86)", "LocalAppData"):
         base = Path(os.environ.get(root) or "nowhere")
@@ -113,6 +123,9 @@ def open_in_cura(wanted, home=None):
     home = home or Path.home()
     found = find_models(model_files(home), wanted, home)
     if not found:
+        near = closest(model_files(home), wanted)
+        if near:
+            return f"I can't find {wanted}. The closest are {', and '.join(near)}. Say open, one of those names, in Cura."
         return f"I can't find a 3D model called {wanted} on this laptop."
     if len(found) > 1:
         return f"I found {len(found)}. The newest are {', and '.join(f.stem for f in found[:3])}. Which one? Say open, its whole name, in Cura."

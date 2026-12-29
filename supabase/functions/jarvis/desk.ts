@@ -27,7 +27,9 @@ const KEYS: [string, RegExp, string][] = [
 ];
 
 // "Open the helmet file in Cura": the laptop looks for the model and opens it. It never starts a print.
-const CURA = /^(?:please |can you |could you )?(?:open|load|pull up|bring up|put)(?: up)? (?:my |the )?(.{2,80}?)(?: (?:stl|3mf|obj|model|file)(?: file)?)? (?:in|into|with|on) (?:ultimaker )?cur[aeo](?: (?:so|to|for) .{0,40})?[.!?]*$/i;
+// The hearing writes "Cura" many ways: Kira, "cure up", or Zara just says "my slicer"
+const SLICER = "(?:ultimaker )?(?:cur[aeo]|kira|keira|kura|curra|cure ?a|cure up|cura slicer|slicer(?: (?:app|program))?)";
+const CURA = new RegExp("^(?:please |can you |could you )?(?:open|load|pull up|bring up|put)(?: up)? (?:my |the )?(.{2,80}?)(?: (?:stl|3mf|obj|model|file)(?: file)?)? (?:in|into|with|on|and|using|to) (?:my |the )?" + SLICER + "(?: (?:so|to|for) .{0,40})?[.!?]*$", "i");
 const MODEL = /^(?:please |can you |could you )?(?:open|load|pull up|bring up)(?: up)? (?:my |the )?(.{2,80}?) (?:stl|3mf|3d model|print)(?: file)?[.!?]*$/i;
 
 export function deskCommand(said: string): { desk: Desk; say: string } | null {
