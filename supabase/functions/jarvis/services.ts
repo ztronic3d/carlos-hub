@@ -167,8 +167,8 @@ export function cloudflare(account: string, token: string) {
   const chat: Chat = async (messages, tools) =>
     (await call("/v1/chat/completions", { model: "@cf/openai/gpt-oss-20b", messages, max_tokens: 700, ...(tools.length ? { tools } : {}) })).choices[0].message;
   const hear = async (audio: string) => String((await call("/run/@cf/openai/whisper-large-v3-turbo", { audio, language: "en" })).result?.text ?? "").trim();
-  const speak: Speak = async (text) =>
-    Buffer.from(await (await send("/run/@cf/deepgram/aura-1", { text, speaker: "helios", encoding: "mp3" })).arrayBuffer()).toString("base64"); // helios: a British man. Cloudflare switched off its cheap voice (MeloTTS) in November 2026
+  const speak: Speak = async (text, voice = "orion") =>
+    Buffer.from(await (await send("/run/@cf/deepgram/aura-1", { text, speaker: voice, encoding: "mp3" })).arrayBuffer()).toString("base64"); // Cloudflare switched off its cheap voice (MeloTTS) in November 2026
   const sight: Sight = {
     // Gemma 4 can see, and is the cheapest one here that can: a photo should cost well under 1% of the free day
     look: async (system, words, pictures) => String((await call("/v1/chat/completions", {
