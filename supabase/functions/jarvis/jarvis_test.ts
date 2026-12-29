@@ -1123,3 +1123,7 @@ Deno.test("pages go to the TV; the laptop only when asked, or when no TV answers
   assert(c.answer.startsWith("Your TV's hub didn't answer"));
   assertEquals((await say("show my projects", "echo")).open, undefined);
 });
+
+Deno.test("Cura is understood however the hearing writes it", () => {
+  for (const said of ["Open up my nightstand holder in Kira.", "Open my nightstand holder and cure up for me.", "open up my nightstand holder and my slicer."]) assertEquals(deskCommand(said)?.desk, { do: "cura", text: "nightstand holder" }, said);
+});

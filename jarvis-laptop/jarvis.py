@@ -16,7 +16,7 @@ URL = os.environ.get("JARVIS_URL", "https://lzqwpqivyihldrikccyq.supabase.co/fun
 PORT = 47125                         # only this laptop can reach it; also stops two copies running at once
 RATE, FRAME = 16000, 1280            # 80 ms pieces, what the wake word model expects
 WAKE_SCORE = 0.5
-MAX_SECONDS, QUIET_SECONDS, START_SECONDS = 20, 1.2, 5
+MAX_SECONDS, QUIET_SECONDS, START_SECONDS = 20, 1.9, 6
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 VOICE = 9                            # in the Kokoro voice pack: 9 = George, 10 = Lewis
 
@@ -85,7 +85,7 @@ def record(next_frame, room_noise):
     for i in range(int(MAX_SECONDS * RATE / FRAME)):
         frame = next_frame()
         frames.append(frame)
-        if loudness(frame) > threshold:
+        if loudness(frame) > (threshold * 0.6 if heard else threshold):   # the end of a sentence trails off
             heard, quiet = True, 0
         else:
             quiet += 1
