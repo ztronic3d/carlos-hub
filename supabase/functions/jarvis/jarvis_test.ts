@@ -53,6 +53,7 @@ function fakeStore(tasks: Partial<Job>[] = [], usedToday = 0, paused = false) {
     plan: () => Promise.resolve(clips),
     editPlan: (change) => { clips.splice(0, clips.length, ...change([...clips])); return Promise.resolve(); },
     saveNumber: () => Promise.resolve(),
+    setGraph: () => Promise.resolve(),
     numbers: () => Promise.resolve([]),
     recentTurns: () => Promise.resolve(turns.slice(-4)),
     freeAnswersToday: () => Promise.resolve(usedToday),
@@ -303,7 +304,7 @@ Deno.test("Muse's side works with the official MCP client", async () => {
   const server = Deno.serve({ port: 0, onListen() {} }, (req) => handle(req, d));
   const client = new Client({ name: "test", version: "1" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${server.addr.port}/functions/v1/jarvis/mcp`), { requestInit: { headers: { authorization: "Bearer " + KEY } } }));
-  assertEquals((await client.listTools()).tools.length, 13);
+  assertEquals((await client.listTools()).tools.length, 14);
   assertMatch(JSON.stringify(await client.callTool({ name: "whats_next", arguments: {} })), /OK the calendar/);
   await client.callTool({ name: "add_task", arguments: { text: "pack for Monday" } });
   assertEquals((await client.callTool({ name: "add_task", arguments: {} })).isError, true);
@@ -318,6 +319,7 @@ Deno.test("Muse's side works with the official MCP client", async () => {
   const id = (await f.store.plan())[0].id;
   assertEquals([await call("change_content", { id, field: "state", value: "Filmed" }), await call("change_content", { id, field: "where", value: "YouTube" }), (await f.store.plan())[0].state], [true, false, "Filmed"]);
   assertEquals([await call("log_numbers", { platform: "tiktok", field: "followers", value: "280" }), await call("log_numbers", { platform: "tiktok", field: "followers", value: "about 280" })], [true, false]);
+  assertEquals([await call("set_graph", { metric: "views", platform: "tiktok" }), await call("set_graph", { metric: "money", platform: "tiktok" })], [true, false]);
   assertEquals([await call("remove_content", { id }), await call("remove_content", { id }), (await f.store.plan()).length], [true, false, 0]);
   await client.close(); await server.shutdown();
 });
