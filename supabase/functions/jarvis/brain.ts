@@ -26,6 +26,7 @@ export interface Store {
   memories(): Promise<string[]>;
   plan(): Promise<Clip[]>; // what Zara is filming and posting, from the hub's Content page
   editPlan(change: (plan: Clip[]) => Clip[]): Promise<void>;
+  setGraph(graph: { metric: string; platform: string }): Promise<void>; // what the Content page graphs
   saveNumber(platform: string, field: string, value: number): Promise<void>; // on today's row
   numbers(): Promise<Numbers[]>; // the latest TikTok and Instagram numbers, one row per app
   recentTurns(device: string, everywhere?: boolean): Promise<Turn[]>;
@@ -237,7 +238,19 @@ MUSE_TOOLS.push({
     const platform = pick(a.platform, ["tiktok", "instagram"]), field = pick(a.field, FIELDS), value = a.value.replace(/,/g, "");
     if (!/^\d{1,12}$/.test(value)) throw new Error("The number must be a whole number, like 272.");
     await s.saveNumber(platform, field, +value);
+    await s.editPlan((plan) => plan); // touches the hub's row, so an open page redraws the graph
     return `Saved today's ${platform} ${field}: ${value}.`;
+  },
+});
+
+MUSE_TOOLS.push({
+  name: "set_graph",
+  description: "Choose what the graph on Zara's Content page shows: which number, and for which app. Saved numbers only, nothing is changed or made up.",
+  schema: fields({ metric: oneOf(FIELDS), platform: oneOf(["both", "tiktok", "instagram"]) }),
+  run: async (s, a) => {
+    const metric = pick(a.metric, FIELDS), platform = pick(a.platform, ["both", "tiktok", "instagram"]);
+    await s.setGraph({ metric, platform });
+    return `The Content page now graphs ${metric} for ${platform === "both" ? "TikTok and Instagram" : platform}.`;
   },
 });
 

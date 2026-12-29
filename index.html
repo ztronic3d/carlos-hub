@@ -500,21 +500,23 @@ function since(rows, k){
   const from=have.filter(r=>days(now.day)-days(r.day)>=7).at(-1)||have[0], n=now[k]-from[k], d=days(now.day)-days(from.day);
   return `${n>0?"up "+big(n):n<0?"down "+big(-n):"no change"} in ${plural(d,"day","days")}`;
 }
-function trend(rows, name){
-  const have=rows.filter(r=>r.followers!=null), last=have.at(-1); if (have.length<2) return `<p class="small" style="margin:14px 0">The line starts once there are two days of numbers.</p>`;
-  const x0=days(have[0].day), span=days(last.day)-x0, v=have.map(r=>r.followers), lo=Math.min(...v), hi=Math.max(...v), X=r=>(days(r.day)-x0)/span*100, Y=r=>hi===lo?50:94-(r.followers-lo)/(hi-lo)*88;
-  const pts=have.map(r=>({x:+X(r).toFixed(2),y:+Y(r).toFixed(2),t:`${big(r.followers)} on ${short(r.day)}`}));
-  return `<div class="trend" data-trend="${esc(JSON.stringify(pts))}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${name} followers went from ${big(v[0])} on ${short(have[0].day)} to ${big(last.followers)} on ${short(last.day)}"><line x1="0" x2="100" y1="100" y2="100"/><path d="M${pts.map(p=>p.x+" "+p.y).join("L")}"/></svg><i style="left:${pts.at(-1).x}%;top:${pts.at(-1).y*1.1}px"></i>
-    <p class="small"><span>${short(have[0].day)}</span><span data-read data-rest="Followers">Followers</span><span>${short(last.day)}</span></p></div>`;
+const METRICS = {followers:"Followers",views:"Views",likes:"Likes"};
+function trend(rows, name, k){
+  const have=rows.filter(r=>r[k]!=null), last=have.at(-1), label=METRICS[k]; if (!last) return `<p class="small" style="margin:14px 0">No ${label.toLowerCase()} saved yet.</p>`;
+  const x0=days(have[0].day), span=days(last.day)-x0, v=have.map(r=>r[k]), lo=Math.min(...v), hi=Math.max(...v), X=r=>span?(days(r.day)-x0)/span*100:50, Y=r=>hi===lo?50:94-(r[k]-lo)/(hi-lo)*88;
+  const pts=have.map(r=>({x:+X(r).toFixed(2),y:+Y(r).toFixed(2),t:`${big(r[k])} on ${short(r.day)}`}));
+  return `<div class="trend" data-trend="${esc(JSON.stringify(pts))}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${name} ${label.toLowerCase()}: ${big(v[0])} on ${short(have[0].day)}, ${big(last[k])} on ${short(last.day)}"><line x1="0" x2="100" y1="100" y2="100"/><path d="M${pts.map(p=>p.x+" "+p.y).join("L")}"/></svg><i style="left:${pts.at(-1).x}%;top:${pts.at(-1).y*1.1}px"></i>
+    <p class="small"><span>${short(have[0].day)}</span><span data-read data-rest="${label}">${label}</span><span>${short(last.day)}</span></p></div>${have.length<2?`<p class="small" style="margin:0 0 14px">One day so far. The line starts with the second.</p>`:""}`;
 }
 function account([id,name]){
   const acc=D.content.accounts.find(a=>a.platform===id), rows=D.content.stats.filter(s=>s.platform===id), now=rows.at(-1), on=!!acc?.synced_at;
   const stat = (k,l,x="") => `<div class="${x}"><span class="small">${l}</span><b>${big(now[k])}</b><span class="small">${since(rows,k)}</span></div>`;
   return pan(`<span>${name}</span><span class="small">${acc?.username?"@"+esc(acc.username):""}</span>`,`${acc?.problem?`<p class="bad" style="margin-bottom:12px">${esc(acc.problem)}</p>`:""}
-    ${now?`<div class="nums">${stat("followers","Followers","main")}</div>${trend(rows,name)}<div class="nums">${stat("views","Views")}${stat("likes","Likes")}${stat("posts","Posts")}</div>`:"<p>No numbers yet.</p>"}
+    ${now?`<div class="nums">${stat("followers","Followers","main")}</div>${trend(rows,name,graph().metric)}<div class="nums">${stat("views","Views")}${stat("likes","Likes")}${stat("posts","Posts")}</div>`:"<p>No numbers yet.</p>"}
     ${(!on||acc.problem)&&id==="tiktok"?`<button class="btn" data-act="connect" style="margin-top:14px">Connect TikTok</button>`:""}
     ${on?"":fold("type-"+id,"Type the numbers in",`<form data-form="stats" data-app="${id}" style="margin-top:10px"><div class="row" style="align-items:flex-end">${[["followers","Followers"],["views","Views, all posts"],["likes","Likes, all posts"]].map(([k,l])=>`<label class="f" style="flex:1 1 110px">${l}<input class="field" name="${k}" type="number" min="0" step="1" inputmode="numeric" data-type="${id}-${k}"></label>`).join("")}</div><button class="btn">Save today's numbers</button></form>`,"sci")}`,acc?.problem?"stuck":"");
 }
+const graph = () => ({metric:METRICS[P.graph?.metric]?P.graph.metric:"followers", platform:P.graph?.platform||"both"});
 const postLine = p => `<div class="post"><div>${/^https:\/\//.test(p.url)?`<a class="clamp" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title||"No caption")}</a>`:`<span class="clamp">${esc(p.title||"No caption")}</span>`}<span class="small">${APPS.find(a=>a[0]===p.platform)[1]}${p.posted_at?", "+dayOf(p.posted_at):""}</span></div>
   <span>${[["views","view"],["likes","like"],["comments","comment"],["shares","share"],["saves","save"]].filter(([k])=>p[k]!=null).map(([k,w])=>`${big(p[k])} ${p[k]===1?w:w+"s"}`).join(", ")}</span></div>`;
 const CLIP = ["Need to film","Filmed","Edited","Ready","Posted"];
@@ -531,7 +533,8 @@ function content(){
   return `${head("Content",at?`Updated ${agoOf(at)}. New numbers come in every morning.`:"Your TikTok and Instagram numbers in one place.")}
   ${accounts.length?`<button class="btn" data-act="stats-now" style="margin-bottom:18px" ${J.pulling?"disabled":""}>${J.pulling?"Updating":"Update now"}</button>`:""}
   <div style="margin-bottom:18px">${planPanel()}</div>
-  <div class="grid g2e" style="align-items:start">${APPS.map(account).join("")}
+  <div class="row" style="margin-bottom:18px"><select class="field" style="width:auto" aria-label="Number to graph" data-graph="metric">${Object.entries(METRICS).map(([k,l])=>`<option value="${k}" ${graph().metric===k?"selected":""}>Graph ${l.toLowerCase()}</option>`).join("")}</select><select class="field" style="width:auto" aria-label="App to show" data-graph="platform">${[["both","Both apps"],...APPS].map(([k,l])=>`<option value="${k}" ${graph().platform===k?"selected":""}>${l}</option>`).join("")}</select></div>
+  <div class="grid g2e" style="align-items:start">${APPS.filter(a=>graph().platform==="both"||a[0]===graph().platform).map(account).join("")}
   ${posts.length?pan("Newest posts",posts.slice(0,5).map(postLine).join(""))+pan("Most watched",best.map(postLine).join("")||"<p>No views yet.</p>"):""}</div>`;
 }
 async function contentCall(what){
@@ -1252,6 +1255,7 @@ document.addEventListener("change", async e=>{
   if (d.item) return setItem(d.item, el.checked);
   if (d.work) { const w=D.school.work.find(x=>x.id===d.work), r=await sb.from("school_work").update({done:el.checked}).eq("id",w.id); if(r.error) { el.checked=w.done; return toast("Could not save: "+r.error.message,true); } w.done=el.checked; toast(w.done?"Ticked off.":"Back on the list."); return render(); }
   if (d.sideto) { const s=P.side.find(x=>x.id===d.sideto); s.to=el.value; saveP(); return; }
+  if (d.graph) { P.graph={...graph(),[d.graph]:el.value}; saveP(); return render(); }
   if (d.clip) { P.plan.find(c=>c.id===d.clip).state=el.value; saveP(); return render(); }
   if (d.side) { const s=P.side.find(x=>x.id===d.side); s.done=el.checked; if(el.checked) toast("Side quest done! +15 XP"); saveP(); return render(); }
   if (d.q!==undefined) { P.q[+d.q]=el.value; saveP(); return render(); }

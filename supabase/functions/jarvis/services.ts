@@ -100,6 +100,11 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
       const { data } = await must(db.from("hub_profile").update({ data: { ...row.data, plan: change(row.data?.plan ?? []) } }).eq("id", 1).eq("updated_at", row.updated_at).select("id"));
       if (!data.length) throw new Error("The hub changed while saving. Try again.");
     },
+    setGraph: async (graph) => {
+      const { data: row } = await must(db.from("hub_profile").select("data,updated_at").eq("id", 1).single());
+      const { data } = await must(db.from("hub_profile").update({ data: { ...row.data, graph } }).eq("id", 1).eq("updated_at", row.updated_at).select("id"));
+      if (!data.length) throw new Error("The hub changed while saving. Try again.");
+    },
     saveNumber: async (platform, field, value) => {
       const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
       await must(db.from("content_stats").upsert({ platform, day, [field]: value }, { onConflict: "platform,day" }));
