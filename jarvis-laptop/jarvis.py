@@ -27,6 +27,7 @@ OPEN = {
     "youtube": "https://www.youtube.com",
     "gmail": "https://mail.google.com",
     "calendar": "https://calendar.google.com",
+    "google calendar": "https://calendar.google.com",
     "claude": "https://claude.ai",
 }
 
@@ -385,7 +386,10 @@ class Jarvis:
         if reply.get("heard"):
             self.screen.show(you=reply["heard"])
         answer, wanted = reply.get("answer", ""), reply.get("open")
-        if wanted:
+        if wanted == "hub" and reply.get("page"):
+            if not apps.show_hub(OPEN["hub"], reply["page"]):
+                answer = "Your hub isn't open on this laptop."
+        elif wanted:
             page = apps.same(wanted, OPEN)
             if page:
                 import webbrowser
@@ -406,6 +410,12 @@ class Jarvis:
                 answer = "Something went wrong with the room. The reason is in jarvis log."
         if (reply.get("desk") or {}).get("do") == "voice":
             answer = change_voice(reply["desk"].get("text"))
+        elif (reply.get("desk") or {}).get("do") == "cura":
+            try:
+                answer = apps.open_in_cura(reply["desk"].get("text", ""))
+            except Exception as e:
+                log(f"Opening a model failed: {type(e).__name__}: {e}")
+                answer = "I couldn't open that. The reason is in jarvis log."
         elif reply.get("desk"):
             try:
                 app = reply["desk"].get("app")

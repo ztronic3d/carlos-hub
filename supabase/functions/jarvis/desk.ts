@@ -26,7 +26,13 @@ const KEYS: [string, RegExp, string][] = [
   ["paste", new RegExp(`^paste(?: that| this| it)?${HERE}?$`), "Pasted."],
 ];
 
+// "Open the helmet file in Cura": the laptop looks for the model and opens it. It never starts a print.
+const CURA = /^(?:please |can you |could you )?(?:open|load|pull up|bring up|put)(?: up)? (?:my |the )?(.{2,80}?)(?: (?:stl|3mf|obj|model|file)(?: file)?)? (?:in|into|with|on) (?:ultimaker )?cur[aeo](?: (?:so|to|for) .{0,40})?[.!?]*$/i;
+const MODEL = /^(?:please |can you |could you )?(?:open|load|pull up|bring up)(?: up)? (?:my |the )?(.{2,80}?) (?:stl|3mf|3d model|print)(?: file)?[.!?]*$/i;
+
 export function deskCommand(said: string): { desk: Desk; say: string } | null {
+  const model = said.match(CURA) ?? said.match(MODEL);
+  if (model) return { desk: { do: "cura", text: model[1].trim() }, say: "Opening it in Cura." };
   // "open Notepad and type hello", or "type hello into Notepad": the app first, then the words
   const first = said.match(/^(?:please |can you |could you )?open (?:up )?(?:my |the )?([\w .'-]{2,40}?),? and (?:then )?type[\s:,]+(.{1,500})$/is);
   const after = said.match(/^(?:please )?type[\s:,]+(.{1,500}) into (?:my |the )?([\w .'-]{2,40}?)[.!?]*$/is);
