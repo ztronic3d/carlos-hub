@@ -48,7 +48,7 @@ export interface Store {
   saveState(device: string, state: State): Promise<void>;
   setting(name: string): Promise<string | null>;
   saveSetting(name: string, value: string): Promise<void>;
-  showPage(page: string, wait?: boolean): Promise<boolean>; // turns the hub on the TV to a page. False if the hub isn't open there
+  showPage(page: string, wait?: boolean, to?: "tv" | "laptop" | "all"): Promise<boolean>; // turns the hub on a screen to a page. False if no such hub is open
   swapSetting(name: string, old: string | null, value: string): Promise<boolean>; // false if someone else changed it first
   decide(id: number, decision: "yes" | "no" | "change", words: string): Promise<string | null>;
 }
@@ -398,12 +398,19 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
     return IN_THE_ROOM.includes(device) ? { ...free("Goodnight, Zara."), room: GOODNIGHT } : free("Goodnight, Zara. I can only switch your room when you say it to the Echo or your laptop.");
   }
   if (IN_THE_ROOM.includes(device) && WAKE.test(text)) return await wakeUp(store, chat, device, now);
-  const page = IN_THE_ROOM.includes(device) || device === "hub" ? hubPage(text) : null; // before the room, because of "open my projects on the TV"
+  // Pages go to the TV. The laptop's hub only moves when Zara says "on my laptop", or when no TV answers a command said to it.
+  const ON_LAPTOP = /\s+(?:(?:on|in|to) (?:my |the |this )?(?:laptop|computer)|(?:on )?this (?:screen|computer|laptop)|over here)(?=[\s.!?]*$| (?:in|on) )/i;
+  const here = ON_LAPTOP.test(text);
+  const page = IN_THE_ROOM.includes(device) || device === "hub" ? hubPage(text.replace(ON_LAPTOP, "")) : null; // before the room, because of "open my projects on the TV"
   if (page) {
-    const shown = await store.showPage(page.page);
-    // Said to the laptop, it means the hub in front of Zara, even when a TV or phone already followed. The laptop brings it forward.
-    if (LAPTOPS.includes(device) && !(shown && /\b(?:tv|t\.v|television|xbox)\b/i.test(text))) return { ...free(page.say, "hub"), page: page.page };
-    return free(shown ? page.say : "I couldn't find your hub open on a screen. Open it, or say \"show yourself\" to put it on the TV.");
+    const laptop = LAPTOPS.includes(device), toLaptop = () => ({ ...free(page.say, "hub"), page: page.page });
+    if (laptop && here) { await store.showPage(page.page, false, "laptop"); return toLaptop(); }
+    if (await store.showPage(page.page, true, here ? "laptop" : device === "hub" ? "all" : "tv")) return free(page.say);
+    if (laptop && !/\b(?:tv|t\.v|television|xbox)\b/i.test(text)) {
+      await store.showPage(page.page, false, "laptop");
+      return { ...toLaptop(), answer: `Your TV's hub didn't answer, so it's on your laptop. ${page.say}` };
+    }
+    return free("I couldn't find your hub open on a screen. Open it, or say \"show yourself\" to put it on the TV.");
   }
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
   if (typeof room === "string") return free(room);
