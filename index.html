@@ -956,9 +956,9 @@ function paintMenu(){
     <details><summary>Things to say to Jarvis</summary>${["What's next","Check in","Add a task call the printer shop","Remind me in 20 minutes to check the print (Echo says it)","Set a timer for 5 minutes (Echo says it)","What timers are set","Show my calendar (on the TV)","Pause the TV","Goodnight","Never mind"].map(x=>`<p class="small">${x}</p>`).join("")}</details></div></div>`;
 }
 /* Jarvis's real brain, the same one the laptop, the Echo and the texts use. Zara's hub login is the key. */
-async function askJarvis(text, files){
+async function askJarvis(text, files, call){
   const {data:{session}} = await sb.auth.getSession(); if (!session) throw new Error("Log in again first.");
-  let r; try { r = await fetch(C.supabaseUrl+"/functions/v1/jarvis/hub",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},body:JSON.stringify({text,files}),signal:AbortSignal.timeout(90000)}); }
+  let r; try { r = await fetch(C.supabaseUrl+"/functions/v1/jarvis/hub",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},body:JSON.stringify({text,files,call}),signal:AbortSignal.timeout(90000)}); }
   catch { throw new Error("I couldn't reach Jarvis. Check your internet and try again."); }
   const j = await r.json().catch(()=>({})); if (!r.ok||!j.answer) throw new Error(j.error||"Jarvis didn't answer. Try again in a minute."); return j.answer;
 }
@@ -983,11 +983,11 @@ function paintTell(){
       <label class="f">Project<select class="field" data-tell="project">${opt("","Whole life",T.project)}${D.projects.map(p=>opt(p.slug,p.short,T.project)).join("")}</select></label>
       <label class="f">What it is<select class="field" data-tell="kind">${opt("do","A job to do",T.kind)}${opt("idea","An idea to develop",T.kind)}</select></label>
       <label class="f">Due (optional)<input class="field" type="date" data-tell="due" value="${esc(T.due)}"></label></div></details>`}
-    <div class="row" style="margin-top:14px"><button class="btn go" ${J.asking?"disabled":""}>${isJob(T)?"Send":"Ask Jarvis"}</button><button class="btn" name="job" value="1" id="as-job" ${isJob(T)?"hidden":""}>Give it to the team</button>${isJob(T)?"":`<label class="btn file">${J.files.length?plural(J.files.length,"file","files")+" added":"Add a photo or PDF"}<input type="file" id="tell-files" accept="image/*,application/pdf" multiple></label>`}${Mic?`<button type="button" class="btn" data-act="mic" aria-pressed="${!!J.mic}">${J.mic?"Stop listening":"Speak"}</button>`:""}</div></form>`;
+    <div class="row" style="margin-top:14px"><button class="btn go" ${J.asking?"disabled":""}>${isJob(T)?"Send":"Ask Jarvis"}</button><button class="btn" name="job" value="1" id="as-job" ${isJob(T)?"hidden":""}>Give it to the team</button>${isJob(T)?"":`<label class="btn file">${J.files.length?plural(J.files.length,"file","files")+" added":"Add a photo or PDF"}<input type="file" id="tell-files" accept="image/*,application/pdf" multiple></label>`}${Mic?`<button type="button" class="btn" data-act="mic" aria-pressed="${!!J.mic}">${J.mic?"Stop listening":"Speak"}</button>`:""}${Mic&&canSpeak?`<button type="button" class="btn" data-act="call" aria-pressed="${!!J.call}">${J.call?"Hang up":"Call Jarvis"}</button>`:""}</div></form>`;
 }
 const newTell = () => ({kind:"do",project:"",who:"",due:"",note:""});
 function openTell(set={}, listen=false){ Object.assign(J.tell,set); paintTell(); if(!tellBox.open) tellBox.showModal(); if (listen&&Mic) toggleMic(); else tellBox.querySelector("textarea").focus(); }
-tellBox.addEventListener("close",()=>{ J.mic?.stop(); J.tell=newTell(); J.files=[]; });
+tellBox.addEventListener("close",()=>{ hangUp(); J.mic?.stop(); J.tell=newTell(); J.files=[]; });
 
 /* ---------------- voice: free, built into the browser ---------------- */
 const Mic = window.SpeechRecognition||window.webkitSpeechRecognition, canSpeak = "speechSynthesis" in window;
@@ -1021,6 +1021,34 @@ function toggleMic(){
   m.onerror=e=>{ if(e.error!=="aborted"&&e.error!=="no-speech") toast(e.error==="not-allowed"?"Allow the microphone for this site, then try again.":"The microphone didn't work here. Use the mic on your keyboard.", true); };
   m.onend=()=>{ J.mic=null; paintTalk(); if (tellBox.open) paintTell(); };
   J.mic=m; J.tell.spoken=true; try { m.start(); } catch { J.mic=null; } paintTalk(); if (tellBox.open) paintTell();
+}
+/* Call Jarvis: it listens, answers out loud, then listens again, until "bye" or Hang up. What Zara mentions is saved on the hub. */
+function note(text){ J.tell.note=text; const el=document.getElementById("tell-say"); if(el) el.textContent=text; }
+function hangUp(){ const c=J.call; if(!c) return; J.call=null; c.mic?.abort(); hush(); note("Call ended."); if (tellBox.open) paintTell(); }
+function callJarvis(){
+  if (J.call) return hangUp();
+  J.mic?.stop(); hush(); J.call={quiet:0}; note("On a call. Just talk."); paintTell();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(""));   // iPhones only let a page talk if it starts from a tap
+  hearCall(J.call);
+}
+function hearCall(c){
+  if (J.call!==c) return;
+  const m=new Mic(); let said=""; c.mic=m; m.lang="en-US"; m.interimResults=true; m.continuous=false;
+  m.onresult=e=>{ core.word(); said=[...e.results].map(x=>x[0].transcript).join("").trim(); note("Hearing: "+said); };
+  m.onerror=e=>{ if(e.error!=="aborted"&&e.error!=="no-speech"){ toast("The microphone didn't work here. Allow it for this site, then call again.", true); hangUp(); } };
+  m.onend=async()=>{
+    if (J.call!==c) return;
+    if (!said) { if (++c.quiet>8) return hangUp(); return setTimeout(()=>hearCall(c),300); }
+    c.quiet=0;
+    if (/^(ok(ay)? )?(good ?bye|bye|hang up|end (the )?call|that'?s all)( jarvis)?[.!]?$/i.test(said)) return hangUp();
+    const line={me:said,text:""}; J.chat.push(line); note("Thinking…"); if (tellBox.open) paintTell();
+    try { line.text=await askJarvis(said, undefined, true); } catch(e) { line.text=e.message; }
+    if (J.call!==c) return;
+    note("On a call. Just talk."); if (tellBox.open) paintTell();
+    say(line.text, ()=>setTimeout(()=>hearCall(c),300));
+    quietRefresh();
+  };
+  try { m.start(); } catch { setTimeout(()=>hearCall(c),500); }
 }
 /* A few questions the page can answer by itself, from what is on the board. Anything else becomes a job. */
 function quick(text){
@@ -1160,6 +1188,7 @@ document.addEventListener("click", async e=>{
   if (a==="goto") return openAsk(t.dataset.k);
   if (a==="talk") return talk();
   if (a==="mic") return toggleMic();
+  if (a==="call") return callJarvis();
   if (a==="type") { hush(); return openTell(); }
   if (a==="start") { navigator.clipboard?.writeText(t.dataset.say).then(()=>toast(`Copied. Paste it in the chat: "${t.dataset.say}"`),()=>{}); return; }
   if (a==="give") return openTell({who:t.dataset.k||"",project:t.dataset.p||""});

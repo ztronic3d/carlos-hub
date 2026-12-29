@@ -1007,3 +1007,10 @@ Deno.test("app ideas: its own talk, the first dump always stays, and a send off 
   assertEquals([fit(long)[0].text, fit(long).at(-1), fit(long).length < long.length], ["the dump", long.at(-1), true]);
   assertEquals((await handle(post("hub", { idea: { talk: [{ me: true, text: "x" }] } }, { authorization: "Bearer zara" }), await deps({ store: f.store, isZara: () => Promise.resolve(true) }))).status, 503);
 });
+
+Deno.test("typing into a named app", async () => {
+  const { store } = fakeStore();
+  assertEquals((await think(store, null, "laptop", "Open Notepad and type hello there")).desk, { do: "type", app: "Notepad", text: "hello there" });
+  assertEquals((await think(store, null, "laptop", "type see you in class")).desk, { do: "type", text: "see you in class" });
+  assertEquals((await think(store, null, "laptop", "type buy milk into Notepad.")).desk, { do: "type", app: "Notepad", text: "buy milk" });
+});

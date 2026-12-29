@@ -1,6 +1,6 @@
 // Controlling the Lenovo's desktop in fixed phrases. desktop.py on the laptop does the pressing.
 // Anything that could be about the TV has to say "laptop" or "computer".
-export type Desk = { do: string; text?: string };
+export type Desk = { do: string; text?: string; app?: string };
 const HERE = "(?: (?:on|of) (?:my|the|this) (?:laptop|computer|lenovo|pc))";
 const THIS = "(?: (?:this|the|that|my))?";
 const KEYS: [string, RegExp, string][] = [
@@ -26,6 +26,13 @@ const KEYS: [string, RegExp, string][] = [
 ];
 
 export function deskCommand(said: string): { desk: Desk; say: string } | null {
+  // "open Notepad and type hello", or "type hello into Notepad": the app first, then the words
+  const first = said.match(/^(?:please |can you |could you )?open (?:up )?(?:my |the )?([\w .'-]{2,40}?),? and (?:then )?type[\s:,]+(.{1,500})$/is);
+  const after = said.match(/^(?:please )?type[\s:,]+(.{1,500}) into (?:my |the )?([\w .'-]{2,40}?)[.!?]*$/is);
+  if (first || after) {
+    const [app, text] = first ? [first[1], first[2]] : [after![2], after![1]];
+    return { desk: { do: "type", app: app.trim(), text }, say: `Typed it in ${app.trim()}.` };
+  }
   const typed = said.match(/^(?:please )?type(?: this| out)?[\s:,]+(.{1,500})$/is); // typed only, never sent: no Enter
   if (typed) return { desk: { do: "type", text: typed[1] }, say: "Typed it." };
   const t = said.toLowerCase().replace(/[.!?,]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:please|can you|could you) /, "").replace(/ (?:please|for me)$/, "");

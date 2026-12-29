@@ -199,7 +199,7 @@ async function hub(req: Request, deps: Deps): Promise<Response> {
   try {
     const answer = files.length
       ? await seeFiles(deps.store, deps.sight, "hub", files.map((_, i) => String(i)), (i) => Promise.resolve(decode(files[+i])), text)
-      : (await think(deps.store, deps.chat, "hub", text)).answer;
+      : (await think(deps.store, deps.chat, "hub", text, new Date(), body.call === true)).answer;
     return reply({ answer });
   } catch (e) {
     console.error("hub:", (e as Error).message);
