@@ -93,6 +93,17 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
       const { data } = await must(db.from("jarvis_memory").insert({ fact: `${topic}: ${facts}` }).select("id").single());
       await must(db.from("jarvis_memory").delete().like("fact", topic + ": %").lt("id", data.id));
     },
+    plan: async () => (await must(db.from("hub_profile").select("data").eq("id", 1).single())).data.data?.plan ?? [],
+    addClip: async (clip) => {
+      // The plan shares a row with the hub's other answers, so only write if nobody changed it in between
+      const { data: row } = await must(db.from("hub_profile").select("data,updated_at").eq("id", 1).single());
+      const { data } = await must(db.from("hub_profile").update({ data: { ...row.data, plan: [...(row.data?.plan ?? []), clip] } }).eq("id", 1).eq("updated_at", row.updated_at).select("id"));
+      if (!data.length) throw new Error("The hub changed while saving. Try again.");
+    },
+    numbers: async () => {
+      const { data } = await must(db.from("content_stats").select("platform,day,followers,views,likes").order("day", { ascending: false }).limit(20));
+      return data.filter((r: { platform: string }, i: number) => data.findIndex((x: { platform: string }) => x.platform === r.platform) === i);
+    },
     memories: async () => (await must(db.from("jarvis_memory").select("fact").order("id"))).data.map((r: { fact: string }) => r.fact),
     // one conversation across Zara's devices: what was said on the Echo can be picked up on the phone
     recentTurns: async (device, everywhere) => {
