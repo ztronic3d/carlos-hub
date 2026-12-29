@@ -24,6 +24,9 @@ export interface Store {
   remember(fact: string): Promise<void>;
   aboutZara(topic: string, facts: string): Promise<void>; // replaces what was saved on that topic
   memories(): Promise<string[]>;
+  plan(): Promise<Clip[]>; // what Zara is filming and posting, from the hub's Content page
+  addClip(clip: Clip): Promise<void>;
+  numbers(): Promise<Numbers[]>; // the latest TikTok and Instagram numbers, one row per app
   recentTurns(device: string, everywhere?: boolean): Promise<Turn[]>;
   freeAnswersToday(): Promise<number>;
   saveTurn(turn: Turn): Promise<void>;
@@ -66,6 +69,8 @@ const NAMES_CLAUDE = /\b(claude|cloud|the team|my team|ai team)\b/i; // speech-t
 
 const WANTS_TASK = /\b(add|put|task|to-?do|list|remind|reminder|note|don't (?:let me )?forget)\b/i;
 
+export type Clip = { id: string; day: string; text: string; state: string };
+export type Numbers = { platform: string; day: string; followers: number | null; views: number | null; likes: number | null };
 export const day = (d: string) =>
   new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 export const needsZara = (t: Pick<Task, "status" | "assigned_to">) => t.status === "needs_approval" || (t.assigned_to === "Zara" && t.status !== "done");
@@ -161,6 +166,33 @@ export const MUSE_TOOLS: Tool[] = [...TOOLS, {
     return `Saved. Jarvis now knows this about ${a.topic}.`;
   },
 }];
+
+// The hub's Content page, for Muse only: the Echo and the free AI don't get these.
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+MUSE_TOOLS.push({
+  name: "content_page",
+  description: "Read Zara's Content page: what is planned to film or post, on which day, and the latest TikTok and Instagram numbers.",
+  schema: none,
+  run: async (s) => {
+    const now = today();
+    const plan = (await s.plan()).filter((c) => c.state !== "Posted" || c.day >= now).sort((a, b) => a.day.localeCompare(b.day));
+    const nums = await s.numbers(), n = (v: number | null) => v ?? "not known";
+    return [`Today is ${day(now)}.`, "Planned:", ...(plan.length ? plan.map((c) => `${c.day}: ${c.text} (${c.state})`) : ["Nothing."]), "Numbers:",
+      ...(nums.length ? nums.map((r) => `${r.platform} on ${r.day}: followers ${n(r.followers)}, views ${n(r.views)}, likes ${n(r.likes)}`) : ["None saved yet."])].join("\n");
+  },
+}, {
+  name: "plan_content",
+  description: "Add one video, photo or post to the plan on Zara's Content page. It only plans: nothing is posted.",
+  schema: { type: "object", properties: { text: { type: "string", description: "What to film or post" }, day: { type: "string", description: "The day, as YYYY-MM-DD" } }, required: ["text", "day"], additionalProperties: false },
+  run: async (s, a) => {
+    const d = new Date(a.day + "T12:00:00Z");
+    if (!/^\d{4}-\d\d-\d\d$/.test(a.day) || isNaN(+d) || d.toISOString().slice(0, 10) !== a.day) throw new Error("The day must be a real date written as YYYY-MM-DD.");
+    const text = a.text.slice(0, 200);
+    if ((await s.plan()).some((c) => c.day === a.day && c.text === text)) return "That is already on the plan.";
+    await s.addClip({ id: crypto.randomUUID(), day: a.day, text, state: "Need to film" });
+    return `Added to the Content page for ${day(a.day)}: ${text}`;
+  },
+});
 
 export async function runTool(store: Store, name: string, args: Record<string, unknown>, by: string, tools = TOOLS): Promise<string> {
   const tool = tools.find((t) => t.name === name);

@@ -18,6 +18,7 @@ import { morningCheckIn } from "./checkin.ts";
 import { type Deps, FULL_ANSWERS_A_DAY, handle } from "./app.ts";
 
 function fakeStore(tasks: Partial<Job>[] = [], usedToday = 0, paused = false) {
+  const clips: { id: string; day: string; text: string; state: string }[] = [];
   const added: NewTask[] = [], turns: Turn[] = [], facts: string[] = [], decided: unknown[] = [];
   const all = tasks.map((t, i) => ({ kind: "task", id: i + 2, title: "Job", status: "todo", assigned_to: "Claude", project: null, due: null, details: "", result: "", updated_at: "v1", ...t })) as Job[];
   const settings: Record<string, string> = {}, states: Record<string, State> = {}, handed: string[] = [], log: string[] = [];
@@ -49,6 +50,9 @@ function fakeStore(tasks: Partial<Job>[] = [], usedToday = 0, paused = false) {
     remember: (f) => { facts.push(f); return Promise.resolve(); },
     aboutZara: (t, x) => { facts.splice(0, facts.length, ...facts.filter((f) => !f.startsWith(t + ": ")), `${t}: ${x}`); return Promise.resolve(); },
     memories: () => Promise.resolve(facts),
+    plan: () => Promise.resolve(clips),
+    addClip: (c) => { clips.push(c); return Promise.resolve(); },
+    numbers: () => Promise.resolve([]),
     recentTurns: () => Promise.resolve(turns.slice(-4)),
     freeAnswersToday: () => Promise.resolve(usedToday),
     callsToday: () => Promise.resolve(turns.filter((t) => t.device === "ringing").length),
@@ -298,7 +302,7 @@ Deno.test("Muse's side works with the official MCP client", async () => {
   const server = Deno.serve({ port: 0, onListen() {} }, (req) => handle(req, d));
   const client = new Client({ name: "test", version: "1" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${server.addr.port}/functions/v1/jarvis/mcp`), { requestInit: { headers: { authorization: "Bearer " + KEY } } }));
-  assertEquals((await client.listTools()).tools.length, 8);
+  assertEquals((await client.listTools()).tools.length, 10);
   assertMatch(JSON.stringify(await client.callTool({ name: "whats_next", arguments: {} })), /OK the calendar/);
   await client.callTool({ name: "add_task", arguments: { text: "pack for Monday" } });
   assertEquals((await client.callTool({ name: "add_task", arguments: {} })).isError, true);
@@ -306,6 +310,9 @@ Deno.test("Muse's side works with the official MCP client", async () => {
   const about = async (topic: string, facts: string) => !(await client.callTool({ name: "update_about_zara", arguments: { topic, facts } })).isError;
   assertEquals([await about("Food", "Likes soup."), await about("Food", "Likes rice."), await about("Family", "A brother."), await about("Food", "x".repeat(801))], [true, true, false, false]);
   assertEquals(await f.store.memories(), ["Food: Likes rice."]);
+  const planned = async (text: string, day: string) => !(await client.callTool({ name: "plan_content", arguments: { text, day } })).isError;
+  assertEquals([await planned("Suit video", "2027-01-05"), await planned("Suit video", "2027-01-05"), await planned("Helmet", "2027-02-30"), await planned("Helmet", "soon")], [true, true, false, false]);
+  assertMatch(JSON.stringify(await client.callTool({ name: "content_page", arguments: {} })), /2027-01-05: Suit video \(Need to film\)/);
   await client.close(); await server.shutdown();
 });
 
