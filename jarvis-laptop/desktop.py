@@ -1,7 +1,7 @@
 """Presses keys and scrolls on this laptop for a few fixed commands. Nothing said is ever run as a program."""
 import ctypes, sys
 
-WIN, CTRL, ALT, SHIFT, TAB, ESC, D, M, T, W, C, V, F4, UP, DOWN = 0x5B, 0x11, 0x12, 0x10, 0x09, 0x1B, 0x44, 0x4D, 0x54, 0x57, 0x43, 0x56, 0x73, 0x26, 0x28
+WIN, CTRL, ALT, SHIFT, TAB, ESC, D, M, T, W, C, V, F4, F5, UP, DOWN = 0x5B, 0x11, 0x12, 0x10, 0x09, 0x1B, 0x44, 0x4D, 0x54, 0x57, 0x43, 0x56, 0x73, 0x74, 0x26, 0x28
 MUTE, VOLUME_DOWN, VOLUME_UP, NEXT, PREVIOUS, PLAY, SNAPSHOT = 0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB3, 0x2C
 KEYUP, UNICODE, WHEEL = 0x0002, 0x0004, 0x0800
 KEYS = {
@@ -9,7 +9,7 @@ KEYS = {
     "close_tab": [(CTRL, W)], "close_window": [(ALT, F4)], "new_tab": [(CTRL, T)], "switch_window": [(ALT, TAB)],
     "volume_up": [(VOLUME_UP,)] * 5, "volume_down": [(VOLUME_DOWN,)] * 5, "mute": [(MUTE,)],
     "play_pause": [(PLAY,)], "next_track": [(NEXT,)], "previous_track": [(PREVIOUS,)],
-    "screenshot": [(WIN, SNAPSHOT)], "copy": [(CTRL, C)], "paste": [(CTRL, V)],
+    "screenshot": [(WIN, SNAPSHOT)], "refresh": [(F5,)], "copy": [(CTRL, C)], "paste": [(CTRL, V)],
 }
 
 

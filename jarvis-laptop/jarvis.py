@@ -104,7 +104,7 @@ def sentences(text):
 DESK_SAID = {"minimize_all": "Showing your desktop.", "minimize": "Minimized.", "maximize": "Maximized.", "close_tab": "Closed the tab.",
              "close_window": "Closing it.", "new_tab": "New tab.", "switch_window": "Switched.", "scroll_down": "Going down.", "scroll_up": "Going up.",
              "volume_up": "Louder.", "volume_down": "Quieter.", "mute": "I pressed mute.", "next_track": "Next one.", "previous_track": "Going back.",
-             "lock": "Locking it.", "screenshot": "Screenshot saved in your Pictures.", "copy": "Copied.", "paste": "Pasted.", "type": "Typed it."}
+             "lock": "Locking it.", "screenshot": "Screenshot saved in your Pictures.", "copy": "Copied.", "refresh": "Refreshed.", "paste": "Pasted.", "type": "Typed it."}
 
 
 # The voices in Kokoro's pack, in the order "change your voice" goes through them
