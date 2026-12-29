@@ -21,7 +21,7 @@ import { textReminders } from "./timers.ts";
 import { echoSpeed, echoVoice } from "./voice.ts";
 import { type Fetched, seeFiles, type Sight } from "./sight.ts";
 import { LISTENERS, myTurn, readWoke, woke } from "./who.ts";
-import { FREE_USED_UP, type Chat, MUSE_TOOLS, runTool, type Store, think } from "./brain.ts";
+import { FREE_USED_UP, type Chat, MUSE_TOOLS, runTool, type Store, deskMode, ENDS_DESK, think } from "./brain.ts";
 import { ideaTalk } from "./idea.ts";
 
 export type Deps = {
@@ -250,6 +250,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (route === "hear") {
     if (!deps.hear) return json({ error: "No hearing connected" }, 409);
     const said = typeof body?.audio === "string" ? await deps.hear(body.audio) : "";
+    if (device === "echo" && !ENDS_DESK.test(said) && await deskMode(deps.store)) return json({ heard: "", quiet: true });
     return json(!heardWake || (await myTurn(deps.store, device, heardWake, said)) ? { heard: said } : { heard: "", quiet: true });
   }
 

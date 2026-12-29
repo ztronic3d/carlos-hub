@@ -8,6 +8,14 @@ export const echoVoice = async (store: Store) => (await store.setting("voice")) 
 const SPEED = 0.85, SLOWEST = 0.7, FASTEST = 1.15;
 export const echoSpeed = async (store: Store) => +((await store.setting("voice_speed")) ?? SPEED) || SPEED;
 
+// The laptop has its own voices (jarvis.py): the same phrases there change those
+export function laptopVoice(said: string): string | null {
+  const text = said.trim().replace(/[\s.!?]+$/, "").replace(/^(?:please |can you |could you )/i, "");
+  const named = text.match(/^(?:use|switch to|change to|change your voice to) (?:the )?(george|lewis|adam|michael|emma|isabella|bella|sarah)(?:'s)?(?: voice)?$/i)?.[1];
+  if (named) return named.toLowerCase();
+  return /^(?:(?:change|switch) (?:your |the )?voice|(?:try |use )?(?:another|a different|the next|next) voice|i (?:don'?t|do not) like (?:your|that|this) voice)$/i.test(text) ? "next" : null;
+}
+
 export async function voiceCommand(store: Store, said: string): Promise<string | null> {
   const text = said.trim().replace(/[\s.!?]+$/, "").replace(/^(?:please |can you |could you )/i, "");
   const pace = text.match(/^(?:(?:talk|speak) (?:a (?:bit|little) )?(?:(slower|more slowly)|(faster|quicker)|(normally|at (?:a )?normal speed))|(slow down|you(?:'re| are) (?:talking )?too fast)|(speed up|you(?:'re| are) (?:talking )?too slow))$/i);
