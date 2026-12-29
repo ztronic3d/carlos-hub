@@ -207,6 +207,8 @@ def switch(things, on, wanted):
             return "Xbox on."
         if thing:
             press(thing, "turn_on" if on else "turn_off")
+            if thing["entity_id"].split(".")[0] in ("switch", "light") and not became(thing, "on" if on else "off"):
+                return f"I told {name(thing)} to turn {'on' if on else 'off'}, but it hasn't. Check it."
             return f"{'TV' if wanted == 'tv' else name(thing)} {'on' if on else 'off'}."
         app = None
         if on:                               # "turn on Netflix"
@@ -218,6 +220,16 @@ def switch(things, on, wanted):
         return open_app(tv, app) if app else f"I don't have {wanted} in Home Assistant."
     except Problem as e:                     # one failing must not stop the others
         return str(e)
+
+
+def became(thing, state, tries=6):
+    """Did the plug or light really change? Looks for a few seconds, so Jarvis doesn't say so when it didn't."""
+    for _ in range(tries):
+        now = next((t["state"] for t in call("states") if t["entity_id"] == thing["entity_id"]), None)
+        if now == state:
+            return True
+        time.sleep(0.5)
+    return False
 
 
 def scene(things, command):
@@ -255,7 +267,16 @@ def status(thing, wanted):
 
 def do(command):
     """Do one room command from Jarvis's brain and give back what to say."""
-    what, wanted, things = command["do"], command["what"], call("states")
+    what, wanted = command["do"], command["what"]
+    if what == "all":                        # several commands said in one breath
+        answers = []
+        for one in command["each"]:
+            try:
+                answers.append(do(one))
+            except Problem as e:
+                answers.append(str(e))
+        return " ".join(answers)
+    things = call("states")
     if what in ("on", "off"):
         return " ".join(dict.fromkeys(switch(things, what == "on", w) for w in wanted))
     if what == "scene":

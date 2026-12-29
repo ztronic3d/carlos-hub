@@ -35,24 +35,25 @@ class Brain:
             return await reply.json()
 
     async def ask(self, text):
-        """What to say back. Always something."""
+        """What to say back, always something, and whether to keep listening for more."""
         try:
             reply = await self.post("ask", text=text)
         except aiohttp.ClientResponseError as e:
             LOG.warning("The brain answered %s", e.status)
-            return "Jarvis doesn't know this Home Assistant yet." if e.status == 401 else SORRY
+            return ("Jarvis doesn't know this Home Assistant yet." if e.status == 401 else SORRY), False
         except (aiohttp.ClientError, TimeoutError) as e:
             LOG.warning("Can't reach the brain: %s", type(e).__name__)
-            return "I can't reach the internet right now."
+            return "I can't reach the internet right now.", False
+        listen = bool(reply.get("listen"))
         if not reply.get("room"):
-            return reply.get("answer") or SORRY
+            return reply.get("answer") or SORRY, listen
         try:
-            return await self.hass.async_add_executor_job(room.do, reply["room"])
+            return await self.hass.async_add_executor_job(room.do, reply["room"]), listen
         except room.Problem as e:            # a plain sentence for Zara
-            return str(e)
+            return str(e), listen
         except Exception:
             LOG.exception("The room failed")
-            return "Something went wrong with the room."
+            return "Something went wrong with the room.", False
 
     async def speak_first(self):
         """Ask the brain now and then if there is something to say, and say it on the Echo. The brain keeps it quiet at night."""

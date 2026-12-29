@@ -10,6 +10,7 @@ import { hubNotes, plainTitle } from "./jobs.ts";
 import { checkInCommand } from "./checkin.ts";
 import { timerCommand } from "./timers.ts";
 import { voiceCommand } from "./voice.ts";
+import { type Desk, deskCommand } from "./desk.ts";
 import { GOODNIGHT, isGoodnight, newsCommand, sleep } from "./news.ts";
 import { WORLD_TOOLS, worldCommand } from "./world.ts";
 
@@ -51,9 +52,9 @@ export type Message = Record<string, unknown>;
 export type Reply = { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] };
 // "outside": this brain is Groq, which must not get the facts Zara asked Jarvis to remember. "privately" keeps one call on the backup brain.
 export type Chat = ((messages: Message[], tools: unknown[], privately?: boolean) => Promise<Reply>) & { outside?: boolean };
-export type Answer = { answer: string; used: "none" | "free"; open?: string; room?: Room };
+export type Answer = { answer: string; used: "none" | "free"; open?: string; room?: Room; desk?: Desk; listen?: boolean }; // listen: the Echo keeps listening for more
 // Something to do in Zara's room. The brain can't reach Home Assistant, so the laptop, or Home Assistant itself for the Echo, does it.
-export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status" | "show" | "game" | "games" | "scene"; what: string[]; steps?: number; off?: string[]; on?: string[]; say?: string }; // off, on and say belong to a scene
+export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status" | "show" | "game" | "games" | "scene" | "all"; what: string[]; each?: Room[]; steps?: number; off?: string[]; on?: string[]; say?: string }; // off, on and say belong to a scene
 
 export const DAILY_FREE_ANSWERS = 80;
 export const dailyAnswers = (chat: Chat | null) => chat?.outside ? 130 : DAILY_FREE_ANSWERS; // Groq has its own free allowance
@@ -217,7 +218,7 @@ export function roomCommand(said: string): Room | string | null {
 const clean = (said: string) => said.trim().replace(/^.*\bhey,? jarvis\b[\s,.!?]*(?=\w)/is, "").replace(/^(hey,? |ok,? |okay,? )?jarvis\b[\s,.!?]*/i, "").replace(/^(hey|hi|hello|yo|ok|okay|so)\b[\s,.!]*/i, "").replace(/^(please|can you|could you)\s+/i, "");
 const OPEN = /^open (?:up )?(?:my |the )?([\w .'-]{2,40}?)\W*$/i;
 const WAKE = /^wake up(?:,? (?:jarvis|buddy|sir))?[\s.!]*$/i;
-export const needsLaptop = (said: string) => WAKE.test(clean(said)) || OPEN.test(clean(said)) && !roomCommand(clean(said)); // apps and pages open there only
+export const needsLaptop = (said: string) => !!deskCommand(clean(said)) || WAKE.test(clean(said)) || OPEN.test(clean(said)) && !roomCommand(clean(said)); // apps and pages open there only
 
 // "Wake up": the TV and Xbox come on, the hub goes to Today, and the first time each day Jarvis says what is on it.
 async function wakeUp(store: Store, chat: Chat | null, device: string, now: Date): Promise<Answer> {
@@ -257,6 +258,11 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   const free = (answer: string, open?: string): Answer => ({ answer, used: "none", open });
   let m;
   if (!text) return free("Yes?"); // only the name: the laptop hears the question mark and keeps listening
+  const desk = deskCommand(text); // first, so that "type ..." is typed and not obeyed
+  if (desk) {
+    if (LAPTOPS.includes(device)) return { ...free("Update Jarvis on this laptop, and then I can do that."), desk: desk.desk };
+    return free("I can only do that when you say it to your laptop.");
+  }
   const checkIn = await checkInCommand(store, text, now, TEXTS.includes(device)); // before the room, because of "turn off my check-ins"
   if (checkIn) return free(checkIn);
   const speaking = await newsCommand(store, text); // also before the room: "turn off announcements"
@@ -288,9 +294,37 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   if ((m = text.match(/^remember(?: that)?[\s:,]+(.{5,})$/is))) { await store.remember(m[1].trim().slice(0, 500)); await store.saveSetting("private_talk", now.toISOString()); return free("I'll remember that."); }
   // ending a chat needs no AI. Fixed commands and waiting questions come first.
   if ((m = text.match(/^(never ?mind|that'?s all|that is all|(?:good ?)?bye|thanks|thank you)(?:,? jarvis)?[\s.!]*$/i))) return free(/^thank/i.test(m[1]) ? "You're welcome." : /bye/i.test(m[1]) ? "Bye, Zara." : "Okay.");
+  if (/^(?:which|what) (?:ai )?(?:model|brain) (?:are you|are you using|do you use)[\s?.!]*$/i.test(text)) return free(chat?.outside ? "Mostly Groq's GPT OSS 120B. Cloudflare's smaller one takes over if Groq is down, or if it's about your private facts." : "Cloudflare's free GPT OSS 20B.");
   if ((m = text.match(OPEN))) return free(`Opening ${m[1]}.`, m[1].toLowerCase());
   return null;
 }
+
+// "Turn off the lamp and pause the TV": several commands in one breath. Only split before a command word, and only when
+// every part is a room, hub page or reminder command, so "remind me to call mom and dad" stays whole.
+const SPLIT = /\s*(?:,? and then |,? then |,? and also |,? also |,? and |, )(?=(?:turn|switch|pause|resume|mute|unmute|open|show|scroll|go|set|remind|next)\b)/i;
+const REMINDING = /^(?:remind me|set (?:a|an|my) .*(?:timer|reminder))\b/i;
+export function stacked(said: string): string[] | null {
+  const parts = clean(said).replace(/[.!?]+$/, "").split(SPLIT).filter(Boolean);
+  if (parts.length < 2 || parts.length > 5 || /^type\b/i.test(parts[0])) return null;
+  return parts.every((p) => REMINDING.test(p) || hubPage(p) || typeof roomCommand(p) === "object" && roomCommand(p) !== null) ? parts : null;
+}
+async function fixedCommands(store: Store, chat: Chat | null, device: string, said: string, now: Date): Promise<Answer | null> {
+  const parts = IN_THE_ROOM.includes(device) ? stacked(said) : null;
+  if (!parts) return await fixedCommand(store, chat, device, said, now);
+  const done: Answer[] = [];
+  for (const part of parts) done.push((await fixedCommand(store, chat, device, part, now))!);
+  const rooms = done.flatMap((d) => d.room ? [d.room] : []);
+  const words = done.filter((d) => !d.room).map((d) => d.answer);
+  if (!rooms.length) return { answer: words.join(" "), used: "none" };
+  // the device says what the room did; anything else is said first, as a step of its own
+  const each: Room[] = [...words.map((say): Room => ({ do: "scene", what: [], say })), ...rooms];
+  return { answer: [...words, "Update Jarvis here, and then I can control your room."].join(" "), used: "none", room: each.length === 1 ? each[0] : { do: "all", what: [], each } };
+}
+
+// Whether the Echo should keep listening after this answer. Not after goodbyes, goodnight, or starting something that makes noise.
+const DONE_TALKING = /^\s*(?:stop|never ?mind|that'?s all|that is all|that'?s it|(?:good ?)?bye|good ?night|night night|thanks|thank you|no thanks|i'?m (?:good|done)|shut up|be quiet)(?:,? jarvis)?[\s.!]*$/i;
+const LOUD = (r?: Room): boolean => !!r && (["play", "app", "game"].includes(r.do) || !!r.each?.some(LOUD));
+const keepListening = (said: string, answer: Answer) => !DONE_TALKING.test(clean(said)) && !LOUD(answer.room) && answer.answer !== FREE_USED_UP;
 
 const RULES = `You are Jarvis, Zara's personal assistant. Zara uses they/them. Your answers are read aloud: use one to three short plain sentences, no lists, no markdown, no links. A story or a joke can be up to eight sentences.
 You have a dry, warm wit, like a very capable butler. Keep it light, and never let a joke get in the way of the answer.
@@ -307,13 +341,20 @@ Apps on Zara's laptop open when they say "open" and the app's name to the laptop
 export async function think(store: Store, chat: Chat | null, device: string, said: string, now = new Date()): Promise<Answer> {
   said = said.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').trim().slice(0, 4000); // phones type curly quotes
   if (!said) return { answer: "I didn't catch that.", used: "none" };
-  let result = await fixedCommand(store, chat, device, said, now);
+  const chatting = device === "echo" ? said.match(/^(?:turn (on|off) (?:chat|conversation|follow ?up)(?: mode)?|(start|stop) (?:chatting|listening after (?:you )?(?:answer|talk)))[\s.!]*$/i) : null;
+  if (chatting) {
+    const on = /^(on|start)$/i.test(chatting[1] ?? chatting[2]);
+    await store.saveSetting("follow_up", on ? "" : "off");
+    return { answer: on ? "Okay, I'll keep listening after I answer." : "Okay, say Hey Jarvis each time.", used: "none" };
+  }
+  let result = await fixedCommands(store, chat, device, said, now);
   if (result?.room && !IN_THE_ROOM.includes(device)) result = { answer: "I can only control your room from your laptop for now.", used: "none" };
   if (result?.open && !LAPTOPS.includes(device)) result = { answer: device === "echo" ? "From the Echo I can show your hub pages and control the TV. To open apps, ask your laptop." : "I can only open apps on your laptop.", used: "none" };
   if (!result && !chat) result = { answer: "My free AI isn't connected yet, so I can only handle tasks, ideas and what's next.", used: "none" };
   if (!result && (await store.freeAnswersToday()) >= dailyAnswers(chat)) result = { answer: FREE_USED_UP, used: "none" };
   if (!result) result = await askFreeAi(store, chat!, device, said, now);
-  await store.saveTurn({ device, said, answered: result.room ? "(done in the room)" : result.answer, used: result.used });
+  await store.saveTurn({ device, said, answered: result.room ? "(done in the room)" : result.desk ? "(done on the laptop)" : result.answer, used: result.used });
+  if (device === "echo") result.listen = keepListening(said, result) && (await store.setting("follow_up")) !== "off";
   return result;
 }
 

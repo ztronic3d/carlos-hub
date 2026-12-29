@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-import apps, room
+import apps, desktop, room
 
 HERE = Path(__file__).resolve().parent
 URL = os.environ.get("JARVIS_URL", "https://lzqwpqivyihldrikccyq.supabase.co/functions/v1/jarvis/ask")
@@ -101,6 +101,12 @@ def sentences(text):
     return [s for s in re.split(r"(?<=[.!?:;])\s+|\n+", text.strip()) if re.search(r"\w", s)]
 
 
+DESK_SAID = {"minimize_all": "Showing your desktop.", "minimize": "Minimized.", "maximize": "Maximized.", "close_tab": "Closed the tab.",
+             "close_window": "Closing it.", "new_tab": "New tab.", "switch_window": "Switched.", "scroll_down": "Going down.", "scroll_up": "Going up.",
+             "volume_up": "Louder.", "volume_down": "Quieter.", "mute": "I pressed mute.", "next_track": "Next one.", "previous_track": "Going back.",
+             "lock": "Locking it.", "screenshot": "Screenshot saved in your Pictures.", "copy": "Copied.", "paste": "Pasted.", "type": "Typed it."}
+
+
 def voice_worker():
     """Runs as its own program, because the voice and the "Hey Jarvis" listener each bring their own AI engine."""
     if sys.platform == "win32":              # Windows has its own old onnxruntime.dll; load the voice's one first
@@ -115,7 +121,7 @@ def voice_worker():
                                               tokens=str(folder / "tokens.txt"), data_dir=str(folder / "espeak-ng-data")),
         num_threads=min(4, os.cpu_count() or 2))))
     for line in sys.stdin:                   # one sentence in, one sound out; ends when Jarvis closes
-        audio = tts.generate(json.loads(line), sid=VOICE, speed=0.95)
+        audio = tts.generate(json.loads(line), sid=VOICE, speed=0.88)
         sound = wav(np.clip(np.array(audio.samples), -1, 1) * 32767, audio.sample_rate)
         print("SOUND " + base64.b64encode(sound).decode(), flush=True)
 
@@ -275,12 +281,19 @@ class Screen:
         elif what in ("tap", "test") or (what == "type" and body.get("text")):
             self.pressed.put((what, str(body.get("text", ""))[:2000]))
 
-    def play(self, sounds):
+    def interrupt(self):
+        self.show(hush=1)
+        self.show(hush=0)                    # so a window opened later isn't hushed
+        self.stopped = True
+
+    def play(self, sounds, cut_in=lambda: False):
         """Play sounds in the window, one after another, and wait for the end. False if nothing took them."""
         self.stopped = False
         self.spoken.clear()
         seconds = 0
         for sound in sounds:
+            if cut_in():
+                self.interrupt()
             if self.stopped or not self.pages:
                 break
             self.clip += 1
@@ -288,7 +301,11 @@ class Screen:
             seconds += len(sound) / 48000
             self.show(play=self.clip)
         self.show(play=0)                    # 0 means that was the last one
-        done = self.spoken.wait(seconds + 10)
+        end, done = time.monotonic() + seconds + 10, False
+        while not done and time.monotonic() < end:
+            if cut_in():
+                self.interrupt()
+            done = self.spoken.wait(0.05)
         self.clips.clear()
         return done
 
@@ -315,6 +332,8 @@ class Screen:
 
 
 class Jarvis:
+    cut_in, interrupted = staticmethod(lambda: False), False   # set by listen(): did Zara say "Hey Jarvis" over the answer?
+
     def __init__(self, key, screen):
         self.key, self.screen, self.voice = key, screen, Voice()   # starts now, so it is warm for the first answer
 
@@ -326,7 +345,7 @@ class Jarvis:
             if first is None:
                 return
             self.screen.show(state="speaking")
-            if not self.screen.play(s for part in ([first], pieces) for s in part):
+            if not self.screen.play((s for part in ([first], pieces) for s in part), self.cut_in):
                 log("The window did not finish playing the voice.")
         except Exception as e:               # no voice is not a reason to lose the answer
             log(f"The voice failed: {type(e).__name__}: {e}")
@@ -358,9 +377,17 @@ class Jarvis:
             except Exception as e:
                 log(f"The room failed: {type(e).__name__}: {e}")
                 answer = "Something went wrong with the room. The reason is in jarvis log."
+        if reply.get("desk"):
+            try:
+                if desktop.do(reply["desk"]):
+                    answer = DESK_SAID.get(reply["desk"]["do"], "Okay.")
+            except Exception as e:
+                log(f"A laptop command failed: {type(e).__name__}: {e}")
+                answer = "I couldn't do that. The reason is in jarvis log."
+        self.interrupted = False
         if answer:
             self.say(answer)
-        return answer.rstrip().endswith("?")
+        return self.interrupted or answer.rstrip().endswith("?")
 
     def pressed(self, what, text):
         """Something was typed or pressed. True if it means "listen to me now"."""
@@ -393,6 +420,17 @@ class Jarvis:
                     sound.get_nowait()
                 model.reset()
 
+            def cut_in():                        # "Hey Jarvis" while he is talking stops him
+                heard = False
+                while not sound.empty():
+                    heard = max(model.predict(sound.get_nowait()).values()) >= WAKE_SCORE or heard
+                if heard:
+                    model.reset()
+                    self.interrupted = True
+                return heard
+
+            self.cut_in = cut_in
+            model.reset()
             noise = 100.0
             self.screen.show(state="ready")
             while mic.active and not self.screen.muted:
@@ -422,6 +460,7 @@ class Jarvis:
                 self.listen()
             except Exception as e:               # microphone unplugged, laptop slept: try again
                 log(f"The microphone stopped: {type(e).__name__}: {e}")
+                self.cut_in = lambda: False
                 self.wait("nomic", lambda: False, 15)
             self.wait("muted", lambda: not self.screen.muted, None)
 

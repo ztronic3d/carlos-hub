@@ -18,7 +18,7 @@ import { bigThing, callZara, duringCall, mayCallNow } from "./calls.ts";
 import { morningCheckIn } from "./checkin.ts";
 import { news as speakFirst } from "./news.ts";
 import { textReminders } from "./timers.ts";
-import { echoVoice } from "./voice.ts";
+import { echoSpeed, echoVoice } from "./voice.ts";
 import { type Fetched, seeFiles, type Sight } from "./sight.ts";
 import { LISTENERS, myTurn, readWoke, woke } from "./who.ts";
 import { type Chat, MUSE_TOOLS, runTool, type Store, think } from "./brain.ts";
@@ -40,7 +40,7 @@ export type Deps = {
 };
 
 // Text to base64 sound. It costs about 1,400 of the 10,000 free units a day per 1,000 letters.
-export type Speak = (text: string, voice?: string) => Promise<string>;
+export type Speak = (text: string, voice?: string, speed?: number) => Promise<string>;
 export const FULL_ANSWERS_A_DAY = 5000; // letters read out in full. After that only the first sentence, so there is something left for hearing and answering
 
 export type Bot = {
@@ -250,7 +250,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     if (!text) return json({ error: "Nothing to say" }, 400);
     if (!deps.speak) return json({ error: "No voice connected" }, 409);
     const short = (await deps.store.spokenToday(device)) > FULL_ANSWERS_A_DAY;
-    const audio = await deps.speak(short ? text.match(/^.{15,200}?[.!?](?=\s|$)/s)?.[0] ?? text.slice(0, 200) : text, await echoVoice(deps.store));
+    const audio = await deps.speak(short ? text.match(/^.{15,200}?[.!?](?=\s|$)/s)?.[0] ?? text.slice(0, 200) : text, await echoVoice(deps.store), await echoSpeed(deps.store));
+    console.log(`Said ${text.length} letters as ${audio.startsWith("UklGR") ? "wav" : "mp3"}`);
     return json({ audio, type: audio.startsWith("UklGR") ? "wav" : "mp3" }); // "RIFF" in base64
   }
 
