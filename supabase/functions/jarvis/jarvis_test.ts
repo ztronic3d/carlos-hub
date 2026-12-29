@@ -1,5 +1,6 @@
 // Run: deno test -A supabase/functions/jarvis
 import { slower } from "./slow.ts";
+import { deskCommand } from "./desk.ts";
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
@@ -1102,4 +1103,10 @@ Deno.test("each AI call is counted with no words in it", async () => {
     assertEquals(seen.map((r) => r.slice(0, 3)), [["chat", "groq", false], ["chat", "cloudflare", true], ["hear", "cloudflare", true]]);
     assert(seen.every((r) => r.length === 4 && typeof r[3] === "number"));
   } finally { globalThis.fetch = real; }
+});
+
+Deno.test("opening a model in Cura is a laptop command", () => {
+  for (const [said, name] of Object.entries({ "Open the helmet file in Cura.": "helmet", "Can you open up my arc reactor in Cura so I can print it": "arc reactor", "load the left gauntlet STL": "left gauntlet" })) assertEquals(deskCommand(said)?.desk, { do: "cura", text: name }, said);
+  assertEquals(deskCommand("open Cura"), null);
+  assert(screenCommand("open helmet in cura", "laptop") && !screenCommand("open helmet in cura", "echo"));
 });

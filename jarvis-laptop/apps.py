@@ -1,5 +1,6 @@
 """Opens apps on this laptop: anything in its Start menu, and nothing else. What was said is only compared with the names there, never run."""
-import difflib, json, re, subprocess, sys
+import difflib, json, os, re, subprocess, sys, time
+from pathlib import Path
 
 NICKNAMES = {"vs code": "visual studio code", "files": "file explorer"}
 EXTRAS = {"uninstall", "uninstaller", "help", "readme", "documentation", "manual", "website"}     # an app's leftovers in the Start menu
@@ -61,3 +62,62 @@ def open_app(wanted):
         return f"Did you mean {', or '.join(names)}? Say open and its whole name."
     launch(found[0])
     return f"Opening {found[0]['Name']}."
+
+
+MODELS = {".stl", ".3mf", ".obj"}
+SKIP = {"appdata", "node_modules", "program files", "windows", "$recycle.bin"}
+
+
+def model_files(home, seconds=20):
+    """Every 3D model in Zara's own folders, newest first."""
+    found, end = [], time.monotonic() + seconds
+    for folder, inside, files in os.walk(home):
+        inside[:] = [d for d in inside if d.lower() not in SKIP and not d.startswith(".")]
+        found += [Path(folder) / f for f in files if Path(f).suffix.lower() in MODELS]
+        if time.monotonic() > end:
+            break
+    return sorted(found, key=lambda f: f.stat().st_mtime if f.exists() else 0, reverse=True)
+
+
+def find_models(files, wanted, home):
+    """The files it could be. A file's own name counts first, then the folders it is in."""
+    want = words(re.sub(r"\b(?:file|model|stl|3mf|obj|the|my)\b", " ", wanted.lower()))
+    if not want:
+        return []
+    named = lambda f: "".join(words(f.stem))
+    exact = [f for f in files if named(f) == "".join(want)]
+    in_name = [f for f in files if all(w in named(f) for w in want)]
+    in_path = [f for f in files if all(w in "".join(words(str(f.relative_to(home).with_suffix("")))) for w in want)]
+    found = exact or in_name or in_path
+    if not found:
+        close = difflib.get_close_matches("".join(want), [named(f) for f in files], n=3, cutoff=0.7)
+        found = [f for f in files if named(f) in close]
+    one_each = {}
+    for f in found:                          # the same name twice: the newest one
+        one_each.setdefault(f.name.lower(), f)
+    return list(one_each.values())
+
+
+def cura_program():
+    for root in ("ProgramFiles", "ProgramFiles(x86)", "LocalAppData"):
+        base = Path(os.environ.get(root) or "nowhere")
+        for folder in sorted(base.glob("*Cura*"), reverse=True) + sorted((base / "Programs").glob("*Cura*"), reverse=True):
+            for name in ("UltiMaker-Cura.exe", "Ultimaker-Cura.exe", "Cura.exe"):
+                if (folder / name).exists():
+                    return folder / name
+    return None
+
+
+def open_in_cura(wanted, home=None):
+    """Open one model in Cura and give back what to say. It never slices or prints."""
+    home = home or Path.home()
+    found = find_models(model_files(home), wanted, home)
+    if not found:
+        return f"I can't find a 3D model called {wanted} on this laptop."
+    if len(found) > 1:
+        return f"I found {len(found)}. The newest are {', and '.join(f.stem for f in found[:3])}. Which one? Say open, its whole name, in Cura."
+    program = cura_program()
+    if not program:
+        return "I found it, but I can't find Cura on this laptop."
+    subprocess.Popen([str(program), str(found[0])])
+    return f"Opening {found[0].stem} in Cura. Printing is up to you."

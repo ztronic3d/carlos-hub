@@ -40,3 +40,19 @@ class Apps(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_models_are_found_by_name_or_folder(tmp_path):
+    for path in ("Documents/Suit/helmet_front.stl", "Documents/Suit/helmet_back.stl", "Downloads/Arc Reactor.3mf", "AppData/x/helmet_secret.stl", "notes.txt"):
+        f = tmp_path / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x")
+    files = apps.model_files(tmp_path)
+    names = lambda wanted: sorted(f.name for f in apps.find_models(files, wanted, tmp_path))
+    assert len(files) == 3
+    assert names("arc reactor") == ["Arc Reactor.3mf"]
+    assert names("helmet front file") == ["helmet_front.stl"]
+    assert names("helmet") == ["helmet_back.stl", "helmet_front.stl"]
+    assert names("suit helmet front") == ["helmet_front.stl"]
+    assert names("banana") == []
+    assert apps.open_in_cura("banana", tmp_path).startswith("I can't find")

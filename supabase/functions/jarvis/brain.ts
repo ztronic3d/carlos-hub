@@ -556,7 +556,7 @@ Zara may want to talk over upgrades to you. Be honest: you run on a free AI; you
 function doCommand(device: string) {
   const pages = "show jarvis page | show today | show ai team | show projects | show content | show things to buy | show calendar | show school | show app ideas | show level and goals | next page | previous page | scroll down | scroll up | scroll to the top | scroll to the bottom | refresh the hub";
   const room = " | turn on NAME | turn off NAME | pause the tv | play the tv | mute the tv | tv volume up | tv volume down | open NAME on the tv | show yourself";
-  const laptop = " | open NAME (an app on the laptop) | minimize everything | minimize this window | maximize this window | close this tab | close this window | new tab | switch windows | volume up on my laptop | volume down on my laptop | pause the music | next song | take a screenshot | scroll down on my laptop | scroll up on my laptop | refresh this page on my laptop";
+  const laptop = " | open NAME (an app on the laptop) | open NAME in cura (a 3D model file) | minimize everything | minimize this window | maximize this window | close this tab | close this window | new tab | switch windows | volume up on my laptop | volume down on my laptop | pause the music | next song | take a screenshot | scroll down on my laptop | scroll up on my laptop | refresh this page on my laptop";
   return { type: "function", function: { name: "do_command", description: "Do one thing on a screen or in the room. The command must be one of: " + pages + (device === "hub" ? "" : room) + (LAPTOPS.includes(device) ? laptop : ""), parameters: { type: "object", properties: { command: { type: "string" } }, required: ["command"], additionalProperties: false } } };
 }
 

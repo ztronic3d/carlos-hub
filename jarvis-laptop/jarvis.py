@@ -406,6 +406,12 @@ class Jarvis:
                 answer = "Something went wrong with the room. The reason is in jarvis log."
         if (reply.get("desk") or {}).get("do") == "voice":
             answer = change_voice(reply["desk"].get("text"))
+        elif (reply.get("desk") or {}).get("do") == "cura":
+            try:
+                answer = apps.open_in_cura(reply["desk"].get("text", ""))
+            except Exception as e:
+                log(f"Opening a model failed: {type(e).__name__}: {e}")
+                answer = "I couldn't open that. The reason is in jarvis log."
         elif reply.get("desk"):
             try:
                 app = reply["desk"].get("app")
