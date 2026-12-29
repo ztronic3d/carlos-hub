@@ -1112,11 +1112,14 @@ Deno.test("opening a model in Cura is a laptop command", () => {
   assert(screenCommand("open helmet in cura", "laptop") && !screenCommand("open helmet in cura", "echo"));
 });
 
-Deno.test("a page asked for on the laptop comes up there, even when the TV already followed", async () => {
+Deno.test("pages go to the TV; the laptop only when asked, or when no TV answers", async () => {
   const f = fakeStore(), say = (t: string, d = "laptop") => think(f.store, null, d, t);
   const a = await say("show my projects");
-  assertEquals([a.answer, a.open, a.page, a.listen], ["Here's your projects.", "hub", "projects", true]);
-  assertEquals((await say("open my calendar")).page, "cal"); // no screen confirmed it: the laptop opens the hub
-  assertEquals((await say("show my projects on the TV")).open, undefined);
+  assertEquals([a.answer, a.open, a.page], ["Here's your projects.", undefined, undefined]);
+  const b = await say("show my projects on my laptop");
+  assertEquals([b.answer, b.open, b.page], ["Here's your projects.", "hub", "projects"]);
+  const c = await say("open my calendar"); // the fake TV never answers for the calendar
+  assertEquals([c.open, c.page], ["hub", "cal"]);
+  assert(c.answer.startsWith("Your TV's hub didn't answer"));
   assertEquals((await say("show my projects", "echo")).open, undefined);
 });

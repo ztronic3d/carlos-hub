@@ -181,10 +181,10 @@ async function hub(req: Request, deps: Deps): Promise<Response> {
       await deps.store.saveSetting("tv_seen", String(Number(body.did)));
       return reply({});
     }
-    const { page, at } = JSON.parse((await deps.store.setting("tv_page")) ?? "{}");
+    const { page, at, to } = JSON.parse((await deps.store.setting("tv_page")) ?? "{}");
     if (!page || Date.now() - at > 120_000) return reply({}); // long enough for the Xbox to wake and Edge to open
     if (!body.v) await deps.store.saveSetting("tv_seen", String(at)); // a copy of the hub from before it could say so
-    return reply({ page, at });
+    return reply({ page, at, to });
   }
   if (body?.idea) { // the App ideas page: its own talk, apart from the rest of Jarvis
     try { return reply(await ideaTalk(deps.store, deps.chat, body.idea.talk, !!body.idea.send)); } catch (e) {

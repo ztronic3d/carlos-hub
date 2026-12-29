@@ -1387,13 +1387,16 @@ setInterval(()=>{ if (!document.hidden) quietRefresh(); }, 6e4);   // every minu
 setInterval(()=>{ const el=document.getElementById("clock"); if (el) el.textContent=clockText(); core.once(); }, 15e3);
 async function refresh(){ try { await load(); render(); } catch(err) { app.innerHTML=`<div class="wrap"><h1>Could not load the hub</h1><p>${esc(err.message)}</p><p class="small">If you just signed up, check that your email is in the app_owners table.</p><button class="ghost" data-act="logout">Log out</button></div>`; } }
 /* Zara changes pages by voice ("show my projects"). Edge on the Xbox calls itself plain Windows, so every hub that is on a screen follows, unless Zara is typing in it. Jarvis only nudges; which page it is, the hub asks with Zara's own login. */
+// Chrome on a Windows computer is Zara's laptop. The Xbox runs Edge.
+const ON_LAPTOP=/Windows NT/.test(navigator.userAgent) && !/Edg\/|Xbox/.test(navigator.userAgent);
 let tv=null, tvAt=+sessionStorage.tvAt||0, tvBusy=false;
 async function tvPage(){
   if (tvBusy || document.hidden || (document.activeElement?.matches("input,textarea,select") && document.activeElement.value)) return; tvBusy=true;
   try {
     const {data:{session}} = await sb.auth.getSession(); if (!session) return;
     const say=async m=>{ const r=await fetch(C.supabaseUrl+"/functions/v1/jarvis/hub",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},body:JSON.stringify({tv:true,v:2,...m}),signal:AbortSignal.timeout(10000)}); return r.ok?r.json():{}; };
-    const {page,at}=await say(); if (!page || at<=tvAt) return; tvAt=at;
+    const {page,at,to:screen}=await say(); if (!page || at<=tvAt) return; tvAt=at;
+    if (screen && screen!=="all" && (screen==="laptop")!==ON_LAPTOP) return; // meant for the other screen
     const names=TABS.map(([k])=>k), i=names.indexOf(here()), to=page==="next"?names[(i+1)%names.length]:page==="back"?names[(i+names.length-1)%names.length]:page;
     if (names.includes(to)) go(to);
     else if (["down","up","top","bottom"].includes(page)) scrollTo({top:page==="top"?0:page==="bottom"?document.documentElement.scrollHeight:scrollY+innerHeight*.75*(page==="up"?-1:1),behavior:still()?"auto":"smooth"});
