@@ -21,7 +21,8 @@ import { textReminders } from "./timers.ts";
 import { echoSpeed, echoVoice } from "./voice.ts";
 import { type Fetched, seeFiles, type Sight } from "./sight.ts";
 import { LISTENERS, myTurn, readWoke, woke } from "./who.ts";
-import { type Chat, MUSE_TOOLS, runTool, type Store, think } from "./brain.ts";
+import { FREE_USED_UP, type Chat, MUSE_TOOLS, runTool, type Store, think } from "./brain.ts";
+import { ideaTalk } from "./idea.ts";
 
 export type Deps = {
   store: Store;
@@ -184,6 +185,13 @@ async function hub(req: Request, deps: Deps): Promise<Response> {
     if (!page || Date.now() - at > 120_000) return reply({}); // long enough for the Xbox to wake and Edge to open
     if (!body.v) await deps.store.saveSetting("tv_seen", String(at)); // a copy of the hub from before it could say so
     return reply({ page, at });
+  }
+  if (body?.idea) { // the App ideas page: its own talk, apart from the rest of Jarvis
+    try { return reply(await ideaTalk(deps.store, deps.chat, body.idea.talk, !!body.idea.send)); } catch (e) {
+      const why = (e as Error).message;
+      console.error("idea:", why);
+      return reply({ error: why === FREE_USED_UP ? why : "My free brain didn't answer. Try again in a minute." }, 503);
+    }
   }
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const files: string[] = Array.isArray(body?.files) ? body.files.filter((f: unknown) => typeof f === "string") : [];

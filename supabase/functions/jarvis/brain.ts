@@ -51,7 +51,7 @@ export interface Store {
 export type Message = Record<string, unknown>;
 export type Reply = { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] };
 // "outside": this brain is Groq, which must not get the facts Zara asked Jarvis to remember. "privately" keeps one call on the backup brain.
-export type Chat = ((messages: Message[], tools: unknown[], privately?: boolean) => Promise<Reply>) & { outside?: boolean };
+export type Chat = ((messages: Message[], tools: unknown[], privately?: boolean, long?: boolean) => Promise<Reply>) & { outside?: boolean };
 export type Answer = { answer: string; used: "none" | "free"; open?: string; room?: Room; desk?: Desk; listen?: boolean }; // listen: the Echo keeps listening for more
 // Something to do in Zara's room. The brain can't reach Home Assistant, so the laptop, or Home Assistant itself for the Echo, does it.
 export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status" | "show" | "game" | "games" | "scene" | "all"; what: string[]; each?: Room[]; steps?: number; off?: string[]; on?: string[]; say?: string }; // off, on and say belong to a scene

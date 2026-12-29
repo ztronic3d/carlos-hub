@@ -101,6 +101,7 @@ details>summary{cursor:pointer;color:var(--cy);min-height:32px;font-weight:500}d
 /* the team around the core */
 .nums{display:flex;gap:10px 34px;flex-wrap:wrap}.nums b{display:block;font-size:26px;font-weight:400;line-height:1.2;color:#F6FDFF}.nums .main b{font-size:52px;font-weight:300;line-height:1}
 .trend{position:relative;margin:16px 0 18px}.trend svg{display:block;width:100%;height:110px;overflow:visible}.trend path,.trend line{fill:none;vector-effect:non-scaling-stroke}.trend path{stroke:var(--cy);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.trend line{stroke:var(--rule)}.trend i{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--cy);box-shadow:0 0 0 2px var(--bg);transform:translate(-50%,-50%);pointer-events:none}.trend .small{display:flex;justify-content:space-between;margin-top:6px}
+.talk{display:grid;gap:10px;max-height:52vh;overflow:auto;margin-bottom:14px}.talk p{white-space:pre-line;overflow-wrap:anywhere;margin-right:36px}.talk p.mine{margin:0 0 0 36px;padding:8px 12px;background:var(--blush);color:var(--soft)}
 .post{padding:10px 0;border-bottom:1px solid var(--rule)}.post:last-child{border:0}.post .clamp{-webkit-line-clamp:1;overflow-wrap:anywhere}.post>span{color:var(--soft)}
 .top.bare{min-height:96px;margin-bottom:10px}
 .team{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:34px;align-items:stretch}.side{display:flex;flex-direction:column;gap:20px;justify-content:space-between}.side .emp{margin:auto 0}.hires h3{font-size:19px}
@@ -366,7 +367,7 @@ const core = (()=>{
 
 /* ---------------- views ---------------- */
 // The pages. "ok" (everything that needs Zara) opens from the Jarvis page, "proj" from Projects, "check" from You.
-const TABS = [["jarvis","Jarvis","Start here. What needs you right now"],["today","Today","Your top three, habits and a timer"],["ai","AI team","Watch them work and give them jobs"],["projects","Projects","Everything you're building"],["content","Content","Your TikTok and Instagram numbers"],["buy","To buy","Things worth getting, with prices"],["school","School","What's due, your classes and grades"],["apps","App ideas","Brain dump an idea, then hand it to a builder"],["cal","Calendar","Deadlines and steps you booked"],["you","You","Your level, goals and Stat Check"]];
+const TABS = [["jarvis","Jarvis","Start here. What needs you right now"],["today","Today","Your top three, habits and a timer"],["ai","AI team","Watch them work and give them jobs"],["projects","Projects","Everything you're building"],["content","Content","Your TikTok and Instagram numbers"],["buy","To buy","Things worth getting, with prices"],["school","School","What's due, your classes and grades"],["apps","App ideas","Talk an idea through, then send it to a builder"],["cal","Calendar","Deadlines and steps you booked"],["you","You","Your level, goals and Stat Check"]];
 const GUIDE = "https://claude.ai/artifact/Jf8gfSDVBoy9rWqNhgRKWm";   // private to Zara
 const here = () => ({ok:"jarvis",proj:"projects",check:"you"})[UI.tab]||UI.tab;   // which page name to light up
 const bare = s => String(s).replace(/^[^\p{L}\p{N}]+/u,"");      // saved answers start with an emoji: show them without
@@ -810,33 +811,65 @@ function ideas(M){
 }
 
 function linkCard(l){ return `<a class="linkcard" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${l.thumb?`<img src="${esc(safeUrl(l.thumb))}" alt="">`:""}<span><strong>${esc(l.title||new URL(safeUrl(l.url)==="#"?"https://link":l.url).hostname)}</strong><br><span class="small">${esc(l.site||"")}</span></span></a>`; }
-/* App ideas: ChatGPT does the grilling in its own app (free), so the hub only carries the words there and back. */
-const GRILL = `Help me turn an app idea into a build plan. Be blunt: tell me what is weak, unrealistic or already done well by another app.
-1. In a few lines, say what you think the app is and your biggest doubts.
-2. Then ask me questions ONE at a time and wait for each answer: who it is for, the one main thing it does, what goes in version one, what it saves and who signs in, and what could cost money. Push back on weak answers.
-3. Keep version one small and free to run.
-4. When I say "handoff", reply with only one code block I can paste into an AI app builder such as Freebuff. It must stand on its own and include: app name, what it does, who it is for, screens, version one features, what to leave out, data saved, look and style, a "done when" checklist, and "ask me before adding anything that costs money".
-
-My idea, brain dumped:
-`;
-const appName = a => (a.dump.trim()||a.handoff.trim()).split("\n")[0].slice(0,60);
+/* App ideas: the whole talk happens here with Jarvis's free brain. "Send it off" writes the prompt and opens Lovable with it filled in. */
+const BUILDER = p => "https://lovable.dev/#prompt="+encodeURIComponent(p);   // Lovable's own link format: it fills the box, Zara taps send there
+const SEND_OFF = /(?:^|[.!?,]\s*)(?:(?:ok|okay|alright|jarvis)[, ]+)*send (?:it|this|that)(?: (?:off|over))?(?: to (?:lovable|free ?buff|the builder))?[\s.!]*$/i;
+const appName = a => (a.talk?.[0]?.text||a.dump||a.handoff||"Idea").split("\n")[0].slice(0,60);
+const talkOf = () => P.appTalk||(P.appDump?.trim()?[{me:true,text:P.appDump}]:[]);   // an idea typed on the first version of this page
 function apps(){
-  const saved = P.apps||[];
-  return `${head("App ideas","Dump it, get grilled, hand it to a builder.")}
+  const talk=talkOf(), saved=P.apps||[], prompt=P.appPrompt||P.appHandoff||"";
+  return `${head("App ideas",`Tell me the idea and I'll poke holes in it. Then say "send it off".`)}
   <div class="stack" style="max-width:860px">
-    ${pan("1. Brain dump",`<label class="f">Everything in your head about the app, messy is fine. Your keyboard's mic works too.<textarea class="field" rows="7" data-p="appDump">${esc(P.appDump||"")}</textarea></label>
-      <a class="btn go" href="https://chatgpt.com/" target="_blank" rel="noopener" data-act="app-grill">Copy and open ChatGPT</a>`)}
-    ${pan("2. Get grilled in ChatGPT",`<p>Paste, send, and answer its questions. When you're happy, type <b>handoff</b> and copy the box it gives you.</p>`)}
-    ${pan("3. Hand it to the builder",`<label class="f">Paste the handoff here<textarea class="field" rows="7" data-p="appHandoff">${esc(P.appHandoff||"")}</textarea></label>
-      <div class="row"><a class="btn go" href="https://freebuff.com/" target="_blank" rel="noopener" data-act="app-build">Copy and open Freebuff</a><button class="btn" data-act="app-save">Save and start a new idea</button></div>`)}
+    <section class="pan">
+      ${talk.length?`<div class="talk" id="app-talk" aria-live="polite">${talk.map(l=>`<p class="${l.me?"mine":""}">${linkify(l.text)}</p>`).join("")}${J.appBusy?`<p class="small">${J.appBusy}</p>`:""}</div>`:""}
+      <form data-form="app"><textarea class="field" rows="${talk.length?3:7}" data-draft="app" aria-label="${talk.length?"Your answer":"Your app idea"}" placeholder="${J.appMic?"Listening…":talk.length?"Answer, or type send it off":"Brain dump the app idea, messy is fine"}">${esc(J.drafts.app||"")}</textarea>
+      <div class="row" style="margin-top:12px"><button class="btn go" ${J.appBusy?"disabled":""}>Send</button>${Mic?`<button type="button" class="btn" data-act="app-mic" aria-pressed="${!!J.appMic}">${J.appMic?"Done talking":"Speak"}</button>`:""}${talk.length?`<button type="button" class="btn" data-act="app-off" ${J.appBusy?"disabled":""}>Send it off</button><button type="button" class="link" data-act="app-save">New idea</button>`:""}</div></form>
+    </section>
+    ${prompt?pan("Ready for Lovable",`<p>Your idea opens there already typed in. Tap its send arrow.</p><div class="row" style="margin:12px 0"><a class="btn y" href="${esc(BUILDER(prompt))}" target="_blank" rel="noopener">Open in Lovable</a></div>${fold("appprompt","See what gets sent",`<p class="txt" style="white-space:pre-line;color:var(--soft)">${esc(prompt)}</p>`)}`,"gold"):""}
     ${saved.length?fold("apps",`Saved ideas (${saved.length})`,saved.map(a=>`<div class="li"><span>${esc(appName(a))}</span><span class="row" style="flex-wrap:nowrap"><button class="btn sm" data-act="app-open" data-id="${a.id}">Open</button><button class="btn sm" data-act="app-del" data-id="${a.id}">Delete</button></span></div>`).join(""),"pan"):""}
   </div>`;
 }
-// Move what's in the two boxes into the saved list, so opening or starting another never loses it
+// Move the talk on screen into the saved list, so opening or starting another never loses it
 function keepApp(){
-  const dump=P.appDump||"", handoff=P.appHandoff||"";
-  if (!dump.trim()&&!handoff.trim()) return false;
-  P.apps=[{id:uid(),dump,handoff},...(P.apps||[])]; P.appDump=P.appHandoff=""; return true;
+  const talk=talkOf(), prompt=P.appPrompt||P.appHandoff||"";
+  if (talk.length||prompt) P.apps=[{id:uid(),talk,prompt},...(P.apps||[])];
+  P.appTalk=[]; P.appPrompt=P.appDump=P.appHandoff=""; J.appRun=(J.appRun||0)+1; J.appBusy="";
+}
+const showApp = () => { saveP(); render(); const t=document.getElementById("app-talk"); if(t) t.scrollTop=t.scrollHeight; };
+async function askIdea(talk, send){
+  const {data:{session}} = await sb.auth.getSession(); if (!session) throw new Error("Log in again first.");
+  let r; try { r = await fetch(C.supabaseUrl+"/functions/v1/jarvis/hub",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},body:JSON.stringify({idea:{talk,send}}),signal:AbortSignal.timeout(90000)}); }
+  catch { throw new Error("I couldn't reach Jarvis. Check your internet and try again."); }
+  const j = await r.json().catch(()=>({})); if (!r.ok||!j.answer) throw new Error(j.error||"Jarvis didn't answer. Try again in a minute."); return j.answer;
+}
+// One turn of the talk. `tapped` means a real tap started it, which is the only time a browser lets the page open Lovable by itself.
+async function appTurn(said, {send=false, tapped=false, spoken=false}={}){
+  if (J.appBusy) return;
+  if (SEND_OFF.test(said)) { send=true; said=said.replace(SEND_OFF,"").trim(); }
+  const talk=talkOf().slice(); if (said) talk.push({me:true,text:said});
+  if (!talk.length) return toast("Tell me the idea first.",true);
+  if (!send && !said) return;
+  const tab=send&&tapped?window.open("","_blank"):null; if (tab) { tab.opener=null; tab.document.write("Writing your app plan. Lovable opens in a moment."); }
+  const run=J.appRun||0; P.appTalk=talk; P.appDump=""; if (said) P.appPrompt=P.appHandoff=""; J.drafts.app=""; J.appBusy=send?"Writing the plan…":"Thinking…"; showApp();
+  try {
+    const answer=await askIdea(talk,send); if (run!==(J.appRun||0)) return tab?.close();   // Zara moved to another idea meanwhile
+    J.appBusy="";
+    if (send) { P.appPrompt=answer; if (tab) tab.location.replace(BUILDER(answer)); else toast("Ready. Tap Open in Lovable."); }
+    else { P.appTalk=[...talk,{me:false,text:answer}]; if (spoken) say(answer); }
+  } catch(e) {
+    tab?.close(); if (run!==(J.appRun||0)) return; J.appBusy="";
+    if (!send) { P.appTalk=talk.slice(0,-1); J.drafts.app=said; }   // give Zara the words back to try again
+    toast(e.message,true);
+  }
+  if (UI.tab==="apps") showApp(); else saveP();
+}
+function appMic(){
+  if (J.appMic) return J.appMic.stop();
+  hush(); const m=new Mic(), start=(J.drafts.app||"").trim(); let heard=""; m.lang="en-US"; m.interimResults=true; m.continuous=true;
+  m.onresult=e=>{ heard=[...e.results].map(x=>x[0].transcript).join("").trim(); J.drafts.app=(start?start+" ":"")+heard; const b=app.querySelector('[data-draft="app"]'); if(b) b.value=J.drafts.app; if (e.results[e.results.length-1].isFinal&&SEND_OFF.test(heard)) m.stop(); };
+  m.onerror=e=>{ if(e.error!=="aborted"&&e.error!=="no-speech") toast(e.error==="not-allowed"?"Allow the microphone for this site, then try again.":"The microphone didn't work here. Use the mic on your keyboard.", true); };
+  m.onend=()=>{ J.appMic=null; if (UI.tab!=="apps") return; const tapped=m.tapped; if (heard) appTurn((J.drafts.app||"").trim(),{spoken:true,tapped}); else render(); };
+  J.appMic=m; try { m.start(); } catch { J.appMic=null; } render();
 }
 
 function briefOf(s){
@@ -1132,37 +1165,11 @@ document.addEventListener("click", async e=>{
   if (a==="give") return openTell({who:t.dataset.k||"",project:t.dataset.p||""});
   if (a==="emp") { J.emp=t.dataset.k; render(); if (innerWidth<=1000) app.querySelector(".emp").scrollIntoView({behavior:still()?"auto":"smooth",block:"nearest"}); return; }
   if (a==="connect") return connectTiktok(t);
-  if (a==="app-grill"||a==="app-build") {   // the link opens by itself; this only fills the clipboard
-    const g=a==="app-grill", text=(g?P.appDump:P.appHandoff)||"";
-    if (!text.trim()) { e.preventDefault(); return toast(g?"Type your idea first.":"Paste the handoff first.",true); }
-    try { await navigator.clipboard.writeText(g?GRILL+text:text); toast(g?"Copied. Paste it into ChatGPT.":"Copied. Paste it into Freebuff."); }
-    catch { toast("Could not copy. Select the text and copy it yourself.",true); }
-    return; }
-  if (a==="app-save") { if (!keepApp()) return toast("Nothing to save yet."); saveP(); toast("Saved. Ready for the next one."); return render(); }
-  if (a==="app-open") { const x=P.apps.find(x=>x.id===t.dataset.id); P.apps=P.apps.filter(y=>y!==x); keepApp(); P.appDump=x.dump; P.appHandoff=x.handoff; saveP(); render(); return scrollTo(0,0); }
-  if (a==="app-del") { if (!confirm("Delete this idea for good?")) return; P.apps=P.apps.filter(x=>x.id!==t.dataset.id); saveP(); return render(); }
-  if (a==="stats-now") return statsNow();
-  if (a==="school-now") return schoolNow();
-  if (a==="grades") { J.grades=!J.grades; return render(); }
-  if (a==="class-edit") { J.editClass=+t.dataset.id||null; render(); return app.querySelector(`[data-class="${J.editClass}-name"]`)?.focus(); }
-  if (a==="class-remove") { const c=D.school.classes.find(x=>x.id==t.dataset.id); if (!J.sureClass||J.sureClass!==c.id) { J.sureClass=c.id; t.textContent="Tap again to remove it"; return; }
-    const r=await sb.from("school_classes").delete().eq("id",c.id); if(r.error) return toast("Could not save: "+r.error.message,true); J.editClass=J.sureClass=null; toast("Class removed."); return refresh(); }
-  if (a==="bought"||a==="skip"||a==="rebuy") { const st={bought:"Bought",skip:"Skipped",rebuy:"To buy"}[a], r=await sb.from("items").update({status:st}).eq("id",t.dataset.id);
-    if (r.error) return toast("Could not save: "+r.error.message,true); toast(a==="rebuy"?"Back on the list.":a==="skip"?"Skipped. You can put it back below.":"Nice. Moved to bought."); return refresh(); }
-  if (a==="replay") return fly(passes().slice(-3));
-  if (a==="tell-close") return tellBox.close();
-  if (a==="menu") { if (navBox.open) return navBox.close(); paintMenu(); return navBox.showModal(); }
-  if (a==="pan") { J.pan=t.dataset.k; return render(); }
-  if (a==="show-all") { J.all=!J.all; return render(); }
-  if (a==="logout") { navBox.close(); await sb.auth.signOut(); return; }
-  if (a==="easy"||a==="calm"||a==="low") { UI[a]=!UI[a]; saveUI(); render(); paintMenu(); core.once(); return navBox.querySelector(`[data-act=${a}]`).focus(); }
-  if (a==="clip-del") { P.plan=P.plan.filter(c=>c.id!==t.dataset.id); saveP(); return render(); }
-  if (a==="habit-del") { P.habits=P.habits.filter(h=>h.id!==t.dataset.id); saveP(); return render(); }
-  if (a==="m-prev"||a==="m-next"||a==="m-today") { UI.month = a==="m-today"?0:UI.month+(a==="m-next"?1:-1); return render(); }
-  if (a==="timer") { if (timer.run) { clearInterval(timer.iv); timer.run=false; } else { timer.run=true; timer.iv=setInterval(()=>{ timer.left--; const c=document.getElementById("focus"); if(c) c.textContent=clockLeft(); if(timer.left<=0){ clearInterval(timer.iv); timer.run=false; timer.left=1500; toast("Focus round done! Take a break."); render(); } },1000); } return render(); }
-  if (a==="timer-reset"||a==="timer-10") { clearInterval(timer.iv); timer.run=false; timer.left=a==="timer-10"?600:1500; return render(); }
-  if (a==="book") { const f=P.fm; if(!f.text.trim()||!f.date) return toast("Add a step and a day first."); P.booked.push({...f}); P.fm={text:"",date:"",time:"",place:"",quest:""}; saveP(); toast("Locked in. It's on your calendar. +20 XP"); return render(); }
-  if (a==="dump-del") { P.dump.splice(+t.dataset.i,1); saveP(); return render(); }
+  if (a==="app-mic") { if (J.appMic) J.appMic.tapped=true; return appMic(); }
+  if (a==="app-off") { J.appMic?.abort(); return appTurn((J.drafts.app||"").trim(),{send:true,tapped:true}); }
+  if (a==="app-save") { J.appMic?.abort(); keepApp(); J.drafts.app=""; return showApp(); }
+  if (a==="app-open") { const x=P.apps.find(x=>x.id===t.dataset.id); P.apps=P.apps.filter(y=>y!==x); keepApp(); P.appTalk=x.talk||(x.dump?[{me:true,text:x.dump}]:[]); P.appPrompt=x.prompt||x.handoff||""; showApp(); return scrollTo(0,0); }
+  if (a==="app-del") { if (!confirm("Delete this idea for good?")) return; P.apps=P.apps.filter(x=>x.id!==t.dataset.id); return showApp(); }
   if (a==="dump-side") { const d=P.dump.splice(+t.dataset.i,1)[0]; P.side.unshift({id:uid(),name:d.text,notes:"",links:[],files:[],done:false,project:""}); saveP(); toast("Parked in side quests"); return render(); }
   if (a==="side-del") { P.side=P.side.filter(s=>s.id!==t.dataset.id); saveP(); return render(); }
   if (a==="side-copy") { const s=P.side.find(x=>x.id===t.dataset.id); try { await navigator.clipboard.writeText(briefOf(s)); toast("Brief copied. Paste it into "+(s.to||"Claude")+"."); } catch { toast("Could not copy. Select the text in the AI board task instead.", true); } return; }
@@ -1211,6 +1218,7 @@ document.addEventListener("change", async e=>{
 document.addEventListener("submit", async e=>{
   e.preventDefault(); const f=e.target, k=f.dataset.form;
   if (k==="login") return login(f);
+  if (k==="app") { J.appMic?.abort(); return appTurn((J.drafts.app||"").trim(),{tapped:true}); }
   if (k==="dump") { const v=f.t.value.trim(); if(!v) return; P.dump.unshift({text:v}); saveP(); return render(); }
   if (k==="clip") { const v=f.t.value.trim(); if(!v) return; (P.plan=P.plan||[]).push({id:uid(),day:f.day.value,text:v,state:CLIP[0]}); saveP(); return render(); }
   if (k==="habit") { const v=f.t.value.trim(); if(!v) return; P.habits.push({id:uid(),name:v}); saveP(); return render(); }
@@ -1230,6 +1238,10 @@ document.addEventListener("submit", async e=>{
     if(r.error) return toast("Could not save: "+r.error.message,true); f.reset(); return refresh(); }
   if (k==="tell") {
     const text=(J.drafts.tell||"").trim(), T=J.tell, job=isJob(T)||e.submitter?.name==="job", files=J.files; if(!text&&(job||!files.length)) return toast("Tell Jarvis something first.", true);
+    // "I've got an app idea, let me brain dump" goes to the App ideas page. Whatever came after it is the start of the dump.
+    const dumpAsk=!job&&!files.length&&/^(?:(?:hey|ok|okay|so)[, ]+)?(?:jarvis[, ]+)?i(?:'|\u2019| ha)?ve (?:got )?an (?:app idea|idea for an app)[,.! ]*(?:(?:and )?(?:let me |i want to |i wanna )brain ?dump(?: it)?[,.!: ]*)?/i.exec(text);
+    if (dumpAsk) { const rest=text.slice(dumpAsk[0].length).trim(), spoken=T.spoken; J.drafts.tell=""; tellBox.close(); if (talkOf().length||P.appPrompt) { keepApp(); saveP(); }
+      return go("apps",()=>{ if (rest) appTurn(rest,{spoken}); else if (spoken&&Mic) appMic(); else app.querySelector('[data-draft="app"]')?.focus(); }); }
     if (job&&files.length) return toast("The team can't get photos from here. Ask Jarvis about it first.", true);
     const aloud=!!J.mic||T.spoken; J.mic?.stop(); const q=!job&&!files.length&&quick(text);
     if (q) { delete J.drafts.tell; if (q.go) { tellBox.close(); if (q.slug) UI.proj=q.slug; return go(q.go); } T.note=q.say; paintTell(); return say(q.say); }

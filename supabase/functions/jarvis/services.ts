@@ -98,7 +98,7 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
     recentTurns: async (device, everywhere) => {
       const since = new Date(Date.now() - 10 * 60_000).toISOString(); // a conversation goes quiet after 10 minutes
       const turns = db.from("jarvis_turns").select("device,said,answered,used");
-      return ((await must(turns[everywhere ? "neq" : "eq"]("device", everywhere ? "muse" : device).gte("created_at", since).order("id", { ascending: false }).limit(4))).data as Turn[]).reverse();
+      return ((await must((everywhere ? turns.not("device", "in", "(muse,ideas)") : turns.eq("device", device)).gte("created_at", since).order("id", { ascending: false }).limit(4))).data as Turn[]).reverse();
     },
     freeAnswersToday: async () =>
       (await must(db.from("jarvis_turns").select("id", { count: "exact", head: true }).eq("used", "free").gte("created_at", midnight()))).count ?? 0,
@@ -136,10 +136,10 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
 
 // ---------- the main brain: Groq's free plan (gpt-oss-120b). Whatever goes wrong there, the backup answers ----------
 export function groqFirst(key: string, backup: Chat): Chat {
-  const groq: Chat = async (messages, tools) => {
+  const groq: Chat = async (messages, tools, _privately, long) => {
     const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST", signal: AbortSignal.timeout(12_000), headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: "openai/gpt-oss-120b", messages, max_completion_tokens: 1500, reasoning_effort: "medium", include_reasoning: false, ...(tools.length ? { tools } : {}) }),
+      method: "POST", signal: AbortSignal.timeout(long ? 30_000 : 12_000), headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: "openai/gpt-oss-120b", messages, max_completion_tokens: long ? 3500 : 1500, reasoning_effort: "medium", include_reasoning: false, ...(tools.length ? { tools } : {}) }),
     });
     if (!r.ok) throw new Error(`Groq answered ${r.status}`);
     const reply = (await r.json()).choices?.[0]?.message;
@@ -147,9 +147,9 @@ export function groqFirst(key: string, backup: Chat): Chat {
     console.log("Groq answered"); // so the logs show which brain it was, never what was said
     return reply;
   };
-  return Object.assign<Chat, { outside: boolean }>(async (messages, tools, privately) => {
-    if (privately) return await backup(messages, tools);
-    try { return await groq(messages, tools); } catch (e) { console.error("The backup brain answers:", (e as Error).message); return await backup(messages, tools); }
+  return Object.assign<Chat, { outside: boolean }>(async (messages, tools, privately, long) => {
+    if (privately) return await backup(messages, tools, privately, long);
+    try { return await groq(messages, tools, privately, long); } catch (e) { console.error("The backup brain answers:", (e as Error).message); return await backup(messages, tools, privately, long); }
   }, { outside: true });
 }
 
@@ -165,8 +165,8 @@ export function cloudflare(account: string, token: string) {
     return r;
   };
   const call = async (path: string, body: unknown) => await (await send(path, body)).json();
-  const chat: Chat = async (messages, tools) =>
-    (await call("/v1/chat/completions", { model: "@cf/openai/gpt-oss-20b", messages, max_tokens: 700, ...(tools.length ? { tools } : {}) })).choices[0].message;
+  const chat: Chat = async (messages, tools, _privately, long) =>
+    (await call("/v1/chat/completions", { model: "@cf/openai/gpt-oss-20b", messages, max_tokens: long ? 2000 : 700, ...(tools.length ? { tools } : {}) })).choices[0].message;
   const hear = async (audio: string) => String((await call("/run/@cf/openai/whisper-large-v3-turbo", { audio, language: "en" })).result?.text ?? "").trim();
   // Cloudflare switched off its cheap voice (MeloTTS) in November 2026. Aura has no speed setting, so it is slowed here.
   const voiced = async (text: string, voice: string, shape: Record<string, unknown>) =>
