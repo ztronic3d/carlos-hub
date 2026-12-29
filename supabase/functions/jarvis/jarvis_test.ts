@@ -315,10 +315,10 @@ Deno.test("Muse's side works with the official MCP client", async () => {
   assertEquals([await planned("Suit video", "2027-01-05"), await planned("Suit video", "2027-01-05"), await planned("Helmet", "2027-02-30"), await planned("Helmet", "soon")], [true, true, false, false]);
   assertMatch(JSON.stringify(await client.callTool({ name: "content_page", arguments: {} })), /2027-01-05: Suit video \(Need to film, post to: TikTok\)/);
   const call = async (name: string, args: Record<string, string>) => !(await client.callTool({ name, arguments: args })).isError;
-  const id = clips[0].id;
-  assertEquals([await call("change_content", { id, field: "state", value: "Filmed" }), await call("change_content", { id, field: "where", value: "YouTube" }), clips[0].state], [true, false, "Filmed"]);
+  const id = (await f.store.plan())[0].id;
+  assertEquals([await call("change_content", { id, field: "state", value: "Filmed" }), await call("change_content", { id, field: "where", value: "YouTube" }), (await f.store.plan())[0].state], [true, false, "Filmed"]);
   assertEquals([await call("log_numbers", { platform: "tiktok", field: "followers", value: "280" }), await call("log_numbers", { platform: "tiktok", field: "followers", value: "about 280" })], [true, false]);
-  assertEquals([await call("remove_content", { id }), await call("remove_content", { id }), clips.length], [true, false, 0]);
+  assertEquals([await call("remove_content", { id }), await call("remove_content", { id }), (await f.store.plan()).length], [true, false, 0]);
   await client.close(); await server.shutdown();
 });
 
