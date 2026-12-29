@@ -38,7 +38,7 @@ p{margin:0}
 .clock{font-size:30px;font-weight:300;line-height:1}
 .live{display:flex;gap:7px;align-items:center;justify-content:flex-end;font-size:14px;color:var(--muted);margin-top:5px}.live i{width:8px;height:8px;border-radius:50%;background:var(--coral)}.live.on i{background:var(--cy)}
 .bar7{display:flex;gap:2px}.bar7 button{border:0;background:none;color:var(--muted);padding:8px 10px;min-height:44px;border-bottom:2px solid transparent}.bar7 button:hover{color:#fff}.bar7 button[aria-current]{color:#fff;border-color:var(--cy)}
-@media (max-width:1240px){.bar7{display:none}}
+@media (max-width:1340px){.bar7{display:none}}
 .buy .li{padding-top:0;border:0}.buy .li>span:last-child{color:#F6FDFF;font-size:19px}.buy .why{margin:2px 0 8px;color:var(--soft)}a.btn{text-decoration:none;display:inline-flex;align-items:center}a.btn.go{color:#02202C}
 .grade{font-size:23px;font-weight:500;color:#F6FDFF}.steps3{margin:0 0 14px;padding-left:20px;color:var(--soft)}.steps3 li{padding:4px 0}
 .menu{width:50px;height:50px;border:1px solid var(--dim);border-radius:50%;background:rgba(4,20,32,.75);display:grid;place-items:center}
@@ -201,7 +201,7 @@ let P = DEFAULT_P();
 let profileOK = true;                       // false until the hub_profile table exists: then saves stay in this browser
 const UI = Object.assign({tab:"jarvis",proj:"",low:false,easy:false,calm:false,month:0,toast:"",toastErr:false}, JSON.parse(localStorage.getItem("zh-ui")||"{}"));
 UI.tab = sessionStorage.getItem("zh-tab") || "jarvis";      // a fresh visit starts at Jarvis; a reload stays where it was
-const PAGE_NAMES = ["jarvis","ok","today","ai","projects","content","buy","school","cal","you"];
+const PAGE_NAMES = ["jarvis","ok","today","ai","projects","content","buy","school","apps","cal","you"];
 const hashPage = () => PAGE_NAMES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "";   // each page has an address, like #today
 if (hashPage()) UI.tab = hashPage();
 // When Zara last had the Jarvis page open on this device, so it can mark what happened since
@@ -366,7 +366,7 @@ const core = (()=>{
 
 /* ---------------- views ---------------- */
 // The pages. "ok" (everything that needs Zara) opens from the Jarvis page, "proj" from Projects, "check" from You.
-const TABS = [["jarvis","Jarvis","Start here. What needs you right now"],["today","Today","Your top three, habits and a timer"],["ai","AI team","Watch them work and give them jobs"],["projects","Projects","Everything you're building"],["content","Content","Your TikTok and Instagram numbers"],["buy","To buy","Things worth getting, with prices"],["school","School","What's due, your classes and grades"],["cal","Calendar","Deadlines and steps you booked"],["you","You","Your level, goals and Stat Check"]];
+const TABS = [["jarvis","Jarvis","Start here. What needs you right now"],["today","Today","Your top three, habits and a timer"],["ai","AI team","Watch them work and give them jobs"],["projects","Projects","Everything you're building"],["content","Content","Your TikTok and Instagram numbers"],["buy","To buy","Things worth getting, with prices"],["school","School","What's due, your classes and grades"],["apps","App ideas","Brain dump an idea, then hand it to a builder"],["cal","Calendar","Deadlines and steps you booked"],["you","You","Your level, goals and Stat Check"]];
 const GUIDE = "https://claude.ai/artifact/Jf8gfSDVBoy9rWqNhgRKWm";   // private to Zara
 const here = () => ({ok:"jarvis",proj:"projects",check:"you"})[UI.tab]||UI.tab;   // which page name to light up
 const bare = s => String(s).replace(/^[^\p{L}\p{N}]+/u,"");      // saved answers start with an emoji: show them without
@@ -810,6 +810,35 @@ function ideas(M){
 }
 
 function linkCard(l){ return `<a class="linkcard" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${l.thumb?`<img src="${esc(safeUrl(l.thumb))}" alt="">`:""}<span><strong>${esc(l.title||new URL(safeUrl(l.url)==="#"?"https://link":l.url).hostname)}</strong><br><span class="small">${esc(l.site||"")}</span></span></a>`; }
+/* App ideas: ChatGPT does the grilling in its own app (free), so the hub only carries the words there and back. */
+const GRILL = `Help me turn an app idea into a build plan. Be blunt: tell me what is weak, unrealistic or already done well by another app.
+1. In a few lines, say what you think the app is and your biggest doubts.
+2. Then ask me questions ONE at a time and wait for each answer: who it is for, the one main thing it does, what goes in version one, what it saves and who signs in, and what could cost money. Push back on weak answers.
+3. Keep version one small and free to run.
+4. When I say "handoff", reply with only one code block I can paste into an AI app builder such as Freebuff. It must stand on its own and include: app name, what it does, who it is for, screens, version one features, what to leave out, data saved, look and style, a "done when" checklist, and "ask me before adding anything that costs money".
+
+My idea, brain dumped:
+`;
+const appName = a => (a.dump.trim()||a.handoff.trim()).split("\n")[0].slice(0,60);
+function apps(){
+  const saved = P.apps||[];
+  return `${head("App ideas","Dump it, get grilled, hand it to a builder.")}
+  <div class="stack" style="max-width:860px">
+    ${pan("1. Brain dump",`<label class="f">Everything in your head about the app, messy is fine. Your keyboard's mic works too.<textarea class="field" rows="7" data-p="appDump">${esc(P.appDump||"")}</textarea></label>
+      <a class="btn go" href="https://chatgpt.com/" target="_blank" rel="noopener" data-act="app-grill">Copy and open ChatGPT</a>`)}
+    ${pan("2. Get grilled in ChatGPT",`<p>Paste, send, and answer its questions. When you're happy, type <b>handoff</b> and copy the box it gives you.</p>`)}
+    ${pan("3. Hand it to the builder",`<label class="f">Paste the handoff here<textarea class="field" rows="7" data-p="appHandoff">${esc(P.appHandoff||"")}</textarea></label>
+      <div class="row"><a class="btn go" href="https://freebuff.com/" target="_blank" rel="noopener" data-act="app-build">Copy and open Freebuff</a><button class="btn" data-act="app-save">Save and start a new idea</button></div>`)}
+    ${saved.length?fold("apps",`Saved ideas (${saved.length})`,saved.map(a=>`<div class="li"><span>${esc(appName(a))}</span><span class="row" style="flex-wrap:nowrap"><button class="btn sm" data-act="app-open" data-id="${a.id}">Open</button><button class="btn sm" data-act="app-del" data-id="${a.id}">Delete</button></span></div>`).join(""),"pan"):""}
+  </div>`;
+}
+// Move what's in the two boxes into the saved list, so opening or starting another never loses it
+function keepApp(){
+  const dump=P.appDump||"", handoff=P.appHandoff||"";
+  if (!dump.trim()&&!handoff.trim()) return false;
+  P.apps=[{id:uid(),dump,handoff},...(P.apps||[])]; P.appDump=P.appHandoff=""; return true;
+}
+
 function briefOf(s){
   const hq=(D.projects.find(p=>p.slug===s.project)||{}).name;
   return [`Side quest from Zara's Hub: ${s.name}`, hq?`HQ: ${hq}`:"", s.notes?`Notes from Zara:\n${s.notes}`:"",
@@ -863,7 +892,7 @@ function check(M){
 
 function render(){
   document.body.classList.toggle("easy", !!UI.easy); document.body.classList.toggle("calm", !!UI.calm);
-  const M = model(), v = {jarvis,ok:okPage,today,projects,proj:hq,content,buy,school,cal,ai,you,check}[UI.tab] || jarvis;
+  const M = model(), v = {jarvis,ok:okPage,today,projects,proj:hq,content,buy,school,apps,cal,ai,you,check}[UI.tab] || jarvis;
   const ae = document.activeElement; const key = app.contains(ae) && ae.dataset && Object.keys(ae.dataset).length ? JSON.stringify(ae.dataset) : null;
   app.innerHTML = shell(M, v(M)); paintToast(); core.set(pieces(M)); teamMoves(J.enter);
   if (UI.tab==="jarvis" && !document.hidden) localStorage.setItem("zh-seen", new Date().toISOString());
@@ -1103,6 +1132,15 @@ document.addEventListener("click", async e=>{
   if (a==="give") return openTell({who:t.dataset.k||"",project:t.dataset.p||""});
   if (a==="emp") { J.emp=t.dataset.k; render(); if (innerWidth<=1000) app.querySelector(".emp").scrollIntoView({behavior:still()?"auto":"smooth",block:"nearest"}); return; }
   if (a==="connect") return connectTiktok(t);
+  if (a==="app-grill"||a==="app-build") {   // the link opens by itself; this only fills the clipboard
+    const g=a==="app-grill", text=(g?P.appDump:P.appHandoff)||"";
+    if (!text.trim()) { e.preventDefault(); return toast(g?"Type your idea first.":"Paste the handoff first.",true); }
+    try { await navigator.clipboard.writeText(g?GRILL+text:text); toast(g?"Copied. Paste it into ChatGPT.":"Copied. Paste it into Freebuff."); }
+    catch { toast("Could not copy. Select the text and copy it yourself.",true); }
+    return; }
+  if (a==="app-save") { if (!keepApp()) return toast("Nothing to save yet."); saveP(); toast("Saved. Ready for the next one."); return render(); }
+  if (a==="app-open") { const x=P.apps.find(x=>x.id===t.dataset.id); P.apps=P.apps.filter(y=>y!==x); keepApp(); P.appDump=x.dump; P.appHandoff=x.handoff; saveP(); render(); return scrollTo(0,0); }
+  if (a==="app-del") { if (!confirm("Delete this idea for good?")) return; P.apps=P.apps.filter(x=>x.id!==t.dataset.id); saveP(); return render(); }
   if (a==="stats-now") return statsNow();
   if (a==="school-now") return schoolNow();
   if (a==="grades") { J.grades=!J.grades; return render(); }
