@@ -127,7 +127,7 @@ Deno.test("the Echo can use the room, and has its own voice with a daily limit",
   const call = async (route: string, body: unknown) => await (await handle(post(route, body), d)).json();
   assertEquals((await call("ask", { text: "pause the TV" })).room, { do: "pause", what: ["tv"] });
   const page = await call("ask", { text: "open my hub" });
-  assertEquals([page.open, page.answer], [undefined, "I can only open pages on your laptop."]);
+  assertEquals([page.open, page.answer], [undefined, "From the Echo I can show your hub pages and control the TV. To open apps, ask your laptop."]);
   assertEquals(await call("say", { text: "Paused." }), { audio: "SUQz", type: "mp3" });
   f.turns.push({ device: "echo", said: "x", answered: "y".repeat(FULL_ANSWERS_A_DAY), used: "free" });
   await call("say", { text: "Two jobs need you today. The first is the poster." }); // a busy day: short, but never silent
@@ -937,4 +937,10 @@ Deno.test("ending a chat needs no AI", async () => {
   const { store } = fakeStore();
   assertEquals((await think(store, null, "echo", "Never mind.")).answer, "Okay.");
   assertEquals((await think(store, null, "imessage", "bye Jarvis")).answer, "Bye, Zara.");
+});
+
+Deno.test("the Echo can open hub pages by name", () => {
+  for (const [said, page] of [["Open today.", "today"], ["Open AI team.", "ai"], ["Open today on MyHub.", "today"], ["Show my projects. Show my projects.", "projects"]]) assertEquals(hubPage(said, true)?.page, page, said);
+  assertEquals(hubPage("open calendar"), null); // on the laptop that is the app
+  assertEquals(hubPage("open Spotify", true), null);
 });

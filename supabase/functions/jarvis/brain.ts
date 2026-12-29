@@ -235,15 +235,17 @@ async function wakeUp(store: Store, chat: Chat | null, device: string, now: Date
 // "Show my projects", "switch to the content tab", "next page": the pages of the hub that is open on the TV, by the names in index.html.
 const PAGES: [RegExp, string, string][] = [[/^(?:jarvis|home|main)$/, "jarvis", "your main page"], [/^today$/, "today", "Today"], [/^(?:ai )?team$/, "ai", "your AI team"], [/^projects?$/, "projects", "your projects"],
   [/^content(?: stats)?$/, "content", "Content"], [/^(?:things )?to buy$/, "buy", "your things to buy"], [/^calendar$/, "cal", "your calendar"], [/^(?:school(?: ?work)?|classes)$/, "school", "your school page"], [/^(?:you|me|level|goals)$/, "you", "your level and goals"]];
-export function hubPage(said: string): { page: string; say: string } | null {
+// "screenless" is the Echo: it has no apps of its own, so "open today" can only mean the hub
+export function hubPage(said: string, screenless = false): { page: string; say: string } | null {
   const t = said.toLowerCase().replace(/[.!?,]+/g, " ").replace(/\bt\s?v\b/g, "tv").replace(/\s+/g, " ").trim().replace(/ (?:please|now)$/, "")
+    .replace(/^(.+?)(?: \1)+$/, "$1").replace(/\bmyhub\b/g, "my hub") // the Echo sometimes hears a command twice
     .replace(/^(?:(?:they're|there|their|they|so|sure|sho|shall|shown|showed|showing) )?(?=my \S+(?: \S+)?$)/, "show "), end = "(?: (?:on|in|of) (?:my |the )?hub)?(?: on (?:my |the )?tv)?$";
   let m;
   if ((m = t.match(new RegExp("^(?:(?:keep )?scroll(?:ing)?|page|go(?: back)?|move)(?: back)?(?: all the way)?(?: to the)? (down|up|top|bottom)(?: (?:a (?:bit|little)|more|again|of the page))*" + end)))) return { page: m[1], say: ["up", "top"].includes(m[1]) ? "Going up." : "Going down." };
   if (/^(?:keep scrolling|scroll(?: more)?)$/.test(t)) return { page: "down", say: "Going down." };
   if ((m = t.match(new RegExp("^(?:(?:go|switch) to |show(?: me)? )?(?:the )?(next|previous|last) (?:page|tab)" + end)))) return m[1] === "next" ? { page: "next", say: "Next page." } : { page: "back", say: "The page before." };
   if (!(m = t.match(new RegExp("^(show(?: me)?|(?:go|switch|change) to|switch(?: tabs?| pages?) to|pull up|bring up|open)(?: up)? (?:my |the )?(.{2,20}?)( page| tab)?(" + end.slice(0, -1) + ")$")))) return null;
-  if (/^open/.test(m[1]) && !m[3] && !m[4]) return null; // "open calendar" is the one on the laptop
+  if (/^open/.test(m[1]) && !m[3] && !m[4] && !screenless) return null; // "open calendar" is the one on the laptop
   const found = PAGES.find(([name]) => name.test(m![2]));
   if (!found || (/^(?:jarvis|home|main|you|me|level|goals)$/.test(m[2]) && !m[3])) return null; // "show me Jarvis" also turns on the Xbox
   return { page: found[1], say: `Here's ${found[2]}.` };
@@ -265,7 +267,7 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
     return IN_THE_ROOM.includes(device) ? { ...free("Goodnight, Zara."), room: GOODNIGHT } : free("Goodnight, Zara. I can only switch your room when you say it to the Echo or your laptop.");
   }
   if (IN_THE_ROOM.includes(device) && WAKE.test(text)) return await wakeUp(store, chat, device, now);
-  const page = IN_THE_ROOM.includes(device) ? hubPage(text) : null; // before the room, because of "open my projects on the TV"
+  const page = IN_THE_ROOM.includes(device) ? hubPage(text, device === "echo") : null; // before the room, because of "open my projects on the TV"
   if (page) return free((await store.showPage(page.page)) ? page.say : "The hub on your TV didn't answer. Reload it there, or say \"show yourself\" if the TV is off.");
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
   if (typeof room === "string") return free(room);
@@ -304,7 +306,7 @@ export async function think(store: Store, chat: Chat | null, device: string, sai
   if (!said) return { answer: "I didn't catch that.", used: "none" };
   let result = await fixedCommand(store, chat, device, said, now);
   if (result?.room && !IN_THE_ROOM.includes(device)) result = { answer: "I can only control your room from your laptop for now.", used: "none" };
-  if (result?.open && !LAPTOPS.includes(device)) result = { answer: "I can only open pages on your laptop.", used: "none" };
+  if (result?.open && !LAPTOPS.includes(device)) result = { answer: device === "echo" ? "From the Echo I can show your hub pages and control the TV. To open apps, ask your laptop." : "I can only open apps on your laptop.", used: "none" };
   if (!result && !chat) result = { answer: "My free AI isn't connected yet, so I can only handle tasks, ideas and what's next.", used: "none" };
   if (!result && (await store.freeAnswersToday()) >= dailyAnswers(chat)) result = { answer: FREE_USED_UP, used: "none" };
   if (!result) result = await askFreeAi(store, chat!, device, said, now);
