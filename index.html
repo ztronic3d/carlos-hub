@@ -510,6 +510,13 @@ function since(rows, k){
   const from=have.filter(r=>days(now.day)-days(r.day)>=7).at(-1)||have[0], n=now[k]-from[k], d=days(now.day)-days(from.day);
   return `${n>0?"up "+big(n):n<0?"down "+big(-n):"no change"} in ${plural(d,"day","days")}`;
 }
+// Change since the previous saved day (usually yesterday).
+function sincePrev(rows, k){
+  const have=rows.filter(r=>r[k]!=null), now=have.at(-1), prev=have.at(-2); if (!now||!prev) return "";
+  const n=now[k]-prev[k], d=days(now.day)-days(prev.day); if (d<1) return "";
+  const whenTxt=d===1?"since yesterday":"since "+short(prev.day);
+  return `${n>0?"up "+big(n):n<0?"down "+big(-n):"no change"} ${whenTxt}`;
+}
 const METRICS = {followers:"Followers",views:"Views",likes:"Likes"};
 function trend(rows, name, k){
   const have=rows.filter(r=>r[k]!=null), last=have.at(-1), label=METRICS[k]; if (!last) return `<p class="small" style="margin:14px 0">No ${label.toLowerCase()} saved yet.</p>`;
@@ -520,32 +527,69 @@ function trend(rows, name, k){
 }
 function account([id,name]){
   const acc=D.content.accounts.find(a=>a.platform===id), rows=D.content.stats.filter(s=>s.platform===id), now=rows.at(-1), on=!!acc?.synced_at;
-  const stat = (k,l,x="") => `<div class="${x}"><span class="small">${l}</span><b>${big(now[k])}</b><span class="small">${since(rows,k)}</span></div>`;
+  const stat = (k,l,x="") => `<div class="${x}"><span class="small">${l}</span><b>${big(now[k])}</b><span class="small">${[sincePrev(rows,k),since(rows,k)].filter(Boolean).join(" · ")}</span></div>`;
   return pan(`<span>${name}</span><span class="small">${acc?.username?"@"+esc(acc.username):""}</span>`,`${acc?.problem?`<p class="bad" style="margin-bottom:12px">${esc(acc.problem)}</p>`:""}
     ${now?`<div class="nums">${stat("followers","Followers","main")}</div>${trend(rows,name,graph().metric)}<div class="nums">${stat("views","Views")}${stat("likes","Likes")}${stat("posts","Posts")}</div>`:"<p>No numbers yet.</p>"}
     ${(!on||acc.problem)&&id==="tiktok"?`<button class="btn" data-act="connect" style="margin-top:14px">Connect TikTok</button>`:""}
     ${on?"":fold("type-"+id,"Type the numbers in",`<form data-form="stats" data-app="${id}" style="margin-top:10px"><div class="row" style="align-items:flex-end">${[["followers","Followers"],["views","Views, all posts"],["likes","Likes, all posts"]].map(([k,l])=>`<label class="f" style="flex:1 1 110px">${l}<input class="field" name="${k}" type="number" min="0" step="1" inputmode="numeric" data-type="${id}-${k}"></label>`).join("")}</div><button class="btn">Save today's numbers</button></form>`,"sci")}`,acc?.problem?"stuck":"");
 }
 const graph = () => ({metric:METRICS[P.graph?.metric]?P.graph.metric:"followers", platform:P.graph?.platform||"both"});
-const postLine = p => `<div class="post"><div>${/^https:\/\//.test(p.url)?`<a class="clamp" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title||"No caption")}</a>`:`<span class="clamp">${esc(p.title||"No caption")}</span>`}<span class="small">${APPS.find(a=>a[0]===p.platform)[1]}${p.posted_at?", "+dayOf(p.posted_at):""}</span></div>
-  <span>${[["views","view"],["likes","like"],["comments","comment"],["shares","share"],["saves","save"]].filter(([k])=>p[k]!=null).map(([k,w])=>`${big(p[k])} ${p[k]===1?w:w+"s"}`).join(", ")}</span></div>`;
+const engaged = p => { const parts=["likes","comments","shares","saves"].filter(k=>p[k]!=null); return p.views&&parts.length?parts.reduce((a,k)=>a+p[k],0)/p.views*100:null; };
+const pct = n => (n<10?n.toFixed(1):Math.round(n))+"%";
+const postLine = (p,win=false) => `<div class="post"><div>${/^https:\/\//.test(p.url)?`<a class="clamp" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title||"No caption")}</a>`:`<span class="clamp">${esc(p.title||"No caption")}</span>`}<span class="small">${win?"Winner · ":""}${APPS.find(a=>a[0]===p.platform)[1]}${p.posted_at?", "+dayOf(p.posted_at):""}</span></div>
+  <span>${[["views","view"],["likes","like"],["comments","comment"],["shares","share"],["saves","save"]].filter(([k])=>p[k]!=null).map(([k,w])=>`${big(p[k])} ${p[k]===1?w:w+"s"}`).join(", ")}${engaged(p)!=null?`, ${pct(engaged(p))} engaged`:""}</span></div>`;
+// Recommendations from real saved numbers only. Thin history says so plainly; nothing is invented.
+function recommendations(){
+  const stats=D.content.stats||[], posts=D.content.posts||[], viewed=posts.filter(p=>p.views!=null).sort((a,b)=>b.views-a.views);
+  const daysSaved=[...new Set(stats.map(r=>r.day))].sort(), lines=[];
+  if (daysSaved.length<2||!posts.length) lines.push(`History starts ${daysSaved.length?short(daysSaved[0]):"today"} and is still too thin for strong calls. Connect TikTok and Instagram so every post pulls in, and keep the hourly numbers logging — recommendations get real as days and posts add up.`);
+  if (viewed.length){
+    const best=viewed[0], views=viewed.map(p=>p.views).sort((a,b)=>a-b), median=views.length%2?views[Math.floor(views.length/2)]:(views[views.length/2-1]+views[views.length/2])/2;
+    lines.push(`Best post so far: "${(best.title||"No caption").slice(0,80)}" with ${big(best.views)} views. Make a follow-up or remake that topic and hook before trying a brand-new format.`);
+    if (viewed.length>=3&&median>0) lines.push(`Median post gets ${big(median)} views; your top post is ${(best.views/median).toFixed(1)}x the median. Winners are pulling far ahead, so repeat winner formats.`);
+    if (viewed.length>=5){ const flop=viewed.at(-1); if (flop.views<median) lines.push(`Weakest post: "${(flop.title||"No caption").slice(0,80)}" at ${big(flop.views)} views, under your ${big(median)} median. Do not repeat that format unchanged.`); }
+    const eng=viewed.filter(p=>engaged(p)!=null);
+    if (eng.length){ const tot=eng.reduce((a,p)=>a+engaged(p)/100*p.views,0), tv=eng.reduce((a,p)=>a+p.views,0);
+      if (tv>0) lines.push(`Engagement averages ${pct(tot/tv*100)} across ${plural(eng.length,"post","posts")} with views (likes, comments, shares and saves per view).`); }
+    const ss=viewed.filter(p=>p.shares!=null||p.saves!=null);
+    if (ss.length){ const tot=ss.reduce((a,p)=>a+(p.shares||0)+(p.saves||0),0), tv=ss.reduce((a,p)=>a+p.views,0);
+      if (tv>0) lines.push(`Saves and shares run at ${pct(tot/tv*100)} of views — that is the shareability number sponsors care about; hooks that teach something tend to lift it.`); }
+  }
+  for (const [id,name] of APPS){
+    const rows=stats.filter(r=>r.platform===id&&r.followers!=null), now=rows.at(-1), prev=rows.at(-2);
+    if (now&&prev&&days(now.day)>days(prev.day)){ const n=now.followers-prev.followers;
+      lines.push(`${name} followers ${n>0?"grew by "+big(n):n<0?"dropped by "+big(-n):"held steady"} since ${short(prev.day)}, now ${big(now.followers)}.`); }
+  }
+  const vpf=APPS.map(([id,name])=>{ const rows=stats.filter(r=>r.platform===id), now=rows.at(-1);
+    return now&&now.followers&&now.views!=null?{name,ratio:now.views/now.followers}:null; }).filter(Boolean);
+  if (vpf.length===2){ const [a,b]=vpf.sort((x,y)=>y.ratio-x.ratio);
+    lines.push(`${a.name} gets more views per follower (${a.ratio.toFixed(1)} vs ${b.ratio.toFixed(1)} on ${b.name}), so ${a.name} is reaching past your followers more right now.`); }
+  return pan("What your numbers say", lines.map(l=>`<div class="li"><span>${esc(l)}</span></div>`).join(""));
+}
+function everyPost(){
+  const posts=[...(D.content.posts||[])].sort((a,b)=>(b.posted_at||"").localeCompare(a.posted_at||""));
+  if (!posts.length) return pan("Every post", "<p>No posts pulled in yet. Connect TikTok and Instagram and each post's views, likes, comments, shares and saves will show here. Numbers you type in above still graph.</p>");
+  const viewed=posts.filter(p=>p.views!=null).sort((a,b)=>b.views-a.views);
+  const winners=new Set(viewed.length>=5?viewed.slice(0,Math.max(1,Math.ceil(viewed.length*0.2))):[]);
+  const line=p=>postLine(p,winners.has(p));
+  return pan("Every post", `${posts.slice(0,10).map(line).join("")}${posts.length>10?fold("posts-all",`All ${posts.length} posts`,posts.slice(10).map(line).join(""),"sci"):""}${winners.size?`<p class="small" style="margin-top:10px">Winner marks your top 20% of posts by views.</p>`:""}`);
+}
 const CLIP = ["Need to film","Filmed","Edited","Ready","Posted"];
 function planPanel(){
   const list=[...(P.plan||[])].filter(c=>c.state!=="Posted"||days(c.day)>=0).sort((a,b)=>a.day.localeCompare(b.day));
   const row = c => `<div class="li"><span>${esc(c.text)}<br><span class="small ${days(c.day)<0?"bad":""}">${when(c.day)}${c.where&&c.where!=="Not posting"?", post to "+esc(c.where==="Both"?"TikTok and Instagram":c.where):""}</span></span><span class="row" style="flex-wrap:nowrap"><select class="field" style="width:auto" aria-label="Where ${esc(c.text)} is" data-clip="${c.id}">${CLIP.map(k=>`<option ${k===c.state?"selected":""}>${k}</option>`).join("")}</select><button class="btn sm" data-act="clip-del" data-id="${c.id}">Remove</button></span></div>`;
   const soon=list.filter(c=>days(c.day)<=1), later=list.filter(c=>days(c.day)>1);
-  return pan("Today and tomorrow", `${soon.map(row).join("")||"<p>Nothing planned to film or photograph.</p>"}${later.length?fold("clips-later",`${later.length} later on`,later.map(row).join(""),"sci"):""}
+  return pan("Content plan — today and tomorrow", `${soon.map(row).join("")||"<p>Nothing planned to film or photograph.</p>"}${later.length?fold("clips-later",`${later.length} later on`,later.map(row).join(""),"sci"):""}
     <form class="row" data-form="clip" style="margin-top:14px"><input class="field" style="flex:1 1 220px" name="t" required aria-label="What to record or post" placeholder="What to record or post"><select class="field" style="width:auto" name="where" aria-label="Where to post it"><option>TikTok</option><option>Instagram</option><option>Both</option><option>Not posting</option></select><input class="field" style="width:auto" type="date" name="day" required aria-label="Day" value="${todayIso()}"><button class="btn">Add</button></form>`);
 }
 function content(){
   if (!D.content) return `${head("Content","What to film next.")}${planPanel()}`;
-  const {accounts,posts}=D.content, at=accounts.map(a=>a.synced_at).filter(Boolean).sort().at(-1), best=posts.filter(p=>p.views).sort((a,b)=>b.views-a.views).slice(0,5);
+  const {accounts}=D.content, at=accounts.map(a=>a.synced_at).filter(Boolean).sort().at(-1);
   return `${head("Content",at?`Updated ${agoOf(at)}. New numbers come in every morning.`:"Your TikTok and Instagram numbers in one place.")}
   ${accounts.length?`<button class="btn" data-act="stats-now" style="margin-bottom:18px" ${J.pulling?"disabled":""}>${J.pulling?"Updating":"Update now"}</button>`:""}
-  <div style="margin-bottom:18px">${planPanel()}</div>
   <div class="row" style="margin-bottom:18px"><select class="field" style="width:auto" aria-label="Number to graph" data-graph="metric">${Object.entries(METRICS).map(([k,l])=>`<option value="${k}" ${graph().metric===k?"selected":""}>Graph ${l.toLowerCase()}</option>`).join("")}</select><select class="field" style="width:auto" aria-label="App to show" data-graph="platform">${[["both","Both apps"],...APPS].map(([k,l])=>`<option value="${k}" ${graph().platform===k?"selected":""}>${l}</option>`).join("")}</select></div>
-  <div class="grid g2e" style="align-items:start">${APPS.filter(a=>graph().platform==="both"||a[0]===graph().platform).map(account).join("")}
-  ${posts.length?pan("Newest posts",posts.slice(0,5).map(postLine).join(""))+pan("Most watched",best.map(postLine).join("")||"<p>No views yet.</p>"):""}</div>`;
+  <div class="grid g2e" style="align-items:start">${APPS.filter(a=>graph().platform==="both"||a[0]===graph().platform).map(account).join("")}</div>
+  <div class="stack" style="margin-top:18px">${recommendations()}${everyPost()}${planPanel()}</div>`;
 }
 async function contentCall(what){
   const {data:{session}} = await sb.auth.getSession(); if (!session) throw new Error("Log in again first.");
