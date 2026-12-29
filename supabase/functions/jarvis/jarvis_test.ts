@@ -44,6 +44,7 @@ function fakeStore(tasks: Partial<Job>[] = [], usedToday = 0, paused = false) {
     openTasks: () => Promise.resolve(all.filter((j) => j.kind === "task" && j.status !== "done")),
     addTask: (t) => Promise.resolve(added.push(t)),
     remember: (f) => { facts.push(f); return Promise.resolve(); },
+    aboutZara: (t, x) => { facts.splice(0, facts.length, ...facts.filter((f) => !f.startsWith(t + ": ")), `${t}: ${x}`); return Promise.resolve(); },
     memories: () => Promise.resolve(facts),
     recentTurns: () => Promise.resolve(turns.slice(-4)),
     freeAnswersToday: () => Promise.resolve(usedToday),
@@ -294,11 +295,14 @@ Deno.test("Muse's side works with the official MCP client", async () => {
   const server = Deno.serve({ port: 0, onListen() {} }, (req) => handle(req, d));
   const client = new Client({ name: "test", version: "1" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${server.addr.port}/functions/v1/jarvis/mcp`), { requestInit: { headers: { authorization: "Bearer " + KEY } } }));
-  assertEquals((await client.listTools()).tools.length, 7);
+  assertEquals((await client.listTools()).tools.length, 8);
   assertMatch(JSON.stringify(await client.callTool({ name: "whats_next", arguments: {} })), /OK the calendar/);
   await client.callTool({ name: "add_task", arguments: { text: "pack for Monday" } });
   assertEquals((await client.callTool({ name: "add_task", arguments: {} })).isError, true);
   assertEquals([f.added.length, f.added[0].created_by], [1, "Muse"]);
+  const about = async (topic: string, facts: string) => !(await client.callTool({ name: "update_about_zara", arguments: { topic, facts } })).isError;
+  assertEquals([await about("Food", "Likes soup."), await about("Food", "Likes rice."), await about("Family", "A brother."), await about("Food", "x".repeat(801))], [true, true, false, false]);
+  assertEquals(await f.store.memories(), ["Food: Likes rice."]);
   await client.close(); await server.shutdown();
 });
 
@@ -871,11 +875,13 @@ Deno.test("hub pages on the TV by voice", async () => {
     "scroll down": "down", "Scroll down a little more, please.": "down", "keep scrolling": "down", "page up": "up", "scroll back up on the TV": "up", "go to the top": "top", "scroll all the way to the bottom of the page": "bottom" })) assertEquals(hubPage(said)?.page, page, said);
   for (const s of ["open calendar", "show me my list", "show yourself", "show me Jarvis", "open Netflix on the TV", "open Spotify", "next", "go home", "what's next", "show me a recipe", "open my hub", "show my shopping list", "my shopping list", "what are my projects", "they're my friends", "my projects are late", "turn it down", "turn the volume up", "volume down", "go up to bed", "go down the list"]) assertEquals(hubPage(s), null, s);
   const f = fakeStore(), ask = async (s: string, d = "echo") => (await think(f.store, noAi, d, s)).answer;
-  assertEquals([await ask("show my content"), await ask("show my calendar")], ["Here's Content.", 'Your hub isn\'t open on the TV. Say "show yourself" first.']);
+  assertEquals([await ask("show my content"), await ask("show my calendar")], ["Here's Content.", 'The hub on your TV didn\'t answer. Reload it there, or say "show yourself" if the TV is off.']);
   // the hub itself asks which page, with Zara's login
-  const d = await deps({ store: f.store, isZara: (l) => Promise.resolve(l === "zara") }), tv = async (login: string) => { const r = await handle(new Request("https://x/jarvis/hub", { method: "POST", headers: { authorization: "Bearer " + login }, body: '{"tv":true}' }), d); return [r.status, await r.json()]; };
+  const d = await deps({ store: f.store, isZara: (l) => Promise.resolve(l === "zara") }), tv = async (login: string, did?: number, v: number | undefined = 2) => { const r = await handle(new Request("https://x/jarvis/hub", { method: "POST", headers: { authorization: "Bearer " + login }, body: JSON.stringify({ tv: true, did, v }) }), d); return [r.status, await r.json()]; };
   const at = Date.now(); await f.store.saveSetting("tv_page", JSON.stringify({ page: "content", at }));
-  assertEquals([(await tv("someone"))[0], await tv("zara"), await f.store.setting("tv_seen")], [401, [200, { page: "content", at }], String(at)]);
+  assertEquals([(await tv("someone"))[0], await tv("zara"), await f.store.setting("tv_seen")], [401, [200, { page: "content", at }], null]); // asking isn't doing
+  await tv("someone", at); assertEquals(await f.store.setting("tv_seen"), null);
+  await tv("zara", at); assertEquals(await f.store.setting("tv_seen"), String(at));
   await f.store.saveSetting("tv_page", JSON.stringify({ page: "content", at: at - 180_000 }));
   assertEquals((await tv("zara"))[1], {}); // an old wish
 });
