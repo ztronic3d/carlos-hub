@@ -85,6 +85,10 @@ export function hubNotes(jobs: Job[]): string {
 export function askedAbout(said: string): { about: string; kind: "stuck" | "questions" | "need" } | null {
   const t = said.toLowerCase().replace(/[?!.,]+/g, " ").replace(/\bu\b/g, "you").replace(/\bur\b/g, "your").replace(/\b(?:whats|wats)\b/g, "what's").replace(/\s+/g, " ").trim(), it = "(.{1,60}?)";
   let m;
+  // "What does my checker have me to approve": everyone when it is the company or the team
+  const someone = (who: string) => ({ about: /^(?:ai )?(?:company|team|employees)$/.test(who) ? "" : who, kind: "need" as const });
+  if ((m = t.match(new RegExp(`^what (?:does |do |has |is )?(?:the |my )?${it} (?:has|have|needs?|wants?|got|(?:is )?waiting (?:for|on))(?: got)?(?: for)?(?: me)?(?: to)? (?:approve|ok|okay|sign off on)$`)) ??
+    t.match(new RegExp(`^what (?:do|am) i (?:need to |have to )?(?:approve|approving) from (?:the |my )?${it}$`)))) return someone(m[1]);
   if (/^(?:what|which)(?:'s| is| are)? (?:the |your |my |those |these |all the )?questions?(?: (?:do |that )?(?:you|they|it) (?:have|has|need|got)(?: answered)?)?(?: (?:for|from) me)?$/.test(t)) return { about: "", kind: "questions" };
   if ((m = t.match(new RegExp(`^what(?:'s| is| are) (?:the |your |my )?${it} questions?(?: for me)?$`)) ?? t.match(new RegExp(`^what questions (?:does|do) ${it} have(?: for me)?$`)))) return { about: m[1], kind: "questions" };
   if (/^what do (?:you|they) (?:need|want)(?: from me| me to do| me for)?$|^what (?:do|am) i (?:need to |have to |supposed to )?(?:decide|deciding|answer|approving|approve)$/.test(t)) return { about: "", kind: "need" };

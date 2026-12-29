@@ -395,13 +395,8 @@ const agoOf = d => dayOf(d)===dayOf(Date.now())?timeOf(d):dayOf(d);
 /* This page can't wake an AI. The team's own chat can: this opens it with the words to paste already copied. */
 const TEAM_CHAT = "https://claude.ai/code/project/chan_01WPPZsjbqwFU1wC7uK6Fkfs?thread=cmsg_01WPPZsjbqwFU1wC7uK6Fkfs5hWtmqCtJxjEoeg9cTmH8m";
 const startLink = say => `<a href="${TEAM_CHAT}" target="_blank" rel="noopener" data-act="start" data-say="${esc(say)}">Start now</a>`;
-/* The daily runs, so the page can say when the team works next. Change these if the schedule changes. */
-const RUNS = [[7,45,"plans the day"],[11,42,"does the work"],[16,12,"checks the work"]], FIRST_RUN = "2026-12-27";
-function nextRun(){
-  const n=nowNY();
-  for (let d=0; d<400; d++) { const day=new Date(n.getFullYear(),n.getMonth(),n.getDate()+d); if (isoOf(day)<FIRST_RUN) continue;
-    for (const [h,m,what] of RUNS) { const at=new Date(day.getFullYear(),day.getMonth(),day.getDate(),h,m); if (at>n) { const k=days(isoOf(day)); return {what, label:`${k===0?"today":k===1?"tomorrow":at.toLocaleDateString("en-US",{weekday:"long"})} at ${at.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}`}; } } }
-}
+/* No timed team runs are switched on, so the hub never promises one. */
+const nextRun = () => null;
 const byDue = (a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||a.id-b.id;
 const LAB_LATE_MIN = 15;                     // the HP reports every 5 minutes
 function labState(){
@@ -689,7 +684,7 @@ function ai(M){
   const hires=openHires();
   const hire = `<section class="pan hires"><h2>Recommended employees</h2>${undoBar()}${hires.map(hireCard).join("")||"<p>None right now</p>"}</section>`;
   const others=D.agents.filter(a=>!/^(Claude|Zara|Carlos)/.test(a.name));
-  return `${head("Your AI team",`${TEAM.length} roles, all done by Claude.${run?` The team ${run.what} ${run.label}.`:""}`,"")}
+  return `${head("Your AI team",`${TEAM.length} roles, all done by Claude. ${D.log[0]?`Last news from the team ${agoOf(D.log[0].created_at)}.`:"No news from the team yet."}`,"")}
   <div class="team"><div><div class="map"><svg class="web" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${team.map(e=>{ const [x,y]=place(e.i); return `<path d="M50 47L${x} ${y}" class="${e.mood}"/>`; }).join("")}</svg>${slot}${team.map(node).join("")}</div>
     ${moved.length?`<div class="passed"><p id="pass" aria-live="polite">${esc(moved.at(-1).text)}</p>${still()?"":`<button class="link" data-act="replay">Watch again</button>`}</div>`:`<p class="small" style="text-align:center">When work moves between them, you'll see it here.</p>`}</div><div class="side">${who}${hire}</div></div>
   <div class="stack" style="margin-top:26px">
@@ -1047,7 +1042,7 @@ async function decide(key, kind){
     if (kind==="did") { patch={status:"done"}; log=`finished "${title}"`; msg=`Done: ${title}`; }
     if (kind==="drop") { patch={status:"done",result:`Dropped: Zara said no (${on}).${note?" "+note:""}${row.result?"\n"+row.result:""}`}; log=`said no to "${title}"`; msg=`Dropped: ${title}`; }
     if (kind==="reply") { patch={status:"todo",details:`${row.details?row.details+"\n\n":""}Change asked by Zara (${on}): ${note}`}; log=`asked for a change to "${title}": ${note}`;
-      msg = row.assigned_to==="Claude" ? "Sent back. Claude picks it up at its next daily check." : `Sent back to ${row.assigned_to}. It may need you to pass it on: see the AI team page.`; }
+      msg = row.assigned_to==="Claude" ? "Sent back. It starts when you open that employee's chat and type go." : `Sent back to ${row.assigned_to}. It may need you to pass it on: see the AI team page.`; }
   } else {
     if (kind==="approve") { patch={approve:true}; msg=`Approved: ${title}`; }
     if (kind==="did") { patch={status:"Done"}; msg=`Done: ${title}`; }
@@ -1216,7 +1211,7 @@ document.addEventListener("submit", async e=>{
       details:`${staff?`For: ${staff.n}\n`:""}From Zara, in the Tell Jarvis box:\n${text}\n\n${ask} Finish in needs_approval. Prepare anything that sends, posts, spends, deletes or submits, but don't do it.`}).select().single();
     if(r.error) { b.disabled=false; return toast("Could not save: "+r.error.message,true); }
     await logTask(r.data.id, `gave ${staff?staff.n:mine?"Jarvis":to} a job: "${name}"`); delete J.drafts.tell; tellBox.close(); core.pulse(); const run=nextRun();
-    mine?toast(`Got it. The team picks it up ${run?run.label:"at its next run"}.`,false,startLink(`Start job ${r.data.id} from my hub`)):toast(`On the board for ${to}. Pass it on yourself: ${to} can't see it alone.`); return refresh(); }
+    mine?toast(`Got it. The team picks it up ${run?run.label:"when you type go in its chat"}.`,false,startLink(`Start job ${r.data.id} from my hub`)):toast(`On the board for ${to}. Pass it on yourself: ${to} can't see it alone.`); return refresh(); }
   if (k==="side") {
     const btn=f.querySelector("button"); btn.disabled=true; btn.textContent="Parking…";
     const urls=f.links.value.split(/\s+/).map(x=>x.trim()).filter(x=>/^https?:\/\//i.test(x));
@@ -1253,7 +1248,7 @@ async function login(f){ const b=f.querySelector("button"); b.disabled=true; b.t
 
 /* ---------------- boot ---------------- */
 let rt, live, waitingToPaint=false;
-/* Live updates. Changes arrive over Supabase's live channel; a full re-read every 5 minutes, and whenever the page
+/* Live updates. Changes arrive over Supabase's live channel; a full re-read every minute, and whenever the page
    comes back into view, covers anything the channel misses. Nothing repaints while Zara is typing. */
 const typing = () => app.contains(document.activeElement) && document.activeElement.matches("input,textarea,select");
 const calmRender = () => { if (typing()) waitingToPaint=true; else render(); };
@@ -1261,7 +1256,7 @@ function paintLive(){ const el=document.getElementById("live"); if(el){ el.class
 async function quietRefresh(){ if (!live) return; try { await load(); calmRender(); } catch { J.live=false; paintLive(); } }   // keep what's on screen if the internet drops
 app.addEventListener("focusout", ()=>setTimeout(()=>{ if (waitingToPaint && !typing()) { waitingToPaint=false; render(); } }, 300));
 document.addEventListener("visibilitychange", ()=>{ if (!document.hidden) { lastSeen=localStorage.getItem("zh-seen")||lastSeen; quietRefresh(); tvPage(); } });
-setInterval(()=>{ if (!document.hidden) quietRefresh(); }, 3e5);
+setInterval(()=>{ if (!document.hidden) quietRefresh(); }, 6e4);   // every minute, in case the live channel dropped
 setInterval(()=>{ const el=document.getElementById("clock"); if (el) el.textContent=clockText(); core.once(); }, 15e3);
 async function refresh(){ try { await load(); render(); } catch(err) { app.innerHTML=`<div class="wrap"><h1>Could not load the hub</h1><p>${esc(err.message)}</p><p class="small">If you just signed up, check that your email is in the app_owners table.</p><button class="ghost" data-act="logout">Log out</button></div>`; } }
 /* Zara changes pages by voice ("show my projects"). Edge on the Xbox calls itself plain Windows, so every hub that is on a screen follows, unless Zara is typing in it. Jarvis only nudges; which page it is, the hub asks with Zara's own login. */
