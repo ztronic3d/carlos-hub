@@ -912,3 +912,9 @@ Deno.test("a timed reminder is said when due, even at night, and only once", asy
   assertEquals((await news(store, new Date(night.getTime() + 21 * 60_000))).say, "Zara, reminder: check the print.");
   assertEquals((await news(store, new Date(night.getTime() + 22 * 60_000))).say, undefined);
 });
+
+Deno.test("ending a chat needs no AI", async () => {
+  const { store } = fakeStore();
+  assertEquals((await think(store, null, "echo", "Never mind.")).answer, "Okay.");
+  assertEquals((await think(store, null, "imessage", "bye Jarvis")).answer, "Bye, Zara.");
+});

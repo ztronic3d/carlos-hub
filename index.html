@@ -57,6 +57,7 @@ p{margin:0}
 .btn.go{background:#58CFF2;border-color:#58CFF2;color:#02202C}.btn.go:hover{background:#9BE8FF}
 .btn.y{background:var(--gold);border-color:var(--gold);color:#1B1200}.btn.y:hover{background:#FFD680}
 .btn.sm{padding:4px 12px;min-height:36px;font-size:15px}
+@media (pointer:coarse){.btn.sm,summary{min-height:44px}}
 .link{border:0;background:none;padding:6px 0;min-height:44px;color:var(--cy);text-align:left}.link:hover{color:#fff}
 .field{border:1px solid var(--dim);padding:10px 12px;background:rgba(3,16,26,.8);color:var(--ink);min-height:44px;width:100%;border-radius:0}.field::placeholder{color:#7FAABB}select.field option{background:#06141F}
 label.f{display:flex;flex-direction:column;gap:6px;color:var(--soft);margin-bottom:12px}
@@ -200,6 +201,9 @@ let P = DEFAULT_P();
 let profileOK = true;                       // false until the hub_profile table exists: then saves stay in this browser
 const UI = Object.assign({tab:"jarvis",proj:"",low:false,easy:false,calm:false,month:0,toast:"",toastErr:false}, JSON.parse(localStorage.getItem("zh-ui")||"{}"));
 UI.tab = sessionStorage.getItem("zh-tab") || "jarvis";      // a fresh visit starts at Jarvis; a reload stays where it was
+const PAGE_NAMES = ["jarvis","ok","today","ai","projects","content","buy","school","cal","you"];
+const hashPage = () => PAGE_NAMES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "";   // each page has an address, like #today
+if (hashPage()) UI.tab = hashPage();
 // When Zara last had the Jarvis page open on this device, so it can mark what happened since
 let lastSeen = localStorage.getItem("zh-seen") || "";
 let J = {enter:true, live:false, at:null, all:false, pan:"ok", open:new Set(), change:"", drafts:{}, undo:null, tell:{kind:"do",project:"",who:"",due:"",note:""}};   // on-screen state: open folds, half-typed text, last decision
@@ -877,18 +881,22 @@ function render(){
 function go(tab, then){
   J.undo = tab==="ok"&&UI.tab==="jarvis"?J.undo:null; J.all=false; hush(); navBox.close(); core.move(); core.once();
   UI.tab=tab; saveUI(); J.enter=true;
+  if (PAGE_NAMES.includes(tab) && hashPage()!==tab) history.pushState(null,"","#"+tab);
   const show=()=>{ render(); scrollTo(0,0); app.querySelector("h1")?.setAttribute("tabindex","-1"); app.querySelector("h1")?.focus({preventScroll:true}); then?.(); };
   clearTimeout(go.t); if (still()) return show(); app.classList.add("leave"); go.t=setTimeout(show,150);
 }
 // Bring one thing that needs Zara to the middle of the screen
 function openAsk(key){ go("ok",()=>{ let el=document.getElementById("ask-"+key); if (!el) { J.all=true; render(); el=document.getElementById("ask-"+key); } el?.scrollIntoView({behavior:still()?"auto":"smooth",block:"center"}); el?.querySelector("button")?.focus({preventScroll:true}); }); }
 
+addEventListener("popstate", ()=>{ const to=hashPage()||"jarvis"; if (to!==UI.tab && !app.querySelector(".login")) go(to); });
+
 /* ---------------- menu and Tell Jarvis: two dialogs outside the page, so live updates never close them ---------------- */
 const navBox=document.getElementById("nav"), tellBox=document.getElementById("tell");
 function paintMenu(){
   const M=model(), sw=(a,l)=>`<button class="btn" data-act="${a}" aria-pressed="${UI[a]}">${l}: ${UI[a]?"on":"off"}</button>`;
   navBox.innerHTML=`<div class="row" style="justify-content:flex-end"><button class="btn" data-act="menu">Close</button></div><div class="cols"><nav aria-label="Pages">${TABS.map(([k,l,what],i)=>`<button class="big" style="--i:${i}" data-tab="${k}" ${here()===k?'aria-current="page"':""}>${l}<small>${k==="jarvis"&&M.waiting?`<span class="g">${M.waiting} for you</span>`:what}</small></button>`).join("")}</nav>
-    <div><h2>Make it easier</h2><div class="stack" style="gap:10px;align-items:flex-start">${sw("easy","Easy reading")}${sw("calm","Calm, no motion")}${sw("low","Low-energy day")}<button class="btn" data-act="logout">Log out</button></div><p style="margin-top:22px"><a href="${GUIDE}" target="_blank" rel="noopener">How to use this hub</a></p></div></div>`;
+    <div><h2>Make it easier</h2><div class="stack" style="gap:10px;align-items:flex-start">${sw("easy","Easy reading")}${sw("calm","Calm, no motion")}${sw("low","Low-energy day")}<button class="btn" data-act="logout">Log out</button></div><p style="margin-top:22px"><a href="${GUIDE}" target="_blank" rel="noopener">How to use this hub</a></p>
+    <details><summary>Things to say to Jarvis</summary>${["What's next","Check in","Add a task call the printer shop","Remind me in 20 minutes to check the print (Echo says it)","Set a timer for 5 minutes (Echo says it)","What timers are set","Show my calendar (on the TV)","Pause the TV","Goodnight","Never mind"].map(x=>`<p class="small">${x}</p>`).join("")}</details></div></div>`;
 }
 /* Jarvis's real brain, the same one the laptop, the Echo and the texts use. Zara's hub login is the key. */
 async function askJarvis(text, files){
