@@ -425,7 +425,8 @@ class Jarvis:
         self.interrupted = False
         if answer:
             self.say(answer)
-        return self.interrupted or answer.rstrip().endswith("?")
+        # keep listening after a question, and when the brain says the talk isn't over
+        return self.interrupted or answer.rstrip().endswith("?") or bool(answer and reply.get("listen"))
 
     def pressed(self, what, text):
         """Something was typed or pressed. True if it means "listen to me now"."""
@@ -482,13 +483,17 @@ class Jarvis:
                     if self.screen.pressed.empty():
                         continue
                     called = self.pressed(*self.screen.pressed.get())
-                while called:
+                turns = 0                            # answers in a row without "Hey Jarvis", so a talking TV can't keep it going
+                while called and turns < 6:
                     self.screen.show(state="listening", you="", answer="")
                     time.sleep(0.25)             # let the chime finish, so it isn't recorded
                     fresh()
                     said = record(heard_frame, noise)
                     extra = {"woke": {"ago": round((time.monotonic() - woke) * 1000), "level": clearness(said)}} if woke and said is not None else {}
+                    if turns:
+                        extra["followup"] = True
                     called, woke = said is not None and self.answer(audio=base64.b64encode(wav(said, RATE)).decode(), **extra), None
+                    turns = 0 if self.interrupted else turns + 1
                 self.screen.show(state="ready")
                 fresh()
 

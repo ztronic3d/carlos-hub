@@ -21,7 +21,7 @@ import { textReminders } from "./timers.ts";
 import { echoSpeed, echoVoice } from "./voice.ts";
 import { type Fetched, seeFiles, type Sight } from "./sight.ts";
 import { LISTENERS, myTurn, readWoke, woke } from "./who.ts";
-import { FREE_USED_UP, type Chat, MUSE_TOOLS, runTool, type Store, deskMode, ENDS_DESK, think } from "./brain.ts";
+import { FREE_USED_UP, type Chat, MUSE_TOOLS, runTool, type Store, deskMode, ENDS_DESK, isNoise, think } from "./brain.ts";
 import { ideaTalk } from "./idea.ts";
 
 export type Deps = {
@@ -243,6 +243,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       if (!deps.hear) return json({ heard: "", answer: "My hearing isn't connected yet. Type to me instead." });
       said = await deps.hear(body.audio);
       if (heardWake && !(await myTurn(deps.store, device, heardWake, said))) return json({ heard: "", answer: "", quiet: true });
+      // listening on after an answer, without "Hey Jarvis": a stray sound gets no reply
+      if (isNoise(said, device, body.followup === true)) return json({ heard: "", answer: "", quiet: true });
     }
     return json({ heard: said, ...(await think(deps.store, deps.chat, device, said)) });
   }
@@ -251,6 +253,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     if (!deps.hear) return json({ error: "No hearing connected" }, 409);
     const said = typeof body?.audio === "string" ? await deps.hear(body.audio) : "";
     if (device === "echo" && !ENDS_DESK.test(said) && await deskMode(deps.store)) return json({ heard: "", quiet: true });
+    if (device === "echo" && isNoise(said, device)) return json({ heard: "", quiet: true });
     return json(!heardWake || (await myTurn(deps.store, device, heardWake, said)) ? { heard: said } : { heard: "", quiet: true });
   }
 

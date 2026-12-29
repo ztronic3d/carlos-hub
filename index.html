@@ -1364,7 +1364,7 @@ async function refresh(){ try { await load(); render(); } catch(err) { app.inner
 /* Zara changes pages by voice ("show my projects"). Edge on the Xbox calls itself plain Windows, so every hub that is on a screen follows, unless Zara is typing in it. Jarvis only nudges; which page it is, the hub asks with Zara's own login. */
 let tv=null, tvAt=+sessionStorage.tvAt||0, tvBusy=false;
 async function tvPage(){
-  if (tvBusy || document.hidden || document.activeElement?.matches("input,textarea,select")) return; tvBusy=true;
+  if (tvBusy || document.hidden || (document.activeElement?.matches("input,textarea,select") && document.activeElement.value)) return; tvBusy=true;
   try {
     const {data:{session}} = await sb.auth.getSession(); if (!session) return;
     const say=async m=>{ const r=await fetch(C.supabaseUrl+"/functions/v1/jarvis/hub",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},body:JSON.stringify({tv:true,v:2,...m}),signal:AbortSignal.timeout(10000)}); return r.ok?r.json():{}; };

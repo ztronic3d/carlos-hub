@@ -6,7 +6,7 @@ import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/c
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
 import { type Clock, myTurn, readWoke, woke } from "./who.ts";
 import { cloudflare, groqFirst, photon, supabaseStore, telegram, claudeTask, textZara, twilio } from "./services.ts";
-import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, stacked, deskMode, type Turn, needsLaptop } from "./brain.ts";
+import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, stacked, deskMode, type Turn, needsLaptop, screenCommand, isNoise } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
 import { fit } from "./idea.ts";
@@ -878,7 +878,7 @@ Deno.test("hub pages on the TV by voice", async () => {
     "scroll down": "down", "Scroll down a little more, please.": "down", "keep scrolling": "down", "page up": "up", "scroll back up on the TV": "up", "go to the top": "top", "scroll all the way to the bottom of the page": "bottom" })) assertEquals(hubPage(said)?.page, page, said);
   for (const s of ["open calendar", "show me my list", "show yourself", "show me Jarvis", "open Netflix on the TV", "open Spotify", "next", "go home", "what's next", "show me a recipe", "open my hub", "show my shopping list", "my shopping list", "what are my projects", "they're my friends", "my projects are late", "turn it down", "turn the volume up", "volume down", "go up to bed", "go down the list"]) assertEquals(hubPage(s), null, s);
   const f = fakeStore(), ask = async (s: string, d = "echo") => (await think(f.store, noAi, d, s)).answer;
-  assertEquals([await ask("show my content"), await ask("show my calendar")], ["Here's Content.", 'The hub on your TV didn\'t answer. Reload it there, or say "show yourself" if the TV is off.']);
+  assertEquals([await ask("show my content"), await ask("show my calendar")], ["Here's Content.", 'I couldn\'t find your hub open on a screen. Open it, or say "show yourself" to put it on the TV.']);
   // the hub itself asks which page, with Zara's login
   const d = await deps({ store: f.store, isZara: (l) => Promise.resolve(l === "zara") }), tv = async (login: string, did?: number, v: number | undefined = 2) => { const r = await handle(new Request("https://x/jarvis/hub", { method: "POST", headers: { authorization: "Bearer " + login }, body: JSON.stringify({ tv: true, did, v }) }), d); return [r.status, await r.json()]; };
   const at = Date.now(); await f.store.saveSetting("tv_page", JSON.stringify({ page: "content", at }));
@@ -1034,4 +1034,31 @@ Deno.test("what Zara said on Dec 29: refresh, and a misheard change of voice", a
   assertEquals((await think(store, null, "laptop", "refresh this page")).desk?.do, "refresh");
   for (const said of ["in the voice", "Can you change your voice", "change the Jarvis voice", "I don't like your voice."]) assertMatch((await think(store, null, "echo", said)).answer, /This is voice/, said);
   assertEquals((await think(store, null, "echo", "record a new voice memo")).answer.includes("This is voice"), false);
+});
+
+Deno.test("loose ways of asking for a hub page, and words that aren't asking for one", () => {
+  for (const [said, page] of Object.entries({ "Switch to my app ideas.": "apps", "Switch to MyAppIdeas tab in MyHub.": "apps", "Open my app ideas.": "apps", "Open App Ideas on the Hub.": "apps",
+    "bring up my app ideas page": "apps", "app ideas": "apps", "can you pull up the app ideas thing": null, "take me to my projects": "projects", "I want to see my school work": "school",
+    "let me check my grades": "school", "could you put my calendar up on the TV": "cal", "go over to the AI team tab": "ai", "lemme look at things to buy": "buy" })) assertEquals(hubPage(said, true)?.page ?? null, page, said);
+  for (const s of ["change the calendar", "what's on my calendar", "add a task to check my grades", "show yourself", "show me Jarvis", "open Spotify", "I have an app idea", "my projects are late", "did you open my projects", "open notepad"]) assertEquals(hubPage(s, true), null, s);
+  assert(screenCommand("turn off the lamp", "echo") && screenCommand("open spotify", "laptop") && screenCommand("show app ideas", "hub"));
+  for (const s of ["approve the calendar", "yes", "goodnight", "type hello", "add a task buy milk", "drop the email"]) assert(!screenCommand(s, "laptop"), s);
+  assert(isNoise("Oh", "echo") && isNoise("What? What? What? What?", "echo") && isNoise("Jervis.", "laptop", true) && isNoise("", "laptop", true));
+  for (const s of ["What?", "Yes", "next", "open Spotify", "refresh my hub"]) assert(!isNoise(s, "laptop", true), s);
+});
+
+Deno.test("Jarvis learns Zara's words, and the free AI turns vague asks into screen commands", async () => {
+  const f = fakeStore(), store = f.store;
+  const say = async (text: string, device = "laptop", chat: Chat | null = null) => await think(store, chat, device, text);
+  assertEquals((await say("When I say movie time, open Netflix on the TV")).answer, "Got it. When you say movie time, I'll open netflix on the tv.");
+  assertEquals((await say("Movie time.")).room, { do: "app", what: ["netflix"] });
+  assertMatch((await say("when I say banana, approve the calendar")).answer, /only learn/);
+  assertMatch((await say("forget when I say movie time")).answer, /Forgotten/);
+  assertEquals(await store.setting("learned"), "{}");
+  const calls = (command: string): Chat => () => Promise.resolve({ tool_calls: [{ id: "1", function: { name: "do_command", arguments: JSON.stringify({ command }) } }] });
+  assertEquals((await say("it's way too bright in here", "laptop", calls("turn off the bed lights"))).room, { do: "off", what: ["bed lights"] });
+  assertEquals((await say("where's that idea thing", "laptop", calls("show app ideas"))).answer, "Here's App ideas.");
+  let n = 0;
+  const bad: Chat = () => Promise.resolve(n++ ? { content: "I can't do that one." } : { tool_calls: [{ id: "1", function: { name: "do_command", arguments: '{"command":"approve the calendar"}' } }] });
+  assertEquals((await say("sort that out for me", "laptop", bad)).answer, "I can't do that one.");
 });
