@@ -379,8 +379,17 @@ class Jarvis:
                 answer = "Something went wrong with the room. The reason is in jarvis log."
         if reply.get("desk"):
             try:
-                if desktop.do(reply["desk"]):
+                app = reply["desk"].get("app")
+                found, sure = apps.find(apps.installed(), app) if app else ([], True)
+                if not sure or (app and not found):
+                    answer = f"I'm not sure which app {app} is, so I didn't type anything."
+                elif app:
+                    apps.launch(found[0])
+                    time.sleep(4)            # give it time to come to the front
+                if sure and (found or not app) and desktop.do(reply["desk"]):
                     answer = DESK_SAID.get(reply["desk"]["do"], "Okay.")
+                    if app:
+                        answer = f"Typed it in {found[0]['Name']}."
             except Exception as e:
                 log(f"A laptop command failed: {type(e).__name__}: {e}")
                 answer = "I couldn't do that. The reason is in jarvis log."
