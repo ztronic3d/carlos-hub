@@ -243,6 +243,7 @@ export function hubPage(said: string, screenless = false): { page: string; say: 
     .replace(/^(.+?)(?: \1)+$/, "$1").replace(/\bmyhub\b/g, "my hub") // the Echo sometimes hears a command twice
     .replace(/^(?:(?:they're|there|their|they|so|sure|sho|shall|shown|showed|showing) )?(?=my \S+(?: \S+)?$)/, "show "), end = "(?: (?:on|in|of) (?:my |the )?hub)?(?: on (?:my |the )?tv)?$";
   let m;
+  if (/^(?:refresh|reload|reset)(?: (?:the|my|this))?(?: (?:(?:microsoft )?edge|hub|browser|screen|tv))?(?: (?:page|tab))?(?: on (?:the |my )?(?:tv|xbox|hub))?$/.test(t)) return { page: "reload", say: "Refreshed your hub on the TV." };
   if ((m = t.match(new RegExp("^(?:(?:keep )?scroll(?:ing)?|page|go(?: back)?|move)(?: back)?(?: all the way)?(?: to the)? (down|up|top|bottom)(?: (?:a (?:bit|little)|more|again|of the page))*" + end)))) return { page: m[1], say: ["up", "top"].includes(m[1]) ? "Going up." : "Going down." };
   if (/^(?:keep scrolling|scroll(?: more)?)$/.test(t)) return { page: "down", say: "Going down." };
   if ((m = t.match(new RegExp("^(?:(?:go|switch) to |show(?: me)? )?(?:the )?(next|previous|last) (?:page|tab)" + end)))) return m[1] === "next" ? { page: "next", say: "Next page." } : { page: "back", say: "The page before." };
@@ -259,14 +260,16 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   let m;
   if (!text) return free("Yes?"); // only the name: the laptop hears the question mark and keeps listening
   const spoken = LAPTOPS.includes(device) ? laptopVoice(text) : null;
-  if (spoken) return { ...free("Update Jarvis on this laptop, and then I can change my voice."), desk: { do: "voice", text: spoken } };
+  if (spoken) return free("My voice stays as it is on your laptop. To change the Echo's, ask the Echo."); // Zara wants George here
   const deskMode = text.match(/^(?:(?:turn (on|off) )?(?:desk mode)(?: (on|off))?|(echo (?:be quiet|stay quiet))|(i'?m at my desk)|(i'?m back|echo you can talk))[\s.!]*$/i);
   if (deskMode) {
     const off = /off/i.test(deskMode[1] ?? deskMode[2] ?? "") || !!deskMode[5];
     await store.saveSetting("desk_until", off ? "" : new Date(now.getTime() + DESK_HOURS * 3600_000).toISOString());
     return free(off ? "Okay, the Echo answers again." : `Okay, the Echo stays quiet for ${DESK_HOURS} hours. Say desk mode off to bring it back.`);
   }
-  const desk = deskCommand(text); // first, so that "type ..." is typed and not obeyed
+  let desk = deskCommand(text);
+  // "refresh" to the Echo means the hub on the TV; only "on my laptop" means the laptop
+  if (desk?.desk.do === "refresh" && !LAPTOPS.includes(device) && !/laptop|computer|lenovo/i.test(text)) desk = null; // first, so that "type ..." is typed and not obeyed
   if (desk) {
     if (LAPTOPS.includes(device)) return { ...free("Update Jarvis on this laptop, and then I can do that."), desk: desk.desk };
     return free("I can only do that when you say it to your laptop.");
@@ -348,6 +351,7 @@ Use your tools for Zara's tasks, team and memory, and never invent tasks, dates 
 You can't set alarms or timers (Alexa does that), send messages, post, buy or delete. For building, deep research or long writing, tell Zara they can say "give Claude" and then the job, or "help me prompt" to work out the words first.
 You can't save an answer to a job yourself, so never say you did: give Zara the words to reply from the list.
 You can't approve, finish or move anything on Zara's hub yourself: tell Zara to say it like "approve the calendar", "mark the email done" or "move the email to Friday".
+If Zara asks you to do something and no tool of yours does it, say plainly that you can't do that yet. Never ask them to say a phrase again so that it happens, and never make up a command.
 You didn't understand a room command if you see one, and nothing moved: tell Zara to say it like "turn off the lamp", "pause the TV" or "open Netflix on the TV".
 Apps on Zara's laptop open when they say "open" and the app's name to the laptop, like "open Spotify". If they seem to want an app there, tell them to say just that.`;
 

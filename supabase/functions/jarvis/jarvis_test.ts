@@ -1017,8 +1017,7 @@ Deno.test("typing into a named app", async () => {
 
 Deno.test("desk mode, the Echo stopping its chat by the laptop, and the laptop's voices", async () => {
   const { store } = fakeStore();
-  assertEquals((await think(store, null, "laptop", "Change your voice.")).desk, { do: "voice", text: "next" });
-  assertEquals((await think(store, null, "laptop", "use lewis")).desk, { do: "voice", text: "lewis" });
+  assertEquals((await think(store, null, "laptop", "Change your voice.")).desk, undefined);
   assertMatch((await think(store, null, "echo", "change your voice")).answer, /This is voice/);
   await think(store, null, "laptop", "desk mode");
   assertEquals(await deskMode(store), true);
@@ -1026,4 +1025,13 @@ Deno.test("desk mode, the Echo stopping its chat by the laptop, and the laptop's
   assertEquals(await deskMode(store), false);
   await store.saveSetting("wake_laptop", JSON.stringify({ at: Date.now(), level: null }));
   assertEquals((await think(store, null, "echo", "turn off the lamp")).listen, false);
+});
+
+Deno.test("what Zara said on Dec 29: refresh, and a misheard change of voice", async () => {
+  const { store } = fakeStore();
+  assertEquals(hubPage("Refresh my Microsoft Edge tab.")?.page, "reload");
+  assertEquals(hubPage("Refresh Microsoft Edge.")?.page, "reload");
+  assertEquals((await think(store, null, "laptop", "refresh this page")).desk?.do, "refresh");
+  for (const said of ["in the voice", "Can you change your voice", "change the Jarvis voice", "I don't like your voice."]) assertMatch((await think(store, null, "echo", said)).answer, /This is voice/, said);
+  assertEquals((await think(store, null, "echo", "record a new voice memo")).answer.includes("This is voice"), false);
 });

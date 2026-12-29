@@ -4,6 +4,7 @@ export type Desk = { do: string; text?: string; app?: string };
 const HERE = "(?: (?:on|of) (?:my|the|this) (?:laptop|computer|lenovo|pc))";
 const THIS = "(?: (?:this|the|that|my))?";
 const KEYS: [string, RegExp, string][] = [
+  ["refresh", new RegExp(`^(?:refresh|reload)(?: (?:this|the|my))?(?: (?:(?:microsoft )?edge|browser))?(?: (?:page|tab))?${HERE}?$`), "Refreshed."],
   ["minimize_all", new RegExp(`^(?:minimi[sz]e (?:everything|all(?: (?:the |my )?windows)?)|show (?:me )?(?:my |the )?desktop)${HERE}?$`), "Showing your desktop."],
   ["minimize", new RegExp(`^minimi[sz]e(?:${THIS} (?:window|app))?${HERE}?$`), "Minimized."],
   ["maximize", new RegExp(`^(?:maximi[sz]e|full ?screen)(?:${THIS} (?:window|app))?${HERE}?$`), "Maximized."],

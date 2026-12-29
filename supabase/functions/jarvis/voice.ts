@@ -13,8 +13,11 @@ export function laptopVoice(said: string): string | null {
   const text = said.trim().replace(/[\s.!?]+$/, "").replace(/^(?:please |can you |could you )/i, "");
   const named = text.match(/^(?:use|switch to|change to|change your voice to) (?:the )?(george|lewis|adam|michael|emma|isabella|bella|sarah)(?:'s)?(?: voice)?$/i)?.[1];
   if (named) return named.toLowerCase();
-  return /^(?:(?:change|switch) (?:your |the )?voice|(?:try |use )?(?:another|a different|the next|next) voice|i (?:don'?t|do not) like (?:your|that|this) voice)$/i.test(text) ? "next" : null;
+  return OTHER.test(text) ? "next" : null;
 }
+
+// Said all sorts of ways, and often misheard ("in the voice"), so any short ask about changing a voice counts
+const OTHER = /^(?!.*\b(?:memo|record|voice ?over|note|message|call)\b)(?=(?:\S+ ?){1,9}$)(?:.*\b(?:change|switch|different|another|new|next)\b.*\bvoice\b.*|(?:in|and|change in) the voice|.*\b(?:don'?t|do not) like (?:your|that|this|the) voice\b.*)$/i;
 
 export async function voiceCommand(store: Store, said: string): Promise<string | null> {
   const text = said.trim().replace(/[\s.!?]+$/, "").replace(/^(?:please |can you |could you )/i, "");
@@ -28,7 +31,7 @@ export async function voiceCommand(store: Store, said: string): Promise<string |
   const named = text.match(/^(?:use|switch to|change to|change your voice to) (?:the )?(\w+)(?: voice)?$/i)?.[1].toLowerCase();
   let i = VOICES.findIndex(([v]) => v === named);
   if (i < 0) {
-    if (!/^(?:(?:change|switch) (?:your |the )?voice|(?:try |use )?(?:another|a different|the next|next) voice)$/i.test(text)) return null;
+    if (!OTHER.test(text)) return null;
     const now = await echoVoice(store);
     i = (VOICES.findIndex(([v]) => v === now) + 1) % VOICES.length;
   }
