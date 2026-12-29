@@ -56,3 +56,32 @@ def test_models_are_found_by_name_or_folder(tmp_path):
     assert names("suit helmet front") == ["helmet_front.stl"]
     assert names("banana") == []
     assert apps.open_in_cura("banana", tmp_path).startswith("I can't find")
+
+
+class FakeWindows:
+    def __init__(self, titles):
+        self.titles, self.front = titles, None
+    def EnumWindows(self, look, extra):
+        for i in range(len(self.titles)):
+            look(i + 1, extra)
+    def GetWindowTextW(self, window, buffer, size):
+        buffer.value = self.titles[window - 1]
+    def IsWindowVisible(self, window):
+        return True
+    def IsIconic(self, window):
+        return True
+    def ShowWindow(self, window, how):
+        pass
+    def keybd_event(self, *a):
+        pass
+    def SetForegroundWindow(self, window):
+        self.front = window
+
+
+def test_the_hub_comes_to_the_front_or_opens():
+    opened = []
+    there = FakeWindows(["Jarvis", "Zara's Hub - Google Chrome"])
+    assert apps.show_hub("https://hub", "cal", there, opened.append) and there.front == 2 and opened == []
+    away = FakeWindows(["Jarvis"])
+    assert apps.show_hub("https://hub", "cal", away, opened.append) and opened == ["https://hub/#cal"]
+    assert not apps.show_hub("https://hub", "down", away, opened.append) and len(opened) == 1

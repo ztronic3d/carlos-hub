@@ -27,6 +27,7 @@ OPEN = {
     "youtube": "https://www.youtube.com",
     "gmail": "https://mail.google.com",
     "calendar": "https://calendar.google.com",
+    "google calendar": "https://calendar.google.com",
     "claude": "https://claude.ai",
 }
 
@@ -385,7 +386,10 @@ class Jarvis:
         if reply.get("heard"):
             self.screen.show(you=reply["heard"])
         answer, wanted = reply.get("answer", ""), reply.get("open")
-        if wanted:
+        if wanted == "hub" and reply.get("page"):
+            if not apps.show_hub(OPEN["hub"], reply["page"]):
+                answer = "Your hub isn't open on this laptop."
+        elif wanted:
             page = apps.same(wanted, OPEN)
             if page:
                 import webbrowser

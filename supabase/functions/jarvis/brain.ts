@@ -57,7 +57,7 @@ export type Message = Record<string, unknown>;
 export type Reply = { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] };
 // "outside": this brain is Groq, which must not get the facts Zara asked Jarvis to remember. "privately" keeps one call on the backup brain.
 export type Chat = ((messages: Message[], tools: unknown[], privately?: boolean, long?: boolean) => Promise<Reply>) & { outside?: boolean };
-export type Answer = { answer: string; used: "none" | "free"; open?: string; room?: Room; desk?: Desk; listen?: boolean }; // listen: the Echo keeps listening for more
+export type Answer = { answer: string; used: "none" | "free"; open?: string; page?: string; room?: Room; desk?: Desk; listen?: boolean }; // listen: the Echo keeps listening for more
 // Something to do in Zara's room. The brain can't reach Home Assistant, so the laptop, or Home Assistant itself for the Echo, does it.
 export type Room = { do: "on" | "off" | "pause" | "play" | "mute" | "unmute" | "up" | "down" | "app" | "home" | "back" | "status" | "show" | "game" | "games" | "scene" | "all"; what: string[]; each?: Room[]; steps?: number; off?: string[]; on?: string[]; say?: string }; // off, on and say belong to a scene
 
@@ -335,7 +335,7 @@ const LOOSE_NAMES: [RegExp, string][] = [[/^(?:jarvis|home|main)$/, "jarvis"], [
   [/^(?:content(?: stats| numbers)?|(?:tiktok|instagram) (?:stats|numbers))$/, "content"], [/^(?:(?:things|stuff) )?(?:tobuy|buy(?: list)?)$/, "buy"], [/^(?:calendar|schedule)$/, "cal"],
   [/^(?:school(?: ?work)?|classes|homework|grades)$/, "school"], [/^(?:level|goals|level (?:and )?goals|stat check)$/, "you"], [/^(?:app ?ideas?|apps ?ideas?|apps)$/, "apps"]];
 const ASKING = /\b(?:show|see|view|check(?: out)?|look(?: at)?|go|switch|change|jump|bring|pull|put|open|display|get|take|navigate|flip|head|move|want|wanna|need|let|lets|let's|lemme|can|could|would|will|you|me|i|please|hey|ok|okay|so|um|uh|just|now|real quick|for|a|the|my|zara's|up|over|on|in|of|to|at|into|hub|myhub|page|tab|tabs|section|screen|tv|xbox|edge|and)\b/g;
-function loosePage(t: string, screenless: boolean): string | null {
+function loosePage(t: string): string | null {
   if (/\b(?:change|switch|move|put)\b/.test(t) && !/\b(?:to|up|on|page|tab|tabs)\b/.test(t)) return null; // "change the calendar" is about what is on it
   const verb = /\b(?:show|see|view|check|look|go|switch|change|move|jump|bring|pull|put|open|display|get|take|navigate|flip|head)\b/.test(t), named = /\b(?:page|tab|hub|myhub)\b/.test(t);
   if (/\b(?:yourself|what|what's|how|why|when|add|save|remind|delete|make|don't|not|did|is|are)\b/.test(t)) return null;
@@ -343,12 +343,11 @@ function loosePage(t: string, screenless: boolean): string | null {
   const page = LOOSE_NAMES.find(([name]) => name.test(rest))?.[1];
   if (!page || (!named && !verb && page !== "apps")) return null;
   if (!named && (page === "jarvis" || page === "you")) return null; // "show me Jarvis" also turns on the Xbox
-  if (!named && !screenless && /^(?:open )?(?:my |the )?(?:calendar)$/.test(t)) return null; // that one is on the laptop
   if (rest === "apps" && !named) return null;
   return page;
 }
-// "screenless" is the Echo: it has no apps of its own, so "open today" can only mean the hub
-export function hubPage(said: string, screenless = false): { page: string; say: string } | null {
+// "open my calendar" means the hub's page; "open Google Calendar" is the website
+export function hubPage(said: string): { page: string; say: string } | null {
   const t = said.toLowerCase().replace(/[.!?,]+/g, " ").replace(/\bt\s?v\b/g, "tv").replace(/\s+/g, " ").trim().replace(/ (?:please|now)$/, "")
     .replace(/^(.+?)(?: \1)+$/, "$1").replace(/\bmyhub\b/g, "my hub") // the Echo sometimes hears a command twice
     .replace(/^(?:(?:they're|there|their|they|so|sure|sho|shall|shown|showed|showing) )?(?=my \S+(?: \S+)?$)/, "show "), end = "(?: (?:on|in|of) (?:my |the )?hub)?(?: on (?:my |the )?tv)?$";
@@ -359,11 +358,10 @@ export function hubPage(said: string, screenless = false): { page: string; say: 
   if ((m = t.match(new RegExp("^(?:(?:go|switch) to |show(?: me)? )?(?:the )?(next|previous|last) (?:page|tab)" + end)))) return m[1] === "next" ? { page: "next", say: "Next page." } : { page: "back", say: "The page before." };
   const here = (page: string) => ({ page, say: `Here's ${PAGES.find(([, p]) => p === page)![2]}.` });
   if ((m = t.match(new RegExp("^(show(?: me)?|(?:go|switch|change) to|switch(?: tabs?| pages?) to|pull up|bring up|open)(?: up)? (?:my |the )?(.{2,20}?)( page| tab)?(" + end.slice(0, -1) + ")$")))) {
-    if (/^open/.test(m[1]) && !m[3] && !m[4] && !screenless && m[2] === "calendar") return null; // "open calendar" is the one on the laptop
     const found = PAGES.find(([name]) => name.test(m![2]));
     if (found && !(/^(?:jarvis|home|main|you|me|level|goals)$/.test(m[2]) && !m[3])) return here(found[1]);
   }
-  const loose = loosePage(t, screenless);
+  const loose = loosePage(t);
   return loose ? here(loose) : null;
 }
 
@@ -400,12 +398,12 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
     return IN_THE_ROOM.includes(device) ? { ...free("Goodnight, Zara."), room: GOODNIGHT } : free("Goodnight, Zara. I can only switch your room when you say it to the Echo or your laptop.");
   }
   if (IN_THE_ROOM.includes(device) && WAKE.test(text)) return await wakeUp(store, chat, device, now);
-  const page = IN_THE_ROOM.includes(device) || device === "hub" ? hubPage(text, device !== "laptop" && device !== "hp") : null; // before the room, because of "open my projects on the TV"
+  const page = IN_THE_ROOM.includes(device) || device === "hub" ? hubPage(text) : null; // before the room, because of "open my projects on the TV"
   if (page) {
-    if (await store.showPage(page.page)) return free(page.say);
-    // no hub open anywhere: the laptop opens one, and it reads which page was asked for as it loads
-    if (LAPTOPS.includes(device) && !/^(?:next|back|up|down|top|bottom|reload)$/.test(page.page)) return free(page.say, "hub");
-    return free("I couldn't find your hub open on a screen. Open it, or say \"show yourself\" to put it on the TV.");
+    const shown = await store.showPage(page.page);
+    // Said to the laptop, it means the hub in front of Zara, even when a TV or phone already followed. The laptop brings it forward.
+    if (LAPTOPS.includes(device) && !(shown && /\b(?:tv|t\.v|television|xbox)\b/i.test(text))) return { ...free(page.say, "hub"), page: page.page };
+    return free(shown ? page.say : "I couldn't find your hub open on a screen. Open it, or say \"show yourself\" to put it on the TV.");
   }
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
   if (typeof room === "string") return free(room);
@@ -450,7 +448,7 @@ function together(done: Answer[]): Answer {
   if (done.length === 1) return done[0];
   const rooms = done.flatMap((d) => d.room ? [d.room] : []);
   const words = done.filter((d) => !d.room).map((d) => d.answer);
-  if (!rooms.length) return { answer: words.join(" "), used: "none", open: done.find((d) => d.open)?.open, desk: done.find((d) => d.desk)?.desk };
+  if (!rooms.length) return { answer: words.join(" "), used: "none", open: done.find((d) => d.open)?.open, page: done.find((d) => d.page)?.page, desk: done.find((d) => d.desk)?.desk };
   // the device says what the room did; anything else is said first, as a step of its own
   const each: Room[] = [...words.map((say): Room => ({ do: "scene", what: [], say })), ...rooms];
   return { answer: [...words, "Update Jarvis here, and then I can control your room."].join(" "), used: "none", room: each.length === 1 ? each[0] : { do: "all", what: [], each } };
@@ -460,7 +458,7 @@ function together(done: Answer[]): Answer {
 // they can't approve a job, send, delete, type, or end the night.
 export function screenCommand(said: string, device: string): boolean {
   const text = clean(said), laptop = LAPTOPS.includes(device), room = roomCommand(text);
-  if (hubPage(text, !laptop)) return true;
+  if (hubPage(text)) return true;
   if (device === "hub") return false;
   if (room !== null && typeof room === "object") return true;
   if (!laptop) return false;
@@ -535,7 +533,7 @@ export const ENDS_DESK = /\bdesk mode off\b|\boff desk mode\b|\bi'?m back\b|\bec
 const DONE_TALKING = /^\s*(?:stop|never ?mind|that'?s all|that is all|that'?s it|(?:good ?)?bye|good ?night|night night|thanks|thank you|no thanks|i'?m (?:good|done)|shut up|be quiet)(?:,? jarvis)?[\s.!]*$/i;
 const LOUD = (r?: Room): boolean => !!r && (["play", "app", "game"].includes(r.do) || !!r.each?.some(LOUD));
 const keepListening = (said: string, answer: Answer) => !DONE_TALKING.test(clean(said)) && !LOUD(answer.room) && answer.answer !== FREE_USED_UP &&
-  !answer.open && !["play_pause", "next_track", "previous_track", "volume_up", "lock"].includes(answer.desk?.do ?? "");
+  (!answer.open || answer.open === "hub") && !["play_pause", "next_track", "previous_track", "volume_up", "lock"].includes(answer.desk?.do ?? "");
 
 const RULES = `You are Jarvis, Zara's personal assistant. Zara uses they/them. Your answers are read aloud: use one to three short plain sentences, no lists, no markdown, no links. A story or a joke can be up to eight sentences.
 You have a dry, warm wit, like a very capable butler. Keep it light, and never let a joke get in the way of the answer.

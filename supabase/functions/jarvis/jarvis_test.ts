@@ -892,7 +892,7 @@ Deno.test("hub pages on the TV by voice", async () => {
     "pull up the AI team": "ai", "switch tabs to content": "content", "next tab": "next", "go to the previous page on my hub": "back", "show the Jarvis page": "jarvis", "open the to buy page": "buy", "show my school page": "school",
     "They're my projects.": "projects", "My calendar": "cal",
     "scroll down": "down", "Scroll down a little more, please.": "down", "keep scrolling": "down", "page up": "up", "scroll back up on the TV": "up", "go to the top": "top", "scroll all the way to the bottom of the page": "bottom" })) assertEquals(hubPage(said)?.page, page, said);
-  for (const s of ["open calendar", "show me my list", "show yourself", "show me Jarvis", "open Netflix on the TV", "open Spotify", "next", "go home", "what's next", "show me a recipe", "open my hub", "show my shopping list", "my shopping list", "what are my projects", "they're my friends", "my projects are late", "turn it down", "turn the volume up", "volume down", "go up to bed", "go down the list"]) assertEquals(hubPage(s), null, s);
+  for (const s of ["open Google Calendar", "show me my list", "show yourself", "show me Jarvis", "open Netflix on the TV", "open Spotify", "next", "go home", "what's next", "show me a recipe", "open my hub", "show my shopping list", "my shopping list", "what are my projects", "they're my friends", "my projects are late", "turn it down", "turn the volume up", "volume down", "go up to bed", "go down the list"]) assertEquals(hubPage(s), null, s);
   const f = fakeStore(), ask = async (s: string, d = "echo") => (await think(f.store, noAi, d, s)).answer;
   assertEquals([await ask("show my content"), await ask("show my calendar")], ["Here's Content.", 'I couldn\'t find your hub open on a screen. Open it, or say "show yourself" to put it on the TV.']);
   // the hub itself asks which page, with Zara's login
@@ -958,9 +958,10 @@ Deno.test("ending a chat needs no AI", async () => {
 });
 
 Deno.test("the Echo can open hub pages by name", () => {
-  for (const [said, page] of [["Open today.", "today"], ["Open AI team.", "ai"], ["Open today on MyHub.", "today"], ["Show my projects. Show my projects.", "projects"]]) assertEquals(hubPage(said, true)?.page, page, said);
-  assertEquals(hubPage("open calendar"), null); // on the laptop that is the app
-  assertEquals(hubPage("open Spotify", true), null);
+  for (const [said, page] of [["Open today.", "today"], ["Open AI team.", "ai"], ["Open today on MyHub.", "today"], ["Show my projects. Show my projects.", "projects"]]) assertEquals(hubPage(said)?.page, page, said);
+  assertEquals(hubPage("open calendar")?.page, "cal");
+  assertEquals(hubPage("open Google Calendar"), null);
+  assertEquals(hubPage("open Spotify"), null);
 });
 
 Deno.test("asking an employee what to approve reads it back, and a plain yes approves only that", async () => {
@@ -1055,8 +1056,8 @@ Deno.test("what Zara said on Dec 29: refresh, and a misheard change of voice", a
 Deno.test("loose ways of asking for a hub page, and words that aren't asking for one", () => {
   for (const [said, page] of Object.entries({ "Switch to my app ideas.": "apps", "Switch to MyAppIdeas tab in MyHub.": "apps", "Open my app ideas.": "apps", "Open App Ideas on the Hub.": "apps",
     "bring up my app ideas page": "apps", "app ideas": "apps", "can you pull up the app ideas thing": null, "take me to my projects": "projects", "I want to see my school work": "school",
-    "let me check my grades": "school", "could you put my calendar up on the TV": "cal", "go over to the AI team tab": "ai", "lemme look at things to buy": "buy" })) assertEquals(hubPage(said, true)?.page ?? null, page, said);
-  for (const s of ["change the calendar", "what's on my calendar", "add a task to check my grades", "show yourself", "show me Jarvis", "open Spotify", "I have an app idea", "my projects are late", "did you open my projects", "open notepad"]) assertEquals(hubPage(s, true), null, s);
+    "let me check my grades": "school", "could you put my calendar up on the TV": "cal", "go over to the AI team tab": "ai", "lemme look at things to buy": "buy" })) assertEquals(hubPage(said)?.page ?? null, page, said);
+  for (const s of ["change the calendar", "what's on my calendar", "add a task to check my grades", "show yourself", "show me Jarvis", "open Spotify", "I have an app idea", "my projects are late", "did you open my projects", "open notepad"]) assertEquals(hubPage(s), null, s);
   assert(screenCommand("turn off the lamp", "echo") && screenCommand("open spotify", "laptop") && screenCommand("show app ideas", "hub"));
   for (const s of ["approve the calendar", "yes", "goodnight", "type hello", "add a task buy milk", "drop the email"]) assert(!screenCommand(s, "laptop"), s);
   assert(isNoise("Oh", "echo") && isNoise("What? What? What? What?", "echo") && isNoise("Jervis.", "laptop", true) && isNoise("", "laptop", true));
@@ -1109,4 +1110,13 @@ Deno.test("opening a model in Cura is a laptop command", () => {
   for (const [said, name] of Object.entries({ "Open the helmet file in Cura.": "helmet", "Can you open up my arc reactor in Cura so I can print it": "arc reactor", "load the left gauntlet STL": "left gauntlet" })) assertEquals(deskCommand(said)?.desk, { do: "cura", text: name }, said);
   assertEquals(deskCommand("open Cura"), null);
   assert(screenCommand("open helmet in cura", "laptop") && !screenCommand("open helmet in cura", "echo"));
+});
+
+Deno.test("a page asked for on the laptop comes up there, even when the TV already followed", async () => {
+  const f = fakeStore(), say = (t: string, d = "laptop") => think(f.store, null, d, t);
+  const a = await say("show my projects");
+  assertEquals([a.answer, a.open, a.page, a.listen], ["Here's your projects.", "hub", "projects", true]);
+  assertEquals((await say("open my calendar")).page, "cal"); // no screen confirmed it: the laptop opens the hub
+  assertEquals((await say("show my projects on the TV")).open, undefined);
+  assertEquals((await say("show my projects", "echo")).open, undefined);
 });

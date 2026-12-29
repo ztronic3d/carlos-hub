@@ -1,5 +1,5 @@
 """Opens apps on this laptop: anything in its Start menu, and nothing else. What was said is only compared with the names there, never run."""
-import difflib, json, os, re, subprocess, sys, time
+import ctypes, difflib, json, os, re, subprocess, sys, time, webbrowser
 from pathlib import Path
 
 NICKNAMES = {"vs code": "visual studio code", "files": "file explorer"}
@@ -121,3 +121,39 @@ def open_in_cura(wanted, home=None):
         return "I found it, but I can't find Cura on this laptop."
     subprocess.Popen([str(program), str(found[0])])
     return f"Opening {found[0].stem} in Cura. Printing is up to you."
+
+
+HUB_TITLE = "Zara's Hub"             # what the browser calls the window when the hub is the tab in front
+NOT_PAGES = {"next", "back", "up", "down", "top", "bottom", "reload"}
+
+
+def hub_window(user32):
+    found = []
+
+    def look(window, _):
+        title = ctypes.create_unicode_buffer(200)
+        user32.GetWindowTextW(window, title, 200)
+        if user32.IsWindowVisible(window) and title.value.startswith(HUB_TITLE):
+            found.append(window)
+        return True
+    kind = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    user32.EnumWindows(kind(look), 0)
+    return found[0] if found else None
+
+
+def show_hub(url, page, user32=None, browse=None):
+    """Put the hub on the screen, so Zara sees it change. It only follows a command while it can be seen. False if there is nothing to show."""
+    if user32 is None and sys.platform == "win32":
+        user32 = ctypes.windll.user32
+    window = hub_window(user32) if user32 else None
+    if window:
+        if user32.IsIconic(window):
+            user32.ShowWindow(window, 9)          # un-minimize
+        user32.keybd_event(0x12, 0, 0, 0)         # a tap of Alt, or Windows won't let another program come forward
+        user32.keybd_event(0x12, 0, 2, 0)
+        user32.SetForegroundWindow(window)
+        return True
+    if page in NOT_PAGES:
+        return False
+    (browse or webbrowser.open)(f"{url}/#{page}")
+    return True
