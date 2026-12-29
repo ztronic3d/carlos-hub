@@ -1062,3 +1062,15 @@ Deno.test("Jarvis learns Zara's words, and the free AI turns vague asks into scr
   const bad: Chat = () => Promise.resolve(n++ ? { content: "I can't do that one." } : { tool_calls: [{ id: "1", function: { name: "do_command", arguments: '{"command":"approve the calendar"}' } }] });
   assertEquals((await say("sort that out for me", "laptop", bad)).answer, "I can't do that one.");
 });
+
+Deno.test("the Echo announces finished work and updates, but not in quiet time", async () => {
+  const noon = new Date("2026-12-29T17:00:00Z"), at = noon.toISOString();
+  const f = fakeStore([{ id: 7, title: "Building: The poster", status: "done", updated_at: at }, { id: 8, title: "Old one", status: "done", updated_at: "2026-12-20T00:00:00Z" }, { id: 9, title: "Mine", status: "done", assigned_to: "Zara", updated_at: at }]);
+  await f.store.saveSetting("announce", "Zara, I've been updated.");
+  await f.store.saveSetting("desk_until", new Date(noon.getTime() + 60_000).toISOString());
+  assertEquals(await news(f.store, noon), { again: 60 });
+  await f.store.saveSetting("desk_until", "");
+  assertEquals((await news(f.store, noon)).say, "Zara, I've been updated.");
+  assertEquals((await news(f.store, new Date(noon.getTime() + 180_000))).say, "Zara, The poster is done.");
+  assertEquals((await news(f.store, new Date(noon.getTime() + 360_000))).say, undefined);
+});
