@@ -196,7 +196,7 @@ const linkify = s => String(s??"").split(/(https?:\/\/[^\s<>"']+)/).map((x,i)=>{
 const dayOf = ts => new Date(ts).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:TZ});
 
 /* ---------------- state ---------------- */
-let D = {projects:[],deadlines:[],items:[],tasks:[],log:[],agents:[],lab:null,content:null,school:null};
+let D = {projects:[],deadlines:[],items:[],tasks:[],log:[],agents:[],lab:null,content:null,school:null,usage:null};
 const DEFAULT_P = () => ({name:"Zara",vals:[],drain:"",fy3:"",fyMsg:"",dumpLines:"",q:["college","content",""],why:["Pays for the next four years","Gets my story in front of bookers",""],pb:[{o:"",t:""},{o:"",t:""},{o:"",t:""}],bl:[],nn:["Open my hub","Drink water","Phone away by 11pm"],signed:"",stats:[5,5,5],
   habits:[{id:"h1",name:"Open my hub"},{id:"h2",name:"Read or write 20 minutes"},{id:"h3",name:"Move my body"},{id:"h4",name:"Phone away by 11pm"}],ticks:{},side:[],dump:[],booked:[],fm:{text:"",date:"",time:"",place:"",quest:""}});
 let P = DEFAULT_P();
@@ -214,7 +214,7 @@ let timer = {left:1500,run:false,iv:null};
 const saveUI = () => { sessionStorage.setItem("zh-tab", UI.tab); localStorage.setItem("zh-ui", JSON.stringify({tab:UI.tab,proj:UI.proj,low:UI.low,easy:UI.easy,calm:UI.calm})); };
 
 async function load(){
-  const [p,d,i,t,l,a,h,lab,content,school] = await Promise.all([
+  const [p,d,i,t,l,a,h,lab,content,school,usage] = await Promise.all([
     sb.from("projects").select("*").order("sort"),
     sb.from("deadlines").select("*").order("date"),
     sb.from("items").select("*").order("num"),
@@ -224,12 +224,13 @@ async function load(){
     sb.from("hub_profile").select("data").eq("id",1).maybeSingle(),
     loadLab(),
     loadContent(),
-    loadSchool()
+    loadSchool(),
+    loadUsage()
   ]);
   const err = [p,d,i,t,l,a].find(r=>r.error); if (err) throw err.error;
   if (D.tasks.length) { const was=new Map(D.tasks.map(x=>[x.id,x.updated_at])); t.data.filter(x=>was.get(x.id)!==x.updated_at&&x.project).forEach(x=>core.hit(x.project)); }
   J.at = new Date();
-  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data,lab,content,school};
+  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data,lab,content,school,usage};
   if (h.error) { profileOK = false; P = {...DEFAULT_P(), ...JSON.parse(localStorage.getItem("zh-profile")||"{}")}; }
   else {
     profileOK = true; const remote = h.data?.data || {}; const local = JSON.parse(localStorage.getItem("zh-profile")||"null");
@@ -250,6 +251,15 @@ async function loadContent(){
 async function loadSchool(){
   const [s,c,w] = await Promise.all([sb.from("school_settings").select("*").eq("id",1).maybeSingle(), sb.from("school_classes").select("*").order("id"), sb.from("school_work").select("*").order("due").order("due_time",{nullsFirst:true}).limit(1000)]);
   return s.error||c.error||w.error||!s.data ? null : {...s.data, classes:c.data, work:w.data};
+}
+// Jarvis's free AI since its allowance last reset (midnight UTC). Null if it can't be read, and then there is no meter.
+async function loadUsage(){
+  const since = new Date().toISOString().slice(0,10)+"T00:00:00Z", week = new Date(Date.now()-7*864e5).toISOString();
+  const [answers,calls,groq] = await Promise.all([
+    sb.from("jarvis_turns").select("id",{count:"exact",head:true}).eq("used","free").gte("created_at",since),
+    sb.from("jarvis_usage").select("brain,ok").gte("at",since).limit(1000),
+    sb.from("jarvis_usage").select("id").eq("brain","groq").gte("at",week).limit(1)]);
+  return answers.error||calls.error||groq.error ? null : {answers:answers.count||0, calls:calls.data, groq:groq.data.length>0};
 }
 let saveT;
 function saveP(){
@@ -671,6 +681,16 @@ async function flyOne(p){
   await sky.animate([{opacity:1},{opacity:0}],{duration:700}).finished.catch(()=>{}); sky.replaceChildren();
 }
 
+function usagePanel(){
+  const u=D.usage; if (!u) return "";
+  const limit=u.groq?130:u.calls.length?80:0, part=limit?u.answers/limit:0,  // 0: no call counted yet, so the limit is not known
+      n=b=>u.calls.filter(c=>c.brain===b).length, failed=u.calls.filter(c=>!c.ok).length;
+  const by=[["Groq",n("groq")],["Cloudflare",n("cloudflare")]].filter(x=>x[1]).map(x=>x.join(" ")).join(", ");
+  return pan("Jarvis's free AI today",`<h3>${limit?`${u.answers} of ${limit} free answers used`:plural(u.answers,"free answer used","free answers used")}</h3>
+    ${limit?`<div class="bar" aria-hidden="true" style="margin:10px 0"><div style="width:${Math.min(100,Math.round(part*100))}%${part>=.8?";background:var(--gold)":""}"></div></div>`:""}
+    ${part>=1?`<p class="bad">Today's free answers are used up.</p>`:part>=.8?`<p>Getting close to today's limit.</p>`:""}
+    <p class="small">${u.calls.length?`${plural(u.calls.length,"AI call","AI calls")}: ${by}${failed?`. ${failed} failed`:""}.`:"No AI calls counted yet today."} Resets at ${timeOf(Date.parse(new Date().toISOString().slice(0,10))+864e5)}. This is not your Claude usage.</p>`);
+}
 function ai(M){
   const run=nextRun(), jobs=aiJobs(), moved=passes();
   const team=TEAM.map((e,i)=>{ const ts=jobs.filter(t=>worker(t)===e), open=ts.filter(t=>t.status!=="done"), need=open.filter(t=>t.status==="needs_approval").at(-1), work=open.find(isWorking), stuck=open.find(t=>t.status==="blocked"), now=work||need||stuck||[...open].sort(byDue)[0];
@@ -693,6 +713,7 @@ function ai(M){
   <div class="team"><div><div class="map"><svg class="web" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${team.map(e=>{ const [x,y]=place(e.i); return `<path d="M50 47L${x} ${y}" class="${e.mood}"/>`; }).join("")}</svg>${slot}${team.map(node).join("")}</div>
     ${moved.length?`<div class="passed"><p id="pass" aria-live="polite">${esc(moved.at(-1).text)}</p>${still()?"":`<button class="link" data-act="replay">Watch again</button>`}</div>`:`<p class="small" style="text-align:center">When work moves between them, you'll see it here.</p>`}</div><div class="side">${who}${hire}</div></div>
   <div class="stack" style="margin-top:26px">
+  ${usagePanel()}
   ${fold("board","Move a job by hand",`<div class="lanes">${STATUSES.map(([k,l])=>{ const ts=D.tasks.filter(t=>t.status===k&&t.id!==STANDING_NOTE&&!isHire(t)); return `<section><h2><span>${l}</span><span>${ts.length}</span></h2>${ts.map(t=>`<div class="job"><p>${esc(jobName(t))}</p><p class="small">${esc(worker(t)?.n||t.assigned_to)}, ${esc((M.proj(t.project)||{}).short||"Whole life")}</p><select class="field" style="margin-top:6px" data-task="${t.id}" aria-label="Move ${esc(t.title)}">${STATUSES.map(([s,n])=>`<option value="${s}" ${s===t.status?"selected":""}>${n}</option>`).join("")}</select></div>`).join("")}</section>`; }).join("")}</div>`,"pan")}
   ${fold("others","Your other AIs",others.map(a=>{ const ts=D.tasks.filter(t=>t.assigned_to===a.name&&t.status!=="done"); return `<div class="job"><h3>${esc(a.name)}</h3><p>${esc(a.good_at)}</p><p class="small">${esc(a.how_reached)}</p>${ts.map(jobLine).join("")}</div>`; }).join("")+`<p class="small" style="margin-top:10px">Upsy holds what Claude and Muse remember. <a href="https://upsy.ai" target="_blank" rel="noopener">Open Upsy</a></p>`,"pan")}
   ${fold("log","History",D.log.slice(0,25).map(l=>`<div class="li"><span>${esc(l.actor)} ${esc(l.note)}</span><span>${dayOf(l.created_at)}, ${timeOf(l.created_at)}</span></div>`).join("")||"<p>Nothing yet.</p>","pan")}</div>`;
