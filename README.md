@@ -4,7 +4,7 @@ Your project hub plus a shared task board that all your AI agents read and write
 Plain HTML + Supabase (database, login, live updates), hosted free on Vercel. No build step.
 
 ## Files
-- `index.html` — the whole app: Jarvis (the main screen), Today, AI team, Projects, Content, To buy, School, App ideas, Calendar and You
+- `index.html` — the whole app: Jarvis (the main screen), Today, AI team, Projects, Content, To buy, School, App ideas (talk an app idea through with Jarvis, then open it in Lovable), Calendar and You
 - `config.js` — your Supabase URL + publishable key (fill in)
 - `supabase/schema.sql` — tables + security (run first)
 - `supabase/seed.sql` — NOT in this repo on purpose (it holds personal project details and the repo is public). It lives in the Claude project files; run it second.

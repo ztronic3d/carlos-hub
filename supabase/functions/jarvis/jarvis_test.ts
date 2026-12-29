@@ -9,6 +9,7 @@ import { cloudflare, groqFirst, photon, supabaseStore, telegram, claudeTask, tex
 import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, stacked, type Turn, needsLaptop } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
+import { fit } from "./idea.ts";
 import { news } from "./news.ts";
 import { dueTimers, textReminders, timerCommand } from "./timers.ts";
 import { kindOf, seeFiles, type Sight } from "./sight.ts";
@@ -990,4 +991,19 @@ Deno.test("several commands in one breath, laptop controls and staying in the ch
   assertEquals((await think(store, null, "echo", "turn off the lamp")).listen, false);
   await think(store, null, "echo", "talk slower");
   assertEquals(await store.setting("voice_speed"), "0.77");
+});
+
+Deno.test("app ideas: its own talk, the first dump always stays, and a send off asks for the long plan", async () => {
+  const f = fakeStore([]), asked: { n: number; system: string; long?: boolean }[] = [];
+  const chat = (m: { role: string; content: string | null }[], _t: unknown[], _p?: boolean, long?: boolean) => { asked.push({ n: m.length, system: m[0].content!, long }); return Promise.resolve({ content: "Who is it for?" }); };
+  const d = await deps({ store: f.store, chat, isZara: (l) => Promise.resolve(l === "zara") });
+  const ask = async (idea: unknown, login = "zara") => { const r = await handle(post("hub", { idea }, { authorization: "Bearer " + login }), d); return [r.status, await r.json()]; };
+  assertEquals((await ask({ talk: [{ me: true, text: "a suit tracker" }] }, "someone"))[0], 401);
+  assertEquals(await ask({ talk: [{ me: true, text: "a suit tracker" }] }), [200, { answer: "Who is it for?" }]);
+  await ask({ talk: [{ me: true, text: "a suit tracker" }], send: true });
+  assertEquals(asked.map((a) => [a.n, a.long]), [[2, false], [2, true]]);
+  assertMatch(asked[1].system, /^Write the prompt an AI app builder/);
+  const long = [{ me: true, text: "the dump" }, ...Array.from({ length: 30 }, (_, i) => ({ me: i % 2 === 0, text: String(i).repeat(400) }))];
+  assertEquals([fit(long)[0].text, fit(long).at(-1), fit(long).length < long.length], ["the dump", long.at(-1), true]);
+  assertEquals((await handle(post("hub", { idea: { talk: [{ me: true, text: "x" }] } }, { authorization: "Bearer zara" }), await deps({ store: f.store, isZara: () => Promise.resolve(true) }))).status, 503);
 });
