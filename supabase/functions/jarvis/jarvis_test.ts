@@ -944,3 +944,10 @@ Deno.test("the Echo can open hub pages by name", () => {
   assertEquals(hubPage("open calendar"), null); // on the laptop that is the app
   assertEquals(hubPage("open Spotify", true), null);
 });
+
+Deno.test("asking an employee what to approve reads it back, and a plain yes approves only that", async () => {
+  const { store } = fakeStore([{ title: "Quality checks: lawyer questions", details: "For: Checker", status: "needs_approval", result: "The questions are ready." }]);
+  const read = (await think(store, null, "echo", "What does my checker have me to approve?")).answer;
+  assertMatch(read, /lawyer questions.*The questions are ready.*Do you approve it\?/s);
+  assertMatch((await think(store, null, "echo", "yes")).answer, /is approved/);
+});
