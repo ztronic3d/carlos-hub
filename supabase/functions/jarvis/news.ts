@@ -19,18 +19,19 @@ export async function news(store: Store, now = new Date()): Promise<{ say?: stri
     await store.saveSetting("say_once", "");
     return { say: once, again: 60 };
   }
-  // A timer Zara asked for is said even at night, but not over the top of them talking
+  const s = await load(store), h = hour(now);
+  // "Goodnight" lasts until the next morning, or it was said more than half a day ago
+  const asleep = !!s.night && now.getTime() - Date.parse(s.night) < 14 * 3600_000 && (h < MORNING || now.getTime() - Date.parse(s.night) < 5 * 3600_000);
+  const quiet = asleep || (h >= BED && h < MORNING);
+  // Timers and reminders Zara asked for, but not over the top of them talking
   if (now.getTime() - ((await store.state("echo")).at ?? 0) >= 30_000) {
-    const due = await dueTimers(store, now);
+    const due = await dueTimers(store, now, quiet);
     if (due) {
       await store.saveTurn({ device: "echo", said: "(Jarvis spoke first)", answered: due, used: "none" });
       return { say: due, again: 30 };
     }
   }
-  const s = await load(store), h = hour(now);
-  // "Goodnight" lasts until the next morning, or it was said more than half a day ago
-  const asleep = !!s.night && now.getTime() - Date.parse(s.night) < 14 * 3600_000 && (h < MORNING || now.getTime() - Date.parse(s.night) < 5 * 3600_000);
-  if (s.off || asleep || (h >= BED && h < MORNING)) return { again: 60 };
+  if (s.off || quiet) return { again: 60 };
   const waiting = (await store.jobs()).filter((j) => j.kind === "task" && ["needs_approval", "blocked"].includes(j.status)), seen = s.seen ?? [];
   const fresh = waiting.filter((j) => !seen.includes(j.id) && now.getTime() - Date.parse(j.updated_at) < FRESH);
   if (fresh.length && now.getTime() - ((await store.state("echo")).at ?? 0) < TALKING) return { again: 60 };
