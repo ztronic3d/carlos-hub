@@ -154,8 +154,15 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
   return { store, isZara, keyHash: async (device) => (await must(db.from("device_keys").select("key_hash").eq("name", device).maybeSingle())).data?.key_hash ?? null };
 }
 
+// ---------- the count of AI calls, for the hub's meter: which job, which brain, did it work, how long. Never any words ----------
+export type Used = (job: "chat" | "hear" | "speak" | "photo" | "pdf", brain: "groq" | "cloudflare", ok: boolean, ms: number) => void;
+const counted = async <T>(used: Used | undefined, job: Parameters<Used>[0], brain: Parameters<Used>[1], run: () => Promise<T>): Promise<T> => {
+  const at = Date.now();
+  try { const out = await run(); used?.(job, brain, true, Date.now() - at); return out; } catch (e) { used?.(job, brain, false, Date.now() - at); throw e; }
+};
+
 // ---------- the main brain: Groq's free plan (gpt-oss-120b). Whatever goes wrong there, the backup answers ----------
-export function groqFirst(key: string, backup: Chat): Chat {
+export function groqFirst(key: string, backup: Chat, used?: Used): Chat {
   const groq: Chat = async (messages, tools, _privately, long) => {
     const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST", signal: AbortSignal.timeout(long ? 30_000 : 12_000), headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
@@ -169,21 +176,22 @@ export function groqFirst(key: string, backup: Chat): Chat {
   };
   return Object.assign<Chat, { outside: boolean }>(async (messages, tools, privately, long) => {
     if (privately) return await backup(messages, tools, privately, long);
-    try { return await groq(messages, tools, privately, long); } catch (e) { console.error("The backup brain answers:", (e as Error).message); return await backup(messages, tools, privately, long); }
+    try { return await counted(used, "chat", "groq", async () => await groq(messages, tools, privately, long)); } catch (e) { console.error("The backup brain answers:", (e as Error).message); return await backup(messages, tools, privately, long); }
   }, { outside: true });
 }
 
 // ---------- the backup brain, hearing, voice and photos: Cloudflare Workers AI ----------
-export function cloudflare(account: string, token: string) {
+export function cloudflare(account: string, token: string, used?: Used) {
   const base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai`;
-  const send = async (path: string, body: unknown) => {
+  const jobOf = (path: string, body: unknown) => path.includes("whisper") ? "hear" : path.includes("aura") ? "speak" : (body as { model?: string }).model?.includes("gemma") ? "photo" : "chat";
+  const send = (path: string, body: unknown) => counted(used, jobOf(path, body), "cloudflare", async () => {
     const r = await fetch(base + path, {
       method: "POST", signal: AbortSignal.timeout(25_000),
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body),
     });
     if (!r.ok) throw new Error(`Free AI answered ${r.status}: ${(await r.text()).slice(0, 300)}`);
     return r;
-  };
+  });
   const call = async (path: string, body: unknown) => await (await send(path, body)).json();
   const chat: Chat = async (messages, tools, _privately, long) =>
     (await call("/v1/chat/completions", { model: "@cf/openai/gpt-oss-20b", messages, max_tokens: long ? 2000 : 700, ...(tools.length ? { tools } : {}) })).choices[0].message;
@@ -207,14 +215,14 @@ export function cloudflare(account: string, token: string) {
       messages: [{ role: "system", content: system }, { role: "user", content: [{ type: "text", text: words },
         ...pictures.map((p) => ({ type: "image_url", image_url: { url: `data:${p.type};base64,${Buffer.from(p.bytes).toString("base64")}` } }))] }],
     })).choices[0].message.content ?? ""),
-    pdf: async (bytes) => {
+    pdf: (bytes) => counted(used, "pdf", "cloudflare", async () => {
       const form = new FormData();
       form.append("files", new Blob([bytes as BlobPart], { type: "application/pdf" }), "file.pdf");
       const r = await fetch(base + "/tomarkdown", { method: "POST", signal: AbortSignal.timeout(40_000), headers: { authorization: `Bearer ${token}` }, body: form });
       if (!r.ok) throw new Error(`Free AI answered ${r.status} to a PDF`);
       const page = (await r.json()).result?.[0];
       return page?.format === "markdown" ? String(page.data ?? "") : "";
-    },
+    }),
   };
   return { chat, hear, speak, sight };
 }

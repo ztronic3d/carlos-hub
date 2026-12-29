@@ -45,6 +45,9 @@ How each agent reaches the board:
 ## TV feed
 `tv_feed()` gives the Roku app counts, job titles and dates, and nothing else. It is read-only and needs its own key. College, laptop and CFO jobs, and jobs with no project, come without a title. Keys are never stored here: `device_keys` holds only a hash of each.
 
+## AI meter
+The AI team page shows Jarvis's free answers used today and the AI calls behind them. The `jarvis` function writes one row per call to `jarvis_usage` (run `supabase/jarvis-usage.sql`): which job, which AI, whether it worked and how long it took. Never words.
+
 ## Content page
 Zara's TikTok and Instagram numbers: followers over time, views, likes, newest and most watched posts. `supabase/functions/content/` reads them once a day (5:40 AM Eastern, 6:40 in summer) through each app's official, free connection. It can't post or message. History starts on the first day, because neither app hands over old daily numbers here. Until an account is connected, Zara can type its numbers in.
 

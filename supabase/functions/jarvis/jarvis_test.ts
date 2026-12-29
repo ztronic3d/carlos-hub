@@ -1089,3 +1089,17 @@ Deno.test("the Echo announces finished work and updates, but not in quiet time",
   assertEquals((await news(f.store, new Date(noon.getTime() + 180_000))).say, "Zara, The poster is done.");
   assertEquals((await news(f.store, new Date(noon.getTime() + 360_000))).say, undefined);
 });
+
+Deno.test("each AI call is counted with no words in it", async () => {
+  const real = globalThis.fetch, seen: unknown[][] = [];
+  const used = (...row: unknown[]) => void seen.push(row);
+  globalThis.fetch = ((url: string) => Promise.resolve(String(url).includes("groq") ? new Response("", { status: 429 })
+    : Response.json({ choices: [{ message: { content: "hi" } }], result: { text: "hello" } }))) as typeof fetch;
+  try {
+    const ai = cloudflare("a", "t", used);
+    await groqFirst("k", ai.chat, used)([{ role: "user", content: "secret words" }], [], false);
+    await ai.hear("audio");
+    assertEquals(seen.map((r) => r.slice(0, 3)), [["chat", "groq", false], ["chat", "cloudflare", true], ["hear", "cloudflare", true]]);
+    assert(seen.every((r) => r.length === 4 && typeof r[3] === "number"));
+  } finally { globalThis.fetch = real; }
+});
