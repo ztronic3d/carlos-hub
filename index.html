@@ -38,7 +38,8 @@ p{margin:0}
 .clock{font-size:30px;font-weight:300;line-height:1}
 .live{display:flex;gap:7px;align-items:center;justify-content:flex-end;font-size:14px;color:var(--muted);margin-top:5px}.live i{width:8px;height:8px;border-radius:50%;background:var(--coral)}.live.on i{background:var(--cy)}
 .bar7{display:flex;gap:2px}.bar7 button{border:0;background:none;color:var(--muted);padding:8px 10px;min-height:44px;border-bottom:2px solid transparent}.bar7 button:hover{color:#fff}.bar7 button[aria-current]{color:#fff;border-color:var(--cy)}
-@media (max-width:1340px){.bar7{display:none}}
+@media (max-width:1340px){.bar7 button{padding:8px 5px;font-size:15px}.corner{gap:12px}}
+@media (max-width:1240px){.bar7{display:none}}
 .buy .li{padding-top:0;border:0}.buy .li>span:last-child{color:#F6FDFF;font-size:19px}.buy .why{margin:2px 0 8px;color:var(--soft)}a.btn{text-decoration:none;display:inline-flex;align-items:center}a.btn.go{color:#02202C}
 .grade{font-size:23px;font-weight:500;color:#F6FDFF}.steps3{margin:0 0 14px;padding-left:20px;color:var(--soft)}.steps3 li{padding:4px 0}
 .menu{width:50px;height:50px;border:1px solid var(--dim);border-radius:50%;background:rgba(4,20,32,.75);display:grid;place-items:center}
@@ -1199,6 +1200,28 @@ document.addEventListener("click", async e=>{
   if (a==="app-save") { J.appMic?.abort(); keepApp(); J.drafts.app=""; return showApp(); }
   if (a==="app-open") { const x=P.apps.find(x=>x.id===t.dataset.id); P.apps=P.apps.filter(y=>y!==x); keepApp(); P.appTalk=x.talk||(x.dump?[{me:true,text:x.dump}]:[]); P.appPrompt=x.prompt||x.handoff||""; showApp(); return scrollTo(0,0); }
   if (a==="app-del") { if (!confirm("Delete this idea for good?")) return; P.apps=P.apps.filter(x=>x.id!==t.dataset.id); return showApp(); }
+  if (a==="stats-now") return statsNow();
+  if (a==="school-now") return schoolNow();
+  if (a==="grades") { J.grades=!J.grades; return render(); }
+  if (a==="class-edit") { J.editClass=+t.dataset.id||null; render(); return app.querySelector(`[data-class="${J.editClass}-name"]`)?.focus(); }
+  if (a==="class-remove") { const c=D.school.classes.find(x=>x.id==t.dataset.id); if (!J.sureClass||J.sureClass!==c.id) { J.sureClass=c.id; t.textContent="Tap again to remove it"; return; }
+    const r=await sb.from("school_classes").delete().eq("id",c.id); if(r.error) return toast("Could not save: "+r.error.message,true); J.editClass=J.sureClass=null; toast("Class removed."); return refresh(); }
+  if (a==="bought"||a==="skip"||a==="rebuy") { const st={bought:"Bought",skip:"Skipped",rebuy:"To buy"}[a], r=await sb.from("items").update({status:st}).eq("id",t.dataset.id);
+    if (r.error) return toast("Could not save: "+r.error.message,true); toast(a==="rebuy"?"Back on the list.":a==="skip"?"Skipped. You can put it back below.":"Nice. Moved to bought."); return refresh(); }
+  if (a==="replay") return fly(passes().slice(-3));
+  if (a==="tell-close") return tellBox.close();
+  if (a==="menu") { if (navBox.open) return navBox.close(); paintMenu(); return navBox.showModal(); }
+  if (a==="pan") { J.pan=t.dataset.k; return render(); }
+  if (a==="show-all") { J.all=!J.all; return render(); }
+  if (a==="logout") { navBox.close(); await sb.auth.signOut(); return; }
+  if (a==="easy"||a==="calm"||a==="low") { UI[a]=!UI[a]; saveUI(); render(); paintMenu(); core.once(); return navBox.querySelector(`[data-act=${a}]`).focus(); }
+  if (a==="clip-del") { P.plan=P.plan.filter(c=>c.id!==t.dataset.id); saveP(); return render(); }
+  if (a==="habit-del") { P.habits=P.habits.filter(h=>h.id!==t.dataset.id); saveP(); return render(); }
+  if (a==="m-prev"||a==="m-next"||a==="m-today") { UI.month = a==="m-today"?0:UI.month+(a==="m-next"?1:-1); return render(); }
+  if (a==="timer") { if (timer.run) { clearInterval(timer.iv); timer.run=false; } else { timer.run=true; timer.iv=setInterval(()=>{ timer.left--; const c=document.getElementById("focus"); if(c) c.textContent=clockLeft(); if(timer.left<=0){ clearInterval(timer.iv); timer.run=false; timer.left=1500; toast("Focus round done! Take a break."); render(); } },1000); } return render(); }
+  if (a==="timer-reset"||a==="timer-10") { clearInterval(timer.iv); timer.run=false; timer.left=a==="timer-10"?600:1500; return render(); }
+  if (a==="book") { const f=P.fm; if(!f.text.trim()||!f.date) return toast("Add a step and a day first."); P.booked.push({...f}); P.fm={text:"",date:"",time:"",place:"",quest:""}; saveP(); toast("Locked in. It's on your calendar. +20 XP"); return render(); }
+  if (a==="dump-del") { P.dump.splice(+t.dataset.i,1); saveP(); return render(); }
   if (a==="dump-side") { const d=P.dump.splice(+t.dataset.i,1)[0]; P.side.unshift({id:uid(),name:d.text,notes:"",links:[],files:[],done:false,project:""}); saveP(); toast("Parked in side quests"); return render(); }
   if (a==="side-del") { P.side=P.side.filter(s=>s.id!==t.dataset.id); saveP(); return render(); }
   if (a==="side-copy") { const s=P.side.find(x=>x.id===t.dataset.id); try { await navigator.clipboard.writeText(briefOf(s)); toast("Brief copied. Paste it into "+(s.to||"Claude")+"."); } catch { toast("Could not copy. Select the text in the AI board task instead.", true); } return; }
