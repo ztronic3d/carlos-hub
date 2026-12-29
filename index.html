@@ -459,11 +459,16 @@ function jarvis(M){
   <nav class="ptabs" aria-label="Panels">${tab("ok","Needs you",M.waiting)}${tab("wk","Working",work.length)}${tab("up","Updates",fresh)}${tab("nx","Next",next.length)}</nav></div>`;
 }
 
+const openHires = () => D.tasks.filter(t=>isHire(t)&&t.status==="needs_approval").sort((a,b)=>a.id-b.id).slice(0,3);
+const hireCard = t => `<div class="job" id="ask-task-${t.id}"><h3>${esc(hireName(t))}</h3><p>${esc(t.details||"")}</p>${t.result?`<p class="small">${esc(t.result)}</p>`:""}<div class="row" style="margin-top:10px"><button class="btn sm" data-act="approve" data-k="task-${t.id}">Hire</button><button class="btn sm" data-act="drop" data-k="task-${t.id}">No thanks</button></div></div>`;
 function okPage(M){
   const list=asks(M), show=J.all?list:list.slice(0,UI.low?2:5);
+  const stuck=aiJobs().filter(t=>t.status==="blocked"), hires=openHires();
   return `${head("Needs your OK",list.length?`${plural(list.length,"thing","things")}. Start at the top. Approving never sends, posts or buys anything.`:"You're all caught up.")}
   ${undoBar()}<div class="stack" style="max-width:860px">${show.map(a=>`<section class="pan gold">${a.html()}</section>`).join("")}
-  ${list.length>show.length||(J.all&&list.length>5)?`<button class="btn" data-act="show-all" style="align-self:flex-start">${J.all?"Show fewer":`Show all ${list.length}`}</button>`:""}</div>`;
+  ${list.length>show.length||(J.all&&list.length>5)?`<button class="btn" data-act="show-all" style="align-self:flex-start">${J.all?"Show fewer":`Show all ${list.length}`}</button>`:""}
+  ${stuck.length?fold("ok-stuck",`Stuck jobs (${stuck.length})`,stuck.map(t=>`<div class="li"><span>${esc(jobName(t))}<br><span class="small">Stuck ${stuckFor(t)}</span></span><button class="btn sm" data-tab="ai">AI team</button></div>`).join(""),"sci"):""}
+  ${hires.length?fold("ok-hires",`Hiring ideas (${hires.length})`,hires.map(hireCard).join(""),"sci"):""}</div>`;
 }
 
 /* ---- things to buy: rows in items with no project ----
@@ -668,8 +673,8 @@ function ai(M){
       ${me.last?`<p class="small" style="margin-top:10px">Last finished: ${esc(jobName(me.last))}, ${dayOf(me.last.updated_at)}</p>`:""}
       ${me.ts.length>1||me.last?fold("emp-"+me.n,me.ts.length===1?"See the job":`All ${me.ts.length} jobs`,me.ts.map(jobLine).join("")):""}
       <div class="foot">${me.need?`<button class="link g" data-act="goto" data-k="task-${me.need.id}">${me.need===me.now?"Look at it":"One needs your OK"}</button>`:""}<button class="link" data-act="give" data-k="${me.n}">Give a task</button></div></section>`;
-  const hires=D.tasks.filter(t=>isHire(t)&&t.status==="needs_approval").sort((a,b)=>a.id-b.id).slice(0,3);
-  const hire = `<section class="pan hires"><h2>Recommended employees</h2>${undoBar()}${hires.map(t=>`<div class="job" id="ask-task-${t.id}"><h3>${esc(hireName(t))}</h3><p>${esc(t.details||"")}</p>${t.result?`<p class="small">${esc(t.result)}</p>`:""}<div class="row" style="margin-top:10px"><button class="btn sm" data-act="approve" data-k="task-${t.id}">Hire</button><button class="btn sm" data-act="drop" data-k="task-${t.id}">No thanks</button></div></div>`).join("")||"<p>None right now</p>"}</section>`;
+  const hires=openHires();
+  const hire = `<section class="pan hires"><h2>Recommended employees</h2>${undoBar()}${hires.map(hireCard).join("")||"<p>None right now</p>"}</section>`;
   const others=D.agents.filter(a=>!/^(Claude|Zara|Carlos)/.test(a.name));
   return `${head("Your AI team",`${TEAM.length} roles, all done by Claude.${run?` The team ${run.what} ${run.label}.`:""}`,"")}
   <div class="team"><div><div class="map"><svg class="web" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${team.map(e=>{ const [x,y]=place(e.i); return `<path d="M50 47L${x} ${y}" class="${e.mood}"/>`; }).join("")}</svg>${slot}${team.map(node).join("")}</div>
@@ -688,10 +693,27 @@ function habits(){
   ${fold("habits","Add or remove habits",`<form class="row" data-form="habit" style="flex-wrap:nowrap;margin-top:8px"><input class="field" name="t" aria-label="New habit" placeholder="Add a habit"><button class="btn">Add</button></form>${SCI("Missing one day barely changes how fast a habit forms. What matters is coming back the next day (Lally and others, 2010).")}`,"sci")}`;
 }
 const clockLeft = () => Math.floor(timer.left/60)+":"+pad(timer.left%60);
+/* ---- one list of dates: hub tasks (Jarvis reminders are tasks too), deadlines and school work ---- */
+const openTasks = () => D.tasks.filter(t=>t.id!==STANDING_NOTE && !isHire(t) && t.status!=="done");
+const openWork = () => (D.school?.work||[]).filter(w=>!w.done);
+function duePanel(M){
+  const now = d => d && days(d)<=0, late = d => d && days(d)<0;
+  const mine = t => t.assigned_to===ME && t.status!=="needs_approval";
+  const row = (title,sub,btn="",bad=false) => `<div class="li"><span>${esc(title)}<br><span class="small ${bad?"bad":""}">${esc(sub)}</span></span>${btn}</div>`;
+  const task = t => row(jobName(t), [t.due?when(t.due):"", mine(t)?"":t.assigned_to, (M.proj(t.project)||{}).short].filter(Boolean).join(", "), mine(t)?`<button class="btn sm" data-act="did" data-k="task-${t.id}">Done</button>`:"", late(t.due));
+  const tasks = openTasks().filter(t=>now(t.due)).sort(byDue);
+  // a deadline or school work that passed long ago is not today's job
+  const dls = D.deadlines.filter(x=>days(x.date)===0);
+  const work = openWork().filter(w=>now(w.due) && days(w.due)>=-14);
+  const undated = openTasks().filter(t=>mine(t)&&!t.due).sort(byDue);
+  const rows = dls.map(d=>row(d.label,"Deadline today")).join("")+work.map(workLine).join("")+tasks.map(task).join("");
+  return pan("Due today", (rows||"<p>Nothing is due today.</p>") + (undated.length?fold("undated",`Your to-dos with no date (${undated.length})`,undated.map(task).join(""),"sci"):""));
+}
 function today(M){
   const top=UI.low?M.top.slice(0,2):M.top, tips=BL.filter(b=>P.bl.includes(b[0])), ifs=P.pb.filter(b=>b.o.trim()&&b.t.trim()), fm=P.fm;
-  return `${head("Today",`${nowNY().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})}. ${top.length?"Do the first one first.":"Nothing is waiting. Enjoy it."}`)}${notes()}
-  <div class="grid g2"><div class="stack">
+  return `${head("Today",`${nowNY().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})}. ${openTasks().some(t=>t.due&&days(t.due)<=0)||openWork().some(w=>days(w.due)<=0&&days(w.due)>=-14)||D.deadlines.some(x=>days(x.date)===0)?"Start with what's due.":top.length?"Do the first one first.":"Nothing is waiting. Enjoy it."}`)}${notes()}
+  ${undoBar()}<div class="grid g2"><div class="stack">
+    ${duePanel(M)}
     ${top.length?pan("Your top three",top.map(i=>itemCheck(i,esc((M.proj(i.project)||{}).short||""))).join("")):""}
     ${pan("Habits this week",habits())}
   </div><div class="stack">
@@ -740,12 +762,14 @@ function hq(M){
 function cal(M){
   const base=nowNY(), d0=new Date(base.getFullYear(), base.getMonth()+UI.month, 1), y=d0.getFullYear(), m=d0.getMonth(), lead=(d0.getDay()+6)%7, dim=new Date(y,m+1,0).getDate(), W=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
   const ev={}; D.deadlines.forEach(x=>(ev[x.date]=ev[x.date]||[]).push(`<span class="ev">${esc((M.proj(x.project)||{}).short)}: ${esc(x.label)}</span>`));
+  openWork().forEach(w=>(ev[w.due]=ev[w.due]||[]).push(`<span class="ev">School: ${esc(w.title)}</span>`));
+  openTasks().filter(t=>t.due).forEach(t=>(ev[t.due]=ev[t.due]||[]).push(`<span class="ev me">${esc(jobName(t))}</span>`));
   P.booked.forEach(b=>(ev[b.date]=ev[b.date]||[]).push(`<span class="ev me">${esc(b.time)} ${esc(b.text)}${b.place?", "+esc(b.place):""}</span>`));
   const cells=[]; for(let i=0;i<lead;i++) cells.push('<div class="void" aria-hidden="true"></div>');
   for(let n=1;n<=dim;n++){ const iso=y+"-"+pad(m+1)+"-"+pad(n), e=ev[iso]||[]; cells.push(`<div class="day ${iso===todayIso()?"now":iso<todayIso()?"past":""} ${e.length?"":"empty"}"><b><span>${W[(lead+n-1)%7]} </span>${n}</b>${e.join("")}</div>`); }
   const nx=D.deadlines.find(x=>days(x.date)>=0);
   return `${head("Calendar",nx?`Next deadline: ${esc(nx.label)}, ${when(nx.date)}.`:"No deadlines coming up.")}
-  <div class="row" style="margin-bottom:14px"><h2 style="margin:0 6px 0 0;min-width:7.5em">${d0.toLocaleDateString("en-US",{month:"long",year:"numeric"})}</h2><button class="btn" data-act="m-prev">Previous</button>${UI.month?'<button class="btn" data-act="m-today">This month</button>':""}<button class="btn" data-act="m-next">Next</button><span class="small">Filled is a deadline. Outlined is a step you booked.</span></div>
+  <div class="row" style="margin-bottom:14px"><h2 style="margin:0 6px 0 0;min-width:7.5em">${d0.toLocaleDateString("en-US",{month:"long",year:"numeric"})}</h2><button class="btn" data-act="m-prev">Previous</button>${UI.month?'<button class="btn" data-act="m-today">This month</button>':""}<button class="btn" data-act="m-next">Next</button><span class="small">Filled is a deadline or school work. Outlined is a task or a step you booked.</span></div>
   <div class="cal">${W.map(w=>`<div class="wd small" style="padding:2px 8px">${w}</div>`).join("")}${cells.join("")}</div>`;
 }
 
