@@ -93,9 +93,11 @@ export function supabaseStore(db: any): { store: Store; keyHash(device: string):
       await must(db.from("jarvis_memory").delete().like("fact", topic + ": %").lt("id", data.id));
     },
     memories: async () => (await must(db.from("jarvis_memory").select("fact").order("id"))).data.map((r: { fact: string }) => r.fact),
-    recentTurns: async (device) => {
+    // one conversation across Zara's devices: what was said on the Echo can be picked up on the phone
+    recentTurns: async (device, everywhere) => {
       const since = new Date(Date.now() - 10 * 60_000).toISOString(); // a conversation goes quiet after 10 minutes
-      return ((await must(db.from("jarvis_turns").select("device,said,answered,used").eq("device", device).gte("created_at", since).order("id", { ascending: false }).limit(4))).data as Turn[]).reverse();
+      const turns = db.from("jarvis_turns").select("device,said,answered,used");
+      return ((await must(turns[everywhere ? "neq" : "eq"]("device", everywhere ? "muse" : device).gte("created_at", since).order("id", { ascending: false }).limit(4))).data as Turn[]).reverse();
     },
     freeAnswersToday: async () =>
       (await must(db.from("jarvis_turns").select("id", { count: "exact", head: true }).eq("used", "free").gte("created_at", midnight()))).count ?? 0,
