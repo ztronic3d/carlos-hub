@@ -19,9 +19,9 @@ import { morningCheckIn } from "./checkin.ts";
 import { news as speakFirst } from "./news.ts";
 import { textReminders } from "./timers.ts";
 import { echoSpeed, echoVoice } from "./voice.ts";
-import { type Fetched, seeFiles, type Sight } from "./sight.ts";
+import { type Fetched, seeFiles, seeScreen, type Sight } from "./sight.ts";
 import { LISTENERS, myTurn, readWoke, woke } from "./who.ts";
-import { FREE_USED_UP, type Chat, MUSE_TOOLS, runTool, type Store, deskMode, ENDS_DESK, isNoise, think } from "./brain.ts";
+import { FREE_USED_UP, type Chat, MUSE_TOOLS, runTool, type Store, deskMode, ENDS_DESK, hubPage, isNoise, LAPTOPS, needsLaptop, roomCommand, think } from "./brain.ts";
 import { ideaTalk } from "./idea.ts";
 
 export type Deps = {
@@ -69,7 +69,7 @@ export type Phone = {
   url(query: string): string;
 };
 
-const MAX_BODY = 1_500_000; // about 30 seconds of speech
+const MAX_BODY = 2_500_000; // about 30 seconds of speech, and a picture of the screen
 const MAX_HUB_BODY = 9_000_000; // photos the hub made smaller first, or one PDF of about 6 MB
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "POST" }; // the login is in a header, never a cookie, so other sites can't borrow it
 const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -245,6 +245,11 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       if (heardWake && !(await myTurn(deps.store, device, heardWake, said))) return json({ heard: "", answer: "", quiet: true });
       // listening on after an answer, without "Hey Jarvis": a stray sound gets no reply
       if (isNoise(said, device, body.followup === true)) return json({ heard: "", answer: "", quiet: true });
+    }
+    // Held the hotkey: a normal command still runs; anything else is a question about the screen
+    if (typeof body?.screen === "string" && LAPTOPS.includes(device) && said.trim() && !needsLaptop(said) && !hubPage(said) && !roomCommand(said)) {
+      const picture = decode(body.screen);
+      return json({ heard: said, answer: await seeScreen(deps.store, deps.sight, device, said, picture ?? new Uint8Array()), used: "free" });
     }
     return json({ heard: said, ...(await think(deps.store, deps.chat, device, said)) });
   }

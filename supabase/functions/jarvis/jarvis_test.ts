@@ -1,7 +1,9 @@
 // Run: deno test -A supabase/functions/jarvis
 import { slower } from "./slow.ts";
+import { draft } from "./drafts.ts";
+import { seeScreen } from "./sight.ts";
 import { deskCommand } from "./desk.ts";
-import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { assert, assertThrows, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
@@ -1126,4 +1128,20 @@ Deno.test("pages go to the TV; the laptop only when asked, or when no TV answers
 
 Deno.test("Cura is understood however the hearing writes it", () => {
   for (const said of ["Open up my nightstand holder in Kira.", "Open my nightstand holder and cure up for me.", "open up my nightstand holder and my slicer."]) assertEquals(deskCommand(said)?.desk, { do: "cura", text: "nightstand holder" }, said);
+});
+
+Deno.test("email and calendar are drafts only, on a fixed address", () => {
+  const mail = draft("draft_email", { to: "not an address", subject: "Rehearsal", body: "It moved & so did we" });
+  assert(mail.link.startsWith("https://mail.google.com/mail/?") && !mail.link.includes("to=") && mail.link.includes("su=Rehearsal"));
+  const event = draft("draft_event", { title: "Rehearsal", start: "2027-01-08T17:30", minutes: 90 });
+  assert(event.link.includes("dates=20270108T173000%2F20270108T190000"));
+  assertThrows(() => draft("draft_event", { title: "x", start: "Friday" }));
+});
+
+Deno.test("a screen question is answered from the picture and only the words are kept", async () => {
+  const f = fakeStore(), seen: string[] = [];
+  const sight = { look: (_: string, words: string) => { seen.push(words); return Promise.resolve("It's a missing bracket."); }, pdf: () => Promise.resolve("") };
+  assertEquals(await seeScreen(f.store, sight, "laptop", "what is this", new Uint8Array([0xff, 0xd8, 0xff])), "It's a missing bracket.");
+  assertEquals(seen, ["what is this"]);
+  assert((await seeScreen(f.store, sight, "laptop", "what is this", new Uint8Array())).startsWith("I couldn't get"));
 });

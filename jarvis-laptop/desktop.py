@@ -1,5 +1,5 @@
 """Presses keys and scrolls on this laptop for a few fixed commands. Nothing said is ever run as a program."""
-import ctypes, sys
+import ctypes, subprocess, sys
 
 WIN, CTRL, ALT, SHIFT, TAB, ESC, D, M, T, W, C, V, F4, F5, UP, DOWN = 0x5B, 0x11, 0x12, 0x10, 0x09, 0x1B, 0x44, 0x4D, 0x54, 0x57, 0x43, 0x56, 0x73, 0x74, 0x26, 0x28
 MUTE, VOLUME_DOWN, VOLUME_UP, NEXT, PREVIOUS, PLAY, SNAPSHOT = 0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB3, 0x2C
@@ -48,3 +48,44 @@ def do(command, user32=None):
     else:
         return False
     return True
+
+
+# ---------- the talk key: hold Ctrl+Alt+J ----------
+def talk_key_held(user32=None):
+    if user32 is None:
+        if sys.platform != "win32":
+            return False
+        user32 = ctypes.windll.user32
+    return all(user32.GetAsyncKeyState(key) & 0x8000 for key in (CTRL, ALT, ord("J")))
+
+
+# The screen the pointer is on, with a ring around the pointer, made small. Windows' own tools; nothing to install.
+SHOT = """
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+Add-Type 'using System.Runtime.InteropServices; public class Dpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
+[void][Dpi]::SetProcessDPIAware()
+$at=[System.Windows.Forms.Cursor]::Position
+$b=[System.Windows.Forms.Screen]::FromPoint($at).Bounds
+$full=New-Object System.Drawing.Bitmap $b.Width,$b.Height
+$g=[System.Drawing.Graphics]::FromImage($full)
+$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size)
+$pen=New-Object System.Drawing.Pen ([System.Drawing.Color]::OrangeRed),5
+$g.DrawEllipse($pen,$at.X-$b.X-28,$at.Y-$b.Y-28,56,56)
+$w=[Math]::Min(1600,$b.Width); $h=[int]($b.Height*$w/$b.Width)
+$small=New-Object System.Drawing.Bitmap $full,$w,$h
+$codec=[System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders()|?{$_.MimeType -eq 'image/jpeg'}
+$how=New-Object System.Drawing.Imaging.EncoderParameters 1
+$how.Param[0]=New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality),70L
+$mem=New-Object System.IO.MemoryStream
+$small.Save($mem,$codec,$how)
+[Console]::Out.Write([Convert]::ToBase64String($mem.ToArray()))
+"""
+
+
+def screen_picture():
+    """A JPEG of the screen as base64, or None. It goes to Jarvis with the question and is not kept anywhere."""
+    if sys.platform != "win32":
+        return None
+    done = subprocess.run(["powershell", "-NoProfile", "-Command", SHOT], capture_output=True, timeout=20, creationflags=0x08000000)
+    text = done.stdout.decode("ascii", "ignore").strip()
+    return text if 1000 < len(text) < 1_400_000 else None

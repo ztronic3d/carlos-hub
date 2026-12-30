@@ -16,7 +16,7 @@ URL = os.environ.get("JARVIS_URL", "https://lzqwpqivyihldrikccyq.supabase.co/fun
 PORT = 47125                         # only this laptop can reach it; also stops two copies running at once
 RATE, FRAME = 16000, 1280            # 80 ms pieces, what the wake word model expects
 WAKE_SCORE = 0.5
-MAX_SECONDS, QUIET_SECONDS, START_SECONDS = 20, 1.9, 6
+MAX_SECONDS, QUIET_SECONDS, START_SECONDS = 20, 1.5, 6
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 VOICE = 9                            # in the Kokoro voice pack: 9 = George, 10 = Lewis
 
@@ -94,6 +94,18 @@ def record(next_frame, room_noise):
         if not heard and (i + 1) * FRAME / RATE >= START_SECONDS:
             return None
     return np.concatenate(frames) if heard else None
+
+
+def record_held(next_frame, held):
+    """Record for as long as the talk key is down. None for a tap with nothing said."""
+    frames = []
+    while held() and len(frames) < MAX_SECONDS * RATE // FRAME:
+        frames.append(next_frame())
+    return np.concatenate(frames) if len(frames) * FRAME >= RATE / 2 else None
+
+
+# the only pages the brain may send this laptop to: new drafts, which Zara sends or saves themselves
+DRAFTS = ("https://mail.google.com/mail/?", "https://calendar.google.com/calendar/render?")
 
 
 def sentences(text):
@@ -433,6 +445,9 @@ class Jarvis:
                 log(f"A laptop command failed: {type(e).__name__}: {e}")
                 answer = "I couldn't do that. The reason is in jarvis log."
         self.interrupted = False
+        if str(reply.get("link", "")).startswith(DRAFTS):
+            import webbrowser
+            webbrowser.open(reply["link"])
         if answer:
             self.say(answer)
         # keep listening after a question, and when the brain says the talk isn't over
@@ -469,7 +484,9 @@ class Jarvis:
                     sound.get_nowait()
                 model.reset()
 
-            def cut_in():                        # "Hey Jarvis" while he is talking stops him
+            def cut_in():                        # "Hey Jarvis" or the talk key while he is talking stops him
+                if desktop.talk_key_held():      # stop talking; the main loop then takes the question
+                    return True
                 heard = False
                 while not sound.empty():
                     heard = max(model.predict(sound.get_nowait()).values()) >= WAKE_SCORE or heard
@@ -488,6 +505,10 @@ class Jarvis:
                 woke = time.monotonic() if called else None      # only a spoken "Hey Jarvis" can also wake the Echo
                 if called:
                     threading.Thread(target=awake, args=(self.key,), daemon=True).start()
+                if not called and desktop.talk_key_held():
+                    self.screen_question(next_frame, heard_frame)
+                    fresh()
+                    continue
                 if not called:
                     noise = 0.98 * noise + 0.02 * min(loudness(frame), 1500)
                     if self.screen.pressed.empty():
@@ -506,6 +527,27 @@ class Jarvis:
                     turns = 0 if self.interrupted else turns + 1
                 self.screen.show(state="ready")
                 fresh()
+
+    def screen_question(self, next_frame, heard_frame):
+        """The talk key is down: listen until it is let go, with one picture of the screen taken now and only now."""
+        shot = []
+        taking = threading.Thread(target=lambda: shot.append(self.picture()), daemon=True)
+        taking.start()
+        self.screen.show(state="listening", you="", answer="")
+        said = record_held(heard_frame, desktop.talk_key_held)
+        if said is not None:
+            taking.join(timeout=20)
+            extra = {"screen": shot[0]} if shot and shot[0] else {}
+            self.answer(audio=base64.b64encode(wav(said, RATE)).decode(), **extra)
+        self.screen.show(state="ready")
+
+    @staticmethod
+    def picture():
+        try:
+            return desktop.screen_picture()
+        except Exception as e:
+            log(f"The screen picture failed: {type(e).__name__}: {e}")
+            return None
 
     def run(self):
         while True:
