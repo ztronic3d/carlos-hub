@@ -92,3 +92,14 @@ def test_a_misheard_name_offers_the_closest(tmp_path):
     (tmp_path / "knee.stl").write_text("x")
     assert apps.closest(apps.model_files(tmp_path), "night stand holder thing") == ["Nightstand Holder v2"]
     assert apps.open_in_cura("lamp holder", tmp_path).startswith("I can't find lamp holder. The closest are Nightstand")
+
+
+def test_the_talk_key_and_drafts():
+    import desktop, jarvis
+    class Keys:
+        def GetAsyncKeyState(self, key):
+            return 0x8000
+    assert desktop.talk_key_held(Keys()) and not desktop.talk_key_held(type("None_", (), {"GetAsyncKeyState": lambda self, k: 0})())
+    frames = iter([1] * 3)
+    assert jarvis.record_held(lambda: None, lambda: False) is None
+    assert "https://evil.example/mail".startswith(jarvis.DRAFTS) is False

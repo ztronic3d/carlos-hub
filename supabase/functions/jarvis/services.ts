@@ -197,7 +197,7 @@ export function cloudflare(account: string, token: string, used?: Used) {
   const call = async (path: string, body: unknown) => await (await send(path, body)).json();
   const chat: Chat = async (messages, tools, _privately, long) =>
     (await call("/v1/chat/completions", { model: "@cf/openai/gpt-oss-20b", messages, max_tokens: long ? 2000 : 700, ...(tools.length ? { tools } : {}) })).choices[0].message;
-  const hear = async (audio: string) => String((await call("/run/@cf/openai/whisper-large-v3-turbo", { audio, language: "en", initial_prompt: HEARS })).result?.text ?? "").trim();
+  const hear = async (audio: string) => String((await call("/run/@cf/openai/whisper-large-v3-turbo", { audio, language: "en", initial_prompt: HEARS, vad_filter: true })).result?.text ?? "").trim();
   // Cloudflare switched off its cheap voice (MeloTTS) in November 2026. Aura has no speed setting, so it is slowed here.
   const voiced = async (text: string, voice: string, shape: Record<string, unknown>) =>
     new Uint8Array(await (await send("/run/@cf/deepgram/aura-1", { text, speaker: voice, ...shape })).arrayBuffer());
