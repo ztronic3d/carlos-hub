@@ -1057,7 +1057,7 @@ Deno.test("what Zara said on Dec 29: refresh, and a misheard change of voice", a
 
 Deno.test("loose ways of asking for a hub page, and words that aren't asking for one", () => {
   for (const [said, page] of Object.entries({ "Switch to my app ideas.": "apps", "Switch to MyAppIdeas tab in MyHub.": "apps", "Open my app ideas.": "apps", "Open App Ideas on the Hub.": "apps",
-    "bring up my app ideas page": "apps", "app ideas": "apps", "can you pull up the app ideas thing": null, "take me to my projects": "projects", "I want to see my school work": "school",
+    "bring up my app ideas page": "apps", "open iron man": "suit", "show my suit": "suit", "pull up the iron man page": "suit", "suit up": null, "app ideas": "apps", "can you pull up the app ideas thing": null, "take me to my projects": "projects", "I want to see my school work": "school",
     "let me check my grades": "school", "could you put my calendar up on the TV": "cal", "go over to the AI team tab": "ai", "lemme look at things to buy": "buy" })) assertEquals(hubPage(said)?.page ?? null, page, said);
   for (const s of ["change the calendar", "what's on my calendar", "add a task to check my grades", "show yourself", "show me Jarvis", "open Spotify", "I have an app idea", "my projects are late", "did you open my projects", "open notepad"]) assertEquals(hubPage(s), null, s);
   assert(screenCommand("turn off the lamp", "echo") && screenCommand("open spotify", "laptop") && screenCommand("show app ideas", "hub"));

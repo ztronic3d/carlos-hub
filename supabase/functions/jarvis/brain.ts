@@ -329,12 +329,13 @@ async function wakeUp(store: Store, chat: Chat | null, device: string, now: Date
 
 // "Show my projects", "switch to the content tab", "next page": the pages of the hub that is open on the TV, by the names in index.html.
 const PAGES: [RegExp, string, string][] = [[/^(?:jarvis|home|main)$/, "jarvis", "your main page"], [/^today$/, "today", "Today"], [/^(?:ai )?team$/, "ai", "your AI team"], [/^projects?$/, "projects", "your projects"],
-  [/^content(?: stats)?$/, "content", "Content"], [/^(?:things )?to buy$/, "buy", "your things to buy"], [/^calendar$/, "cal", "your calendar"], [/^(?:school(?: ?work)?|classes)$/, "school", "your school page"], [/^(?:you|me|level|goals)$/, "you", "your level and goals"], [/^(?:app(?:s)? ?ideas?|ideas? (?:for )?apps?)$/, "apps", "App ideas"]];
+  [/^content(?: stats)?$/, "content", "Content"], [/^(?:things )?to buy$/, "buy", "your things to buy"], [/^calendar$/, "cal", "your calendar"], [/^(?:school(?: ?work)?|classes)$/, "school", "your school page"], [/^(?:you|me|level|goals)$/, "you", "your level and goals"], [/^(?:app(?:s)? ?ideas?|ideas? (?:for )?apps?)$/, "apps", "App ideas"], [/^(?:iron ?man|(?:iron ?man )?suit|3 ?d printing)$/, "suit", "your Iron Man page"]];
 
 // However Zara words it: once the asking words are gone, what is left must be a page's name and nothing else
 const LOOSE_NAMES: [RegExp, string][] = [[/^(?:jarvis|home|main)$/, "jarvis"], [/^todays?$/, "today"], [/^(?:ai ?)?(?:team|agents|employees)$/, "ai"], [/^(?:projects?|project list)$/, "projects"],
   [/^(?:content(?: stats| numbers)?|(?:tiktok|instagram) (?:stats|numbers))$/, "content"], [/^(?:(?:things|stuff) )?(?:tobuy|buy(?: list)?)$/, "buy"], [/^(?:calendar|schedule)$/, "cal"],
-  [/^(?:school(?: ?work)?|classes|homework|grades)$/, "school"], [/^(?:level|goals|level (?:and )?goals|stat check)$/, "you"], [/^(?:app ?ideas?|apps ?ideas?|apps)$/, "apps"]];
+  [/^(?:school(?: ?work)?|classes|homework|grades)$/, "school"], [/^(?:level|goals|level (?:and )?goals|stat check)$/, "you"], [/^(?:app ?ideas?|apps ?ideas?|apps)$/, "apps"],
+  [/^(?:iron ?man|(?:iron ?man )?suit|3 ?d printing)$/, "suit"]];
 const ASKING = /\b(?:show|see|view|check(?: out)?|look(?: at)?|go|switch|change|jump|bring|pull|put|open|display|get|take|navigate|flip|head|move|want|wanna|need|let|lets|let's|lemme|can|could|would|will|you|me|i|please|hey|ok|okay|so|um|uh|just|now|real quick|for|a|the|my|zara's|up|over|on|in|of|to|at|into|hub|myhub|page|tab|tabs|section|screen|tv|xbox|edge|and)\b/g;
 function loosePage(t: string): string | null {
   if (/\b(?:change|switch|move|put)\b/.test(t) && !/\b(?:to|up|on|page|tab|tabs)\b/.test(t)) return null; // "change the calendar" is about what is on it
@@ -565,7 +566,7 @@ const ABOUT_UPGRADES = `
 Zara may want to talk over upgrades to you. Be honest: you run on a free AI; you hear, speak, keep tasks and ideas, show hub pages, control the TV and a few plugs, and do set laptop commands; you can't browse the web or change your own code. Suggest one upgrade at a time and say what it would take. When Zara agrees to one, call save_upgrade.`;
 
 function doCommand(device: string) {
-  const pages = "show jarvis page | show today | show ai team | show projects | show content | show things to buy | show calendar | show school | show app ideas | show level and goals | next page | previous page | scroll down | scroll up | scroll to the top | scroll to the bottom | refresh the hub";
+  const pages = "show jarvis page | show today | show ai team | show projects | show content | show things to buy | show calendar | show school | show app ideas | show iron man | show level and goals | next page | previous page | scroll down | scroll up | scroll to the top | scroll to the bottom | refresh the hub";
   const room = " | turn on NAME | turn off NAME | pause the tv | play the tv | mute the tv | tv volume up | tv volume down | open NAME on the tv | show yourself";
   const laptop = " | open NAME (an app on the laptop) | open NAME in cura (a 3D model file) | minimize everything | minimize this window | maximize this window | close this tab | close this window | new tab | switch windows | volume up on my laptop | volume down on my laptop | pause the music | next song | take a screenshot | scroll down on my laptop | scroll up on my laptop | refresh this page on my laptop";
   return { type: "function", function: { name: "do_command", description: "Do one thing on a screen or in the room. The command must be one of: " + pages + (device === "hub" ? "" : room) + (LAPTOPS.includes(device) ? laptop : ""), parameters: { type: "object", properties: { command: { type: "string" } }, required: ["command"], additionalProperties: false } } };

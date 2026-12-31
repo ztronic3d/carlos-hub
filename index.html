@@ -203,7 +203,7 @@ let P = DEFAULT_P();
 let profileOK = true;                       // false until the hub_profile table exists: then saves stay in this browser
 const UI = Object.assign({tab:"jarvis",proj:"",low:false,easy:false,calm:false,month:0,toast:"",toastErr:false}, JSON.parse(localStorage.getItem("zh-ui")||"{}"));
 UI.tab = sessionStorage.getItem("zh-tab") || "jarvis";      // a fresh visit starts at Jarvis; a reload stays where it was
-const PAGE_NAMES = ["jarvis","ok","today","ai","projects","content","buy","school","apps","cal","you"];
+const PAGE_NAMES = ["jarvis","ok","today","ai","projects","content","buy","school","apps","suit","cal","you"];
 const hashPage = () => PAGE_NAMES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "";   // each page has an address, like #today
 if (hashPage()) UI.tab = hashPage();
 // When Zara last had the Jarvis page open on this device, so it can mark what happened since
@@ -378,7 +378,7 @@ const core = (()=>{
 
 /* ---------------- views ---------------- */
 // The pages. "ok" (everything that needs Zara) opens from the Jarvis page, "proj" from Projects, "check" from You.
-const TABS = [["jarvis","Jarvis","Start here. What needs you right now"],["today","Today","Your top three, habits and a timer"],["ai","AI team","Watch them work and give them jobs"],["projects","Projects","Everything you're building"],["content","Content","Your TikTok and Instagram numbers"],["buy","To buy","Things worth getting, with prices"],["school","School","What's due, your classes and grades"],["apps","App ideas","Talk an idea through, then send it to a builder"],["cal","Calendar","Deadlines and steps you booked"],["you","You","Your level, goals and Stat Check"]];
+const TABS = [["jarvis","Jarvis","Start here. What needs you right now"],["today","Today","Your top three, habits and a timer"],["ai","AI team","Watch them work and give them jobs"],["projects","Projects","Everything you're building"],["content","Content","Your TikTok and Instagram numbers"],["buy","To buy","Things worth getting, with prices"],["school","School","What's due, your classes and grades"],["apps","App ideas","Talk an idea through, then send it to a builder"],["suit","Iron Man","Suit parts, files, scaling and shopping"],["cal","Calendar","Deadlines and steps you booked"],["you","You","Your level, goals and Stat Check"]];
 const GUIDE = "https://claude.ai/artifact/Jf8gfSDVBoy9rWqNhgRKWm";   // private to Zara
 const here = () => ({ok:"jarvis",proj:"projects",check:"you"})[UI.tab]||UI.tab;   // which page name to light up
 const bare = s => String(s).replace(/^[^\p{L}\p{N}]+/u,"");      // saved answers start with an emoji: show them without
@@ -950,6 +950,35 @@ function briefOf(s){
     "Rules: don't send, post, spend, sign up or submit anything. Write your result in this task's result and move it to Needs your OK."].filter(Boolean).join("\n\n");
 }
 
+/* Iron Man: the suit at a glance. Zara colours each part, keeps its notes and files, and scales prints. Kept with the rest of the profile. */
+const SUIT = [["helmet","Helmet","M82 20h36l12 18v26l-12 16H82L70 64V38z"],["shoulders","Shoulders","M38 92l30-9v34l-34 7zM162 92l-30-9v34l34 7z"],["chest","Chest","M72 83h56l6 16-9 52H75l-9-52z"],["reactor","Arc reactor","M100 98a13 13 0 1 0 .1 0z"],
+  ["arms","Arms","M35 128l29-6-6 76-27-2zM165 128l-29-6 6 76 27-2z"],["hands","Hands","M31 202l26 2-3 32H36zM169 202l-26 2 3 32h18z"],["waist","Waist","M76 155h48l8 28-17 12H85l-17-12z"],["thighs","Thighs","M69 189l29 11-4 70H74zM131 189l-29 11 4 70h20z"],
+  ["shins","Shins","M74 275h20l-3 68H76zM126 275h-20l3 68h15z"],["boots","Boots","M75 347h18l2 24H62l3-12zM125 347h-18l-2 24h33l-3-12z"]];
+const SUIT_STATE = {red:["Upgrade","var(--coral)"],yellow:["Maybe change","var(--gold)"],green:["Good","#5FE3A1"]};
+const suitOf = () => { const d=P.suit=P.suit||{}; d.parts=d.parts||{}; d.shop=d.shop||[]; d.meas=d.meas||{}; return d; };
+const suitScale = m => { const you=+m.you, model=+m.model, gap=+m.gap||0; return you>0&&model>0 ? Math.round((you*10+gap)/model*1000)/10 : 0; };
+const suitResult = () => { const v=suitScale(suitOf().meas); return v?`Set Cura's uniform scale to <b class="grade">${v}%</b>. Print one thin test ring before the whole part.`:"Fill in the first two boxes to get your Cura scale."; };
+function suit(){
+  const d=suitOf(), at=SUIT.find(x=>x[0]===J.suit)||SUIT[0], [id,name]=at, part=d.parts[id]||{}, m=d.meas, colour=k=>SUIT_STATE[d.parts[k]?.s]?.[1];
+  const figure=`<svg viewBox="0 0 200 385" style="display:block;width:min(100%,300px);margin:auto" role="group" aria-label="Your suit. Tap a part.">${SUIT.map(([k,l,path])=>`<path d="${path}" data-act="suit-part" data-id="${k}" style="cursor:pointer;fill:${colour(k)||"rgba(88,207,242,.14)"};fill-opacity:${colour(k)?.8:1};stroke:${k===id?"#fff":"var(--c)"};stroke-width:${k===id?3:1.2}"><title>${l}</title></path>`).join("")}</svg>`;
+  const num=(k,label,ph)=>`<label class="f">${label}<input class="field" type="number" min="0" step="any" inputmode="decimal" data-meas="${k}" value="${esc(m[k]??"")}" placeholder="${ph}"></label>`;
+  const links=String(part.files||"").match(/https?:\/\/\S+/g)||[];
+  return `${head("Iron Man","Tap a part. Colour it, then keep its work and files here.")}
+  <div class="grid g2e" style="align-items:start"><div class="stack">
+    ${pan("Your suit",`${figure}<div class="row" style="justify-content:center;margin-top:12px">${SUIT.map(([k,l])=>`<button class="chip" data-act="suit-part" data-id="${k}" aria-pressed="${k===id}">${colour(k)?`<span style="color:${colour(k)}">● </span>`:""}${l}</button>`).join("")}</div>`)}
+  </div><div class="stack">
+    ${pan(name,`<div class="row" style="margin-bottom:14px">${Object.entries(SUIT_STATE).map(([k,[l,c]])=>`<button class="chip" data-act="suit-state" data-id="${k}" aria-pressed="${part.s===k}"><span style="color:${c}">● </span>${l}</button>`).join("")}</div>
+      <label class="f">Work to do<textarea class="field" rows="3" data-suit="work">${esc(part.work||"")}</textarea></label>
+      <label class="f">Files and how-to links<textarea class="field" rows="3" data-suit="files" placeholder="File names, or paste a tutorial link">${esc(part.files||"")}</textarea></label>
+      ${links.map(u=>`<p><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.slice(0,60))}</a></p>`).join("")}
+      <p class="small">On your Lenovo, say "open (file name) in Cura". Jarvis never starts a print.</p>`)}
+    ${pan("Scale a part",`<div class="grid g2e" style="gap:10px">${num("you","You, in cm","e.g. head width")}${num("model","The model, in mm","same side, at 100%")}${num("gap","Extra room, in mm","for padding")}</div><p id="suit-scale">${suitResult()}</p>`)}
+    ${pan("Suit shopping",`${d.shop.map(x=>`<div class="li"><label class="row"><input type="checkbox" data-shop="${x.id}" ${x.done?"checked":""}><span class="${x.done?"done":""}">${linkify(x.text)}</span></label><button class="btn sm" data-act="shop-del" data-id="${x.id}" aria-label="Remove">Remove</button></div>`).join("")||`<p class="small">Filament, LEDs, magnets and so on.</p>`}
+      <form data-form="suitshop" class="row" style="margin-top:12px;flex-wrap:nowrap"><input class="field" name="t" aria-label="Add to suit shopping" placeholder="Add an item"><button class="btn">Add</button></form>`)}
+    ${pan("Wiring and printer notes",`<textarea class="field" rows="5" data-suit="notes" aria-label="Wiring and printer notes" placeholder="Helmet wiring, auto leveler, printer changes">${esc(d.notes||"")}</textarea><p class="small" style="margin-top:8px">Sending prints from here isn't set up. It needs a Raspberry Pi with OctoPrint.</p>`)}
+  </div></div>`;
+}
+
 function check(M){
   const lvl = (n,title,sub) => `<p style="margin:0 0 4px;color:var(--muted)">Level ${n}${M.lv[n-1]?", done":""}</p><h3 style="margin:0 0 6px">${title}</h3><p style="margin:0 0 14px;color:var(--soft)">${sub}</p>`;
   const nm = s => (M.proj(s)||{}).short;
@@ -994,7 +1023,7 @@ function check(M){
 
 function render(){
   document.body.classList.toggle("easy", !!UI.easy); document.body.classList.toggle("calm", !!UI.calm);
-  const M = model(), v = {jarvis,ok:okPage,today,projects,proj:hq,content,buy,school,apps,cal,ai,you,check}[UI.tab] || jarvis;
+  const M = model(), v = {jarvis,ok:okPage,today,projects,proj:hq,content,buy,school,apps,suit,cal,ai,you,check}[UI.tab] || jarvis;
   const ae = document.activeElement; const key = app.contains(ae) && ae.dataset && Object.keys(ae.dataset).length ? JSON.stringify(ae.dataset) : null;
   app.innerHTML = shell(M, v(M)); paintToast(); core.set(pieces(M)); teamMoves(J.enter);
   if (UI.tab==="jarvis" && !document.hidden) localStorage.setItem("zh-seen", new Date().toISOString());
@@ -1268,6 +1297,9 @@ document.addEventListener("click", async e=>{
   if (a==="app-save") { J.appMic?.abort(); keepApp(); J.drafts.app=""; return showApp(); }
   if (a==="app-open") { const x=P.apps.find(x=>x.id===t.dataset.id); P.apps=P.apps.filter(y=>y!==x); keepApp(); P.appTalk=x.talk||(x.dump?[{me:true,text:x.dump}]:[]); P.appPrompt=x.prompt||x.handoff||""; showApp(); return scrollTo(0,0); }
   if (a==="app-del") { if (!confirm("Delete this idea for good?")) return; P.apps=P.apps.filter(x=>x.id!==t.dataset.id); return showApp(); }
+  if (a==="suit-part") { J.suit=t.dataset.id; return render(); }
+  if (a==="suit-state") { const d=suitOf(), k=J.suit||SUIT[0][0], part=d.parts[k]=d.parts[k]||{}; part.s=part.s===t.dataset.id?"":t.dataset.id; saveP(); return render(); }
+  if (a==="shop-del") { const d=suitOf(); d.shop=d.shop.filter(x=>x.id!==t.dataset.id); saveP(); return render(); }
   if (a==="stats-now") return statsNow();
   if (a==="school-now") return schoolNow();
   if (a==="grades") { J.grades=!J.grades; return render(); }
@@ -1307,6 +1339,8 @@ tellBox.addEventListener("toggle", e=>{ if (e.target.dataset?.d) J.open[e.target
 document.addEventListener("input", e=>{
   const el=e.target, d=el.dataset;
   if (d.draft) { J.drafts[d.draft]=el.value; return; }
+  if (d.suit) { const s=suitOf(), k=J.suit||SUIT[0][0]; if (d.suit==="notes") s.notes=el.value; else (s.parts[k]=s.parts[k]||{})[d.suit]=el.value; saveP(); return; }
+  if (d.meas) { suitOf().meas[d.meas]=el.value; saveP(); const r=document.getElementById("suit-scale"); if (r) r.innerHTML=suitResult(); return; }
   if (d.p!==undefined) { P[d.p]=el.value; saveP(); return; }
   if (d.why!==undefined) { P.why[+d.why]=el.value; saveP(); return; }
   if (d.pb!==undefined) { P.pb[+d.pb][d.k]=el.value; saveP(); return; }
@@ -1318,6 +1352,7 @@ document.addEventListener("input", e=>{
 document.addEventListener("change", async e=>{
   const el=e.target, d=el.dataset;
   if (d.item) return setItem(d.item, el.checked);
+  if (d.shop) { suitOf().shop.find(x=>x.id===d.shop).done=el.checked; saveP(); return render(); }
   if (d.work) { const w=D.school.work.find(x=>x.id===d.work), r=await sb.from("school_work").update({done:el.checked}).eq("id",w.id); if(r.error) { el.checked=w.done; return toast("Could not save: "+r.error.message,true); } w.done=el.checked; toast(w.done?"Ticked off.":"Back on the list."); return render(); }
   if (d.sideto) { const s=P.side.find(x=>x.id===d.sideto); s.to=el.value; saveP(); return; }
   if (d.graph) { P.graph={...graph(),[d.graph]:el.value}; saveP(); return render(); }
@@ -1342,6 +1377,7 @@ document.addEventListener("submit", async e=>{
   if (k==="app") { J.appMic?.abort(); return appTurn((J.drafts.app||"").trim(),{tapped:true}); }
   if (k==="dump") { const v=f.t.value.trim(); if(!v) return; P.dump.unshift({text:v}); saveP(); return render(); }
   if (k==="clip") { const v=f.t.value.trim(); if(!v) return; (P.plan=P.plan||[]).push({id:uid(),day:f.day.value,text:v,state:CLIP[0],where:f.where.value}); saveP(); return render(); }
+  if (k==="suitshop") { const v=f.t.value.trim(); if(!v) return; suitOf().shop.push({id:uid(),text:v}); saveP(); f.reset(); return render(); }
   if (k==="habit") { const v=f.t.value.trim(); if(!v) return; P.habits.push({id:uid(),name:v}); saveP(); return render(); }
   if (k==="additem") { const v=f.t.value.trim(); if(!v) return; const s=f.dataset.slug; const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
     const r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:ME}); if(r.error) return toast("Could not save: "+r.error.message,true); return refresh(); }
