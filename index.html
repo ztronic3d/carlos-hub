@@ -958,6 +958,24 @@ const SUIT_STATE = {red:["Upgrade","var(--coral)"],yellow:["Maybe change","var(-
 const suitOf = () => { const d=P.suit=P.suit||{}; d.parts=d.parts||{}; d.shop=d.shop||[]; d.meas=d.meas||{}; return d; };
 const suitScale = m => { const you=+m.you, model=+m.model, gap=+m.gap||0; return you>0&&model>0 ? Math.round((you*10+gap)/model*1000)/10 : 0; };
 const suitResult = () => { const v=suitScale(suitOf().meas); return v?`Set Cura's uniform scale to <b class="grade">${v}%</b>. Print one thin test ring before the whole part.`:"Fill in the first two boxes to get your Cura scale."; };
+/* The 3D render of the MK7: 36 views on one sheet, 6 across. It stays in the private bucket, never in this public repo. */
+const TURN = {path:"suit/mk7-turntable.webp", url:null, at:0, x:null};     // url: null = not asked, "" = none yet
+async function loadTurn(){ TURN.url="..."; const r=await sb.storage.from("side-quests").download(TURN.path);
+  TURN.url=r.data?URL.createObjectURL(r.data):""; if (UI.tab==="suit") render(); }
+const turnPos = () => `${TURN.at%6*20}% ${Math.floor(TURN.at/6)*20}%`;
+function turnTo(n){ TURN.at=(n%36+36)%36; const v=document.getElementById("turn"), r=document.getElementById("turn-range");
+  if (v) v.style.backgroundPosition=turnPos(); if (r) r.value=TURN.at; }
+function turnPanel(){
+  if (TURN.url===null) loadTurn();
+  if (TURN.url==="...") return pan("Your MK7",`<p class="small">Loading your render…</p>`);
+  if (!TURN.url) return pan("Your MK7",`<p class="small">Add the render once and it shows here on all your devices. Pick the file mk7-turntable.webp.</p><label class="btn file">Add the render<input type="file" id="turn-file" accept="image/webp"></label>`);
+  return pan("Your MK7",`<div id="turn" role="img" aria-label="3D render of your MK7 suit" style="width:min(100%,400px);aspect-ratio:2/3;margin:auto;cursor:grab;touch-action:pan-y;background:url(${TURN.url}) ${turnPos()}/600% 600%"></div>
+    <input type="range" id="turn-range" min="0" max="35" value="${TURN.at}" aria-label="Turn the suit" style="width:100%;accent-color:var(--c)"><p class="small">Drag the suit to turn it.</p>`);
+}
+app.addEventListener("pointerdown", e=>{ if (e.target.id!=="turn") return; TURN.x=e.clientX; e.target.setPointerCapture(e.pointerId); });
+app.addEventListener("pointermove", e=>{ if (e.target.id!=="turn"||TURN.x===null) return; const n=Math.trunc((e.clientX-TURN.x)/9); if (n) { TURN.x+=n*9; turnTo(TURN.at+n); } });
+["pointerup","pointercancel"].forEach(k=>app.addEventListener(k, ()=>{ TURN.x=null; }));
+app.addEventListener("input", e=>{ if (e.target.id==="turn-range") turnTo(+e.target.value); });
 function suit(){
   const d=suitOf(), at=SUIT.find(x=>x[0]===J.suit)||SUIT[0], [id,name]=at, part=d.parts[id]||{}, m=d.meas, colour=k=>SUIT_STATE[d.parts[k]?.s]?.[1];
   const figure=`<svg viewBox="0 0 200 385" style="display:block;width:min(100%,300px);margin:auto" role="group" aria-label="Your suit. Tap a part.">${SUIT.map(([k,l,path])=>`<path d="${path}" data-act="suit-part" data-id="${k}" style="cursor:pointer;fill:${colour(k)||"rgba(88,207,242,.14)"};fill-opacity:${colour(k)?.8:1};stroke:${k===id?"#fff":"var(--c)"};stroke-width:${k===id?3:1.2}"><title>${l}</title></path>`).join("")}</svg>`;
@@ -965,6 +983,7 @@ function suit(){
   const links=String(part.files||"").match(/https?:\/\/\S+/g)||[];
   return `${head("Iron Man","Tap a part. Colour it, then keep its work and files here.")}
   <div class="grid g2e" style="align-items:start"><div class="stack">
+    ${turnPanel()}
     ${pan("Your suit",`${figure}<div class="row" style="justify-content:center;margin-top:12px">${SUIT.map(([k,l])=>`<button class="chip" data-act="suit-part" data-id="${k}" aria-pressed="${k===id}">${colour(k)?`<span style="color:${colour(k)}">● </span>`:""}${l}</button>`).join("")}</div>`)}
   </div><div class="stack">
     ${pan(name,`<div class="row" style="margin-bottom:14px">${Object.entries(SUIT_STATE).map(([k,[l,c]])=>`<button class="chip" data-act="suit-state" data-id="${k}" aria-pressed="${part.s===k}"><span style="color:${c}">● </span>${l}</button>`).join("")}</div>
@@ -1351,6 +1370,9 @@ document.addEventListener("input", e=>{
 
 document.addEventListener("change", async e=>{
   const el=e.target, d=el.dataset;
+  if (el.id==="turn-file") { const file=el.files[0]; if (!file) return; toast("Adding your render…");
+    const r=await sb.storage.from("side-quests").upload(TURN.path,file,{upsert:true,contentType:"image/webp"}); if (r.error) return toast("Could not add it: "+r.error.message,true);
+    TURN.url=URL.createObjectURL(file); toast("Your suit is in."); return render(); }
   if (d.item) return setItem(d.item, el.checked);
   if (d.shop) { suitOf().shop.find(x=>x.id===d.shop).done=el.checked; saveP(); return render(); }
   if (d.work) { const w=D.school.work.find(x=>x.id===d.work), r=await sb.from("school_work").update({done:el.checked}).eq("id",w.id); if(r.error) { el.checked=w.done; return toast("Could not save: "+r.error.message,true); } w.done=el.checked; toast(w.done?"Ticked off.":"Back on the list."); return render(); }
