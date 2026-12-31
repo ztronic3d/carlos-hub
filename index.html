@@ -132,6 +132,8 @@ dialog{border:0;color:var(--ink);background-color:rgba(3,16,26,.96);max-width:no
 @keyframes wipe{from{opacity:0;clip-path:inset(0 100% 0 0);translate:60px 0}to{clip-path:inset(0 0 0 0)}}
 @keyframes fade{from{opacity:0}}@keyframes up{from{opacity:0;translate:0 60px}}@keyframes in{from{opacity:0;translate:-40px 0}}@keyframes pop{from{opacity:0;transform:translate(-50%,24px)}}
 .calm *,.calm *::before{animation:none!important;transition:none!important}
+.suitsplit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}.areas{display:flex;flex-direction:column;gap:6px}
+@media (max-width:640px){.suitsplit{grid-template-columns:minmax(0,1fr)}.areas{flex-direction:row;flex-wrap:wrap;justify-content:center}}
 @media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 .login{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center;gap:40px;padding:32px;max-width:1240px;margin:0 auto}.login .slot{width:min(100%,480px);aspect-ratio:1;margin:auto}
 @media (max-width:1000px){.team{grid-template-columns:minmax(0,1fr);gap:18px}.map{max-height:none}.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g2{grid-template-columns:minmax(0,1fr)}
@@ -962,10 +964,10 @@ function briefOf(s){
 const SUIT = [["helmet","Helmet","M82 20h36l12 18v26l-12 16H82L70 64V38z"],["shoulders","Shoulders","M38 92l30-9v34l-34 7zM162 92l-30-9v34l34 7z"],["chest","Chest","M72 83h56l6 16-9 52H75l-9-52z"],["reactor","Arc reactor","M100 98a13 13 0 1 0 .1 0z"],
   ["arms","Arms","M35 128l29-6-6 76-27-2zM165 128l-29-6 6 76 27-2z"],["hands","Hands","M31 202l26 2-3 32H36zM169 202l-26 2 3 32h18z"],["waist","Waist","M76 155h48l8 28-17 12H85l-17-12z"],["thighs","Thighs","M69 189l29 11-4 70H74zM131 189l-29 11 4 70h20z"],
   ["shins","Shins","M74 275h20l-3 68H76zM126 275h-20l3 68h15z"],["boots","Boots","M75 347h18l2 24H62l3-12zM125 347h-18l-2 24h33l-3-12z"]];
-const SUIT_STATE = {red:["Upgrade","var(--coral)"],yellow:["Maybe change","var(--gold)"],green:["Good","#5FE3A1"]};
+const SUIT_STATE = {red:["Fix or redo","var(--coral)"],yellow:["Maybe change","var(--gold)"],green:["Good","#5FE3A1"]};
 const suitOf = () => { const d=P.suit=P.suit||{}; d.parts=d.parts||{}; d.shop=d.shop||[]; d.meas=d.meas||{}; return d; };
 const suitScale = m => { const you=+m.you, model=+m.model, gap=+m.gap||0; return you>0&&model>0 ? Math.round((you*10+gap)/model*1000)/10 : 0; };
-const suitResult = () => { const v=suitScale(suitOf().meas); return v?`Set Cura's uniform scale to <b class="grade">${v}%</b>. Print one thin test ring before the whole part.`:"Fill in the first two boxes to get your Cura scale."; };
+const suitResult = v => v?`Set Cura's uniform scale to <b class="grade">${v}%</b>. Print one thin test ring before the whole part.`:"Fill in the first two boxes to get your Cura scale.";
 /* The hologram of the MK7: 36 views on one sheet, 6 across. It stays in the private bucket, never in this public repo. */
 const TURN = {path:"suit/mk7-hologram.webp", url:null, at:0, x:null};     // url: null = not asked, "" = none yet
 async function loadTurn(){ TURN.url="..."; const r=await sb.storage.from("side-quests").download(TURN.path);
@@ -975,40 +977,97 @@ function turnTo(n){ TURN.at=(n%36+36)%36; const v=document.getElementById("turn"
   if (v) v.style.backgroundPosition=turnPos(); if (r) r.value=TURN.at; }
 setInterval(()=>{ const v=document.getElementById("turn"); if (v&&TURN.x===null&&!still()&&!document.hidden&&document.activeElement?.id!=="turn-range") turnTo(TURN.at+1); }, 160);     // it turns slowly by itself
 const turnPick = label => `<label class="btn file">${label}<input type="file" id="turn-file" accept="image/webp"></label>`;
+function areaList(){ const d=suitOf(), id=J.suit||SUIT[0][0], colour=k=>SUIT_STATE[d.parts[k]?.s]?.[1];
+  return SUIT.map(([k,l])=>`<button class="chip" data-act="suit-part" data-id="${k}" aria-pressed="${k===id}" style="display:flex;justify-content:space-between;gap:10px;text-align:left"><span>${colour(k)?`<span style="color:${colour(k)}">● </span>`:""}${l}</span>${d.parts[k]?.work?`<span aria-label="has a note">✎</span>`:""}</button>`).join(""); }
 function turnPanel(){
   if (TURN.url===null) loadTurn();
-  if (TURN.url==="...") return pan("Your MK7",`<p class="small">Loading your hologram…</p>`);
-  if (!TURN.url) return pan("Your MK7",`<p class="small">Add the hologram once and it shows here on all your devices. Pick the file mk7-hologram.webp.</p>${turnPick("Add the hologram")}`);
-  return pan("Your MK7",`<div id="turn" role="img" aria-label="Hologram of your MK7 suit" style="width:min(100%,400px);filter:drop-shadow(0 0 14px rgba(40,160,255,.45));aspect-ratio:2/3;margin:auto;cursor:grab;touch-action:pan-y;background:url(${TURN.url}) ${turnPos()}/600% 600%"></div>
+  if (TURN.url==="...") return pan("Your MK7",`<p class="small">Loading your hologram…</p><div class="row">${areaList()}</div>`);
+  if (!TURN.url) return pan("Your MK7",`<p class="small">Add the hologram once and it shows here on all your devices. Pick the file mk7-hologram.webp.</p>${turnPick("Add the hologram")}<div class="row" style="margin-top:14px">${areaList()}</div>`);
+  const [top,tall]=BANDS[J.suit||"helmet"];
+  return pan("Your MK7",`<div class="suitsplit"><div><div style="position:relative;width:min(100%,400px);margin:auto"><div id="turn" role="img" aria-label="Hologram of your MK7 suit. Tap an area." style="width:100%;filter:drop-shadow(0 0 14px rgba(40,160,255,.45));aspect-ratio:2/3;margin:auto;cursor:grab;touch-action:pan-y;background:url(${TURN.url}) ${turnPos()}/600% 600%"></div><div aria-hidden="true" style="position:absolute;left:12%;right:12%;top:${top}%;height:${tall}%;pointer-events:none;border-top:1px solid #9BE8FF;border-bottom:1px solid #9BE8FF;background:linear-gradient(90deg,transparent,rgba(90,210,255,.18),transparent)"></div></div>
     <div aria-hidden="true" style="width:min(70%,260px);height:34px;margin:-34px auto 12px;border-radius:50%;border:1px solid rgba(90,200,255,.7);background:radial-gradient(closest-side,rgba(60,170,255,.5),transparent);box-shadow:0 0 18px rgba(40,160,255,.5)"></div>
-    <input type="range" id="turn-range" min="0" max="35" value="${TURN.at}" aria-label="Turn the suit" style="width:100%;accent-color:var(--c)"><div class="row" style="justify-content:space-between"><p class="small" style="margin:0">Drag the suit to turn it.</p>${turnPick("Replace")}</div>`);
+    <input type="range" id="turn-range" min="0" max="35" value="${TURN.at}" aria-label="Turn the suit" style="width:100%;accent-color:var(--c)"><div class="row" style="justify-content:space-between"><p class="small" style="margin:0">Drag the suit to turn it.</p>${turnPick("Replace")}</div></div><div class="areas">${areaList()}</div></div>`);
 }
-app.addEventListener("pointerdown", e=>{ if (e.target.id!=="turn") return; TURN.x=e.clientX; e.target.setPointerCapture(e.pointerId); });
+app.addEventListener("pointerdown", e=>{ if (e.target.id!=="turn") return; TURN.x=e.clientX; TURN.down=[e.clientX,e.clientY]; e.target.setPointerCapture(e.pointerId); });
 app.addEventListener("pointermove", e=>{ if (e.target.id!=="turn"||TURN.x===null) return; const n=Math.trunc((e.clientX-TURN.x)/9); if (n) { TURN.x+=n*9; turnTo(TURN.at+n); } });
+app.addEventListener("pointerup", e=>{ if (e.target.id!=="turn"||!TURN.down||Math.hypot(e.clientX-TURN.down[0],e.clientY-TURN.down[1])>6) return;
+  const b=e.target.getBoundingClientRect(), x=(e.clientX-b.left)/b.width-.5, y=(e.clientY-b.top)/b.height*100;
+  if (y<16||y>86) return; const side=Math.abs(x)>.13;
+  pickArea(y<25?"helmet":y<31?"shoulders":side&&y<46?"arms":side&&y<56?"hands":y<34&&Math.abs(x)<.05?"reactor":y<39?"chest":y<48?"waist":y<64?"thighs":y<80?"shins":"boots"); });
 ["pointerup","pointercancel"].forEach(k=>app.addEventListener(k, ()=>{ TURN.x=null; }));
 app.addEventListener("input", e=>{ if (e.target.id==="turn-range") turnTo(+e.target.value); });
 const howTo = part => "https://www.youtube.com/results?search_query="+encodeURIComponent("Iron Man Mark 7 "+part.toLowerCase()+" 3D print build tutorial");
 function suitMini(){
   const parts=P.suit?.parts||{}, up=SUIT.filter(([k])=>parts[k]?.s==="red").length;
-  return `<button class="link" data-tab="suit" style="display:flex;gap:10px;align-items:center;margin:0 auto"><svg viewBox="0 0 200 385" width="22" height="42" aria-hidden="true">${SUIT.map(([k,,path])=>`<path d="${path}" style="fill:${SUIT_STATE[parts[k]?.s]?.[1]||"rgba(88,207,242,.25)"};stroke:var(--c);stroke-width:5"/>`).join("")}</svg><span>Iron Man suit${up?`: ${plural(up,"part","parts")} to upgrade`:""}</span></button>`;
+  return `<button class="link" data-tab="suit" style="display:flex;gap:10px;align-items:center;margin:0 auto"><svg viewBox="0 0 200 385" width="22" height="42" aria-hidden="true">${SUIT.map(([k,,path])=>`<path d="${path}" style="fill:${SUIT_STATE[parts[k]?.s]?.[1]||"rgba(88,207,242,.25)"};stroke:var(--c);stroke-width:5"/>`).join("")}</svg><span>Iron Man suit${up?`: ${plural(up,"part","parts")} to fix`:""}</span></button>`;
 }
+/* Picking an area: a list beside the hologram, the hologram itself, or just saying it. */
+const BANDS = {helmet:[17,9],shoulders:[25,6],chest:[27,11],reactor:[29,5],arms:[31,15],waist:[39,9],hands:[46,8],thighs:[48,16],shins:[64,15],boots:[79,6]};     // where each area sits on the hologram, in % of its height
+const HEARD = [["helmet",/\b(helmet|face ?plate|mask|head)\b/],["shoulders",/\b(shoulders?|pauldrons?)\b/],["chest",/\b(chest|torso|breast ?plate|back ?plate)\b/],["reactor",/\b(arc reactor|reactor)\b/],["arms",/\b(arms?|forearms?|biceps?|elbows?)\b/],["hands",/\b(hands?|gloves?|gauntlets?|repulsors?|fingers?)\b/],["waist",/\b(waist|abs|hips?|belt|cod ?piece)\b/],["thighs",/\b(thighs?|upper legs?|legs)\b/],["shins",/\b(shins?|calf|calves|lower legs?|legs)\b/],["boots",/\b(boots?|foot|feet)\b/]];
+function suitHeard(text){
+  const t=text.toLowerCase().replace(/\u2019/g,"'"), parts=HEARD.filter(([,re])=>re.test(t)).map(([k])=>k);
+  if (parts.includes("reactor")&&/hand reactor|repulsor/.test(t)) parts.splice(parts.indexOf("reactor"),1);
+  return {parts,
+    fix:/\b(redo|remake|rebuild|reprint|fix|upgrade|rework|replace|redesign|broke|broken|cracked|(make|need|want|print|build)( me)? (a )?new)\b/.test(t),
+    maybe:/\b(maybe|might|not sure|thinking about)\b/.test(t),
+    good:/\b(is|are|looks?) (done|finished|good|fine)\b|\bfinished (my|the)\b|\ball set\b/.test(t),
+    wire:/\b(wire|wires|wired|wiring|electronics)\b/.test(t),
+    print:/\b(slicer|cura|scale|scaled|to size|print)\b/.test(t)};
+}
+const partName = k => (SUIT.find(x=>x[0]===k)||SUIT[0])[1];
+const wireTitle = k => `3D printing: Research ${partName(k).toLowerCase()} wiring`;
+const wireJob = k => D.tasks.find(t=>t.title===wireTitle(k));
+async function askWiring(k){
+  if (wireJob(k)&&wireJob(k).status!=="done") return `Wiring research for the ${partName(k).toLowerCase()} is already on the team's board.`;
+  const r=await sb.from("tasks").insert({title:wireTitle(k),assigned_to:"Claude",created_by:ME,details:`From Zara, on the Iron Man page: research the best ways to wire the ${partName(k).toLowerCase()} of the Mark 7 suit (3D printed). Use real pages you opened and link them. Give a short parts list with what it costs, the wiring step by step, and safety notes. Don't buy anything. Put the whole answer in this task's result.`}).select().single();
+  if (r.error) return "I couldn't save the wiring research: "+r.error.message;
+  D.tasks.unshift(r.data); await logTask(r.data.id,`asked for ${partName(k).toLowerCase()} wiring research`); return `Asked the team to research the ${partName(k).toLowerCase()} wiring. Their answer will show on that part.`;
+}
+async function suitDo(text){
+  const h=suitHeard(text); J.drafts.suit="";
+  if (!h.parts.length) { J.suitSaid="Which area? Say helmet, shoulders, chest, arms, hands, waist, thighs, shins or boots."; return render(); }
+  const d=suitOf(), names=h.parts.map(k=>partName(k).toLowerCase()).join(" and "), said=[]; J.suit=h.parts[0];
+  const state=h.fix?(h.maybe?"yellow":"red"):h.good?"green":h.maybe?"yellow":"";
+  if (state||h.wire||h.print) for (const k of h.parts) { const p=d.parts[k]=d.parts[k]||{}; if (state) p.s=state; if (state&&state!=="green") p.work=[p.work,text.trim()].filter(Boolean).join("\n"); }
+  if (state) { saveP(); said.push(`Marked your ${names}: ${SUIT_STATE[state][0].toLowerCase()}.`); } else said.push(`Here's your ${names}.`);
+  if (h.wire) said.push(await askWiring(h.parts[0]));
+  if (h.print) said.push(h.parts[0]==="helmet"?`Sizing the helmet waits for your head scan (see "Fit it to you"). To open a file, tell Jarvis on your Lenovo "open (file name) in Cura".`:`Check the size under "Fit it to you". To open a file, tell Jarvis on your Lenovo "open (file name) in Cura".`);
+  J.suitSaid=said.join(" "); render(); if (matchMedia("(max-width:640px)").matches) document.getElementById("suit-part")?.scrollIntoView({block:"start"});
+}
+function suitMic(){
+  if (J.suitMic) return J.suitMic.stop();
+  const m=new Mic(); m.lang="en-US"; m.interimResults=true; let heard="";
+  m.onresult=e=>{ heard=[...e.results].map(x=>x[0].transcript).join("").trim(); J.drafts.suit=heard; const b=document.getElementById("suit-say"); if (b) b.value=heard; };
+  m.onerror=e=>{ if (e.error!=="aborted"&&e.error!=="no-speech") toast(e.error==="not-allowed"?"Allow the microphone for this site, then try again.":"The microphone didn't work here. Type it instead.", true); };
+  m.onend=()=>{ J.suitMic=null; if (UI.tab!=="suit") return; heard?suitDo(heard):render(); };
+  J.suitMic=m; try { m.start(); } catch { J.suitMic=null; } render();
+}
+function pickArea(k){ J.suit=k; J.suitSaid=""; render(); if (matchMedia("(max-width:640px)").matches) document.getElementById("suit-part")?.scrollIntoView({block:"start",behavior:still()?"auto":"smooth"}); }
 function suit(){
-  const d=suitOf(), at=SUIT.find(x=>x[0]===J.suit)||SUIT[0], [id,name]=at, part=d.parts[id]||{}, m=d.meas, colour=k=>SUIT_STATE[d.parts[k]?.s]?.[1];
+  const d=suitOf(), at=SUIT.find(x=>x[0]===J.suit)||SUIT[0], [id,name]=at, part=d.parts[id]||{}, colour=k=>SUIT_STATE[d.parts[k]?.s]?.[1];
+  const m=part.meas||(id==="helmet"?d.meas:{}), v=suitScale(m), job=wireJob(id);
   const num=(k,label,ph)=>`<label class="f">${label}<input class="field" type="number" min="0" step="any" inputmode="decimal" data-meas="${k}" value="${esc(m[k]??"")}" placeholder="${ph}"></label>`;
   const links=String(part.files||"").match(/https?:\/\/\S+/g)||[];
-  return `${head("Iron Man","Tap a part. Colour it, then keep its work and files here.")}
+  const todo=SUIT.filter(([k])=>["red","yellow"].includes(d.parts[k]?.s));
+  return `${head("Iron Man","Pick an area, or just say what you want to do.")}
+  <form data-form="suitsay" class="row" style="margin-bottom:8px"><input class="field" style="flex:1 1 220px;width:auto" id="suit-say" data-draft="suit" value="${esc(J.drafts.suit||"")}" aria-label="Say what you want to do with the suit" placeholder="${J.suitMic?"Listening…":"I want to redo my shoulders"}"><button class="btn go">Go</button>${Mic?`<button type="button" class="btn" data-act="suit-mic" aria-pressed="${!!J.suitMic}">${J.suitMic?"Stop":"Speak"}</button>`:""}</form>
+  <p class="small" role="status" style="margin:0 0 16px">${esc(J.suitSaid||"")}</p>
   <div class="grid g2e" style="align-items:start"><div class="stack">
     ${turnPanel()}
-    ${pan("Suit parts",`<div class="row" style="justify-content:center">${SUIT.map(([k,l])=>`<button class="chip" data-act="suit-part" data-id="${k}" aria-pressed="${k===id}">${colour(k)?`<span style="color:${colour(k)}">● </span>`:""}${l}</button>`).join("")}</div>`)}
-  </div><div class="stack">
+  </div><div class="stack" id="suit-part">
     ${pan(name,`<div class="row" style="margin-bottom:14px">${Object.entries(SUIT_STATE).map(([k,[l,c]])=>`<button class="chip" data-act="suit-state" data-id="${k}" aria-pressed="${part.s===k}"><span style="color:${c}">● </span>${l}</button>`).join("")}</div>
-      <label class="f">Work to do<textarea class="field" rows="3" data-suit="work">${esc(part.work||"")}</textarea></label>
+      <label class="f">Your note<textarea class="field" rows="3" data-suit="work" placeholder="What do you want to change?">${esc(part.work||"")}</textarea></label>
       <label class="f">Files and how-to links<textarea class="field" rows="3" data-suit="files" placeholder="File names, or paste a tutorial link">${esc(part.files||"")}</textarea></label>
       ${links.map(u=>`<p><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.slice(0,60))}</a></p>`).join("")}
-      <p class="small">On your Lenovo, say "open (file name) in Cura". Jarvis never starts a print.</p><p><a href="${howTo(name)}" target="_blank" rel="noopener">Find how-to videos for this part</a></p>`)}
-    ${pan("Scale a part",`<div class="grid g2e" style="gap:10px">${num("you","You, in cm","e.g. head width")}${num("model","The model, in mm","same side, at 100%")}${num("gap","Extra room, in mm","for padding")}</div><p id="suit-scale">${suitResult()}</p>`)}
+      <p class="small">To open one, tell Jarvis on your Lenovo "open (file name) in Cura". Jarvis never starts a print.</p><p><a href="${howTo(name)}" target="_blank" rel="noopener">Find how-to videos for this part</a></p>`)}
+    ${pan("Wiring",job?`<p class="small">Research: ${job.status==="done"||job.result?"ready":job.status==="doing"?"being worked on":"waiting for the team's next run"}.</p>${job.result?`<p style="white-space:pre-wrap">${linkify(job.result)}</p>`:""}`:`<p class="small">Nothing yet. Ask for it when you want it.</p><button class="btn" data-act="suit-wire">Research the wiring</button>`)}
+    ${pan("Fit it to you",`${id==="helmet"?`<p class="small">For the helmet, scan your head and save it on your Lenovo in Documents\\ZARVIS\\head-scan. Then ask Claude to size the helmet to it with room for electronics.</p>`:""}<div class="grid g2e" style="gap:10px">${num("you","You, in cm","e.g. head width")}${num("model","The model, in mm","same side, at 100%")}${num("gap","Extra room, in mm","for padding")}</div><p id="suit-scale">${suitResult(v)}</p>`)}
+  </div></div>
+  <div class="grid g2e" style="align-items:start;margin-top:20px"><div class="stack">
+    ${pan("To fix",todo.map(([k,l])=>`<div class="li"><button class="link" data-act="suit-part" data-id="${k}" style="text-align:left"><span style="color:${colour(k)}">● </span>${l}${d.parts[k].work?`: ${esc(d.parts[k].work.split("\n").at(-1).slice(0,80))}`:""}</button></div>`).join("")||`<p class="small">Nothing marked.</p>`)}
     ${pan("Suit shopping",`${d.shop.map(x=>`<div class="li"><label class="row"><input type="checkbox" data-shop="${x.id}" ${x.done?"checked":""}><span class="${x.done?"done":""}">${linkify(x.text)}</span></label><button class="btn sm" data-act="shop-del" data-id="${x.id}" aria-label="Remove">Remove</button></div>`).join("")||`<p class="small">Filament, LEDs, magnets and so on.</p>`}
       <form data-form="suitshop" class="row" style="margin-top:12px;flex-wrap:nowrap"><input class="field" name="t" aria-label="Add to suit shopping" placeholder="Add an item"><button class="btn">Add</button></form>`)}
+  </div><div class="stack">
     ${pan("Wiring and printer notes",`<textarea class="field" rows="5" data-suit="notes" aria-label="Wiring and printer notes" placeholder="Helmet wiring, auto leveler, printer changes">${esc(d.notes||"")}</textarea><p class="small" style="margin-top:8px">Sending prints from here isn't set up. It needs a Raspberry Pi with OctoPrint.</p>`)}
   </div></div>`;
 }
@@ -1331,7 +1390,9 @@ document.addEventListener("click", async e=>{
   if (a==="app-save") { J.appMic?.abort(); keepApp(); J.drafts.app=""; return showApp(); }
   if (a==="app-open") { const x=P.apps.find(x=>x.id===t.dataset.id); P.apps=P.apps.filter(y=>y!==x); keepApp(); P.appTalk=x.talk||(x.dump?[{me:true,text:x.dump}]:[]); P.appPrompt=x.prompt||x.handoff||""; showApp(); return scrollTo(0,0); }
   if (a==="app-del") { if (!confirm("Delete this idea for good?")) return; P.apps=P.apps.filter(x=>x.id!==t.dataset.id); return showApp(); }
-  if (a==="suit-part") { J.suit=t.dataset.id; return render(); }
+  if (a==="suit-part") return pickArea(t.dataset.id);
+  if (a==="suit-mic") return suitMic();
+  if (a==="suit-wire") { J.suitSaid=await askWiring(J.suit||SUIT[0][0]); return render(); }
   if (a==="suit-state") { const d=suitOf(), k=J.suit||SUIT[0][0], part=d.parts[k]=d.parts[k]||{}; part.s=part.s===t.dataset.id?"":t.dataset.id; saveP(); return render(); }
   if (a==="shop-del") { const d=suitOf(); d.shop=d.shop.filter(x=>x.id!==t.dataset.id); saveP(); return render(); }
   if (a==="fact-del") { const id=+t.dataset.id; if (J.sureFact!==id) { J.sureFact=id; return render(); }
@@ -1376,7 +1437,7 @@ document.addEventListener("input", e=>{
   const el=e.target, d=el.dataset;
   if (d.draft) { J.drafts[d.draft]=el.value; return; }
   if (d.suit) { const s=suitOf(), k=J.suit||SUIT[0][0]; if (d.suit==="notes") s.notes=el.value; else (s.parts[k]=s.parts[k]||{})[d.suit]=el.value; saveP(); return; }
-  if (d.meas) { suitOf().meas[d.meas]=el.value; saveP(); const r=document.getElementById("suit-scale"); if (r) r.innerHTML=suitResult(); return; }
+  if (d.meas) { const s=suitOf(), k=J.suit||SUIT[0][0], p=s.parts[k]=s.parts[k]||{}; p.meas=p.meas||(k==="helmet"?{...s.meas}:{}); p.meas[d.meas]=el.value; saveP(); const r=document.getElementById("suit-scale"); if (r) r.innerHTML=suitResult(suitScale(p.meas)); return; }
   if (d.p!==undefined) { P[d.p]=el.value; saveP(); return; }
   if (d.why!==undefined) { P.why[+d.why]=el.value; saveP(); return; }
   if (d.pb!==undefined) { P.pb[+d.pb][d.k]=el.value; saveP(); return; }
@@ -1418,6 +1479,7 @@ document.addEventListener("submit", async e=>{
   if (k==="app") { J.appMic?.abort(); return appTurn((J.drafts.app||"").trim(),{tapped:true}); }
   if (k==="dump") { const v=f.t.value.trim(); if(!v) return; P.dump.unshift({text:v}); saveP(); return render(); }
   if (k==="clip") { const v=f.t.value.trim(); if(!v) return; (P.plan=P.plan||[]).push({id:uid(),day:f.day.value,text:v,state:CLIP[0],where:f.where.value}); saveP(); return render(); }
+  if (k==="suitsay") { const v=(J.drafts.suit||"").trim(); if(!v) return; J.suitMic?.abort(); return suitDo(v); }
   if (k==="suitshop") { const v=f.t.value.trim(); if(!v) return; suitOf().shop.push({id:uid(),text:v}); saveP(); f.reset(); return render(); }
   if (k==="fact") { const v=f.t.value.trim(); if(!v) return; const r=await sb.from("jarvis_memory").insert({fact:v}); if(r.error) return toast("Could not save: "+r.error.message,true); f.reset(); return refresh(); }
   if (k==="habit") { const v=f.t.value.trim(); if(!v) return; P.habits.push({id:uid(),name:v}); saveP(); return render(); }
@@ -1441,6 +1503,8 @@ document.addEventListener("submit", async e=>{
     const dumpAsk=!job&&!files.length&&/^(?:(?:hey|ok|okay|so)[, ]+)?(?:jarvis[, ]+)?i(?:'|\u2019| ha)?ve (?:got )?an (?:app idea|idea for an app)[,.! ]*(?:(?:and )?(?:let me |i want to |i wanna )brain ?dump(?: it)?[,.!: ]*)?/i.exec(text);
     if (dumpAsk) { const rest=text.slice(dumpAsk[0].length).trim(), spoken=T.spoken; J.drafts.tell=""; tellBox.close(); if (talkOf().length||P.appPrompt) { keepApp(); saveP(); }
       return go("apps",()=>{ if (rest) appTurn(rest,{spoken}); else if (spoken&&Mic) appMic(); else app.querySelector('[data-draft="app"]')?.focus(); }); }
+    const h=!job&&!files.length&&suitHeard(text);
+    if (h&&h.parts.length&&(h.fix||h.wire||/\b(my|the) (suit|helmet)\b|\b(slicer|cura)\b/.test(text.toLowerCase()))&&/\b(i|let'?s|my|show|open)\b/i.test(text)&&!/\b(task|remind|idea|video|post|tiktok|calendar|email|buy)\b/i.test(text)) { J.drafts.tell=""; tellBox.close(); return go("suit",()=>suitDo(text)); }
     if (job&&files.length) return toast("The team can't get photos from here. Ask Jarvis about it first.", true);
     const aloud=!!J.mic||T.spoken; J.mic?.stop(); const q=!job&&!files.length&&quick(text);
     if (q) { delete J.drafts.tell; if (q.go) { tellBox.close(); if (q.slug) UI.proj=q.slug; return go(q.go); } T.note=q.say; paintTell(); return say(q.say); }
