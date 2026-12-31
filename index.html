@@ -984,7 +984,7 @@ function turnPanel(){
   if (TURN.url==="...") return pan("Your MK7",`<p class="small">Loading your hologram…</p><div class="row">${areaList()}</div>`);
   if (!TURN.url) return pan("Your MK7",`<p class="small">Add the hologram once and it shows here on all your devices. Pick the file mk7-hologram.webp.</p>${turnPick("Add the hologram")}<div class="row" style="margin-top:14px">${areaList()}</div>`);
   const [top,tall]=BANDS[J.suit||"helmet"];
-  return pan("Your MK7",`<div class="suitsplit"><div><div style="position:relative;width:min(100%,400px);margin:auto"><div id="turn" role="img" aria-label="Hologram of your MK7 suit. Tap an area." style="width:100%;filter:drop-shadow(0 0 14px rgba(40,160,255,.45));aspect-ratio:2/3;margin:auto;cursor:grab;touch-action:pan-y;background:url(${TURN.url}) ${turnPos()}/600% 600%"></div><div aria-hidden="true" style="position:absolute;left:12%;right:12%;top:${top}%;height:${tall}%;pointer-events:none;border-top:1px solid #9BE8FF;border-bottom:1px solid #9BE8FF;background:linear-gradient(90deg,transparent,rgba(90,210,255,.18),transparent)"></div></div>
+  return pan("Your MK7",`<div class="suitsplit"><div><div style="position:relative;width:min(100%,400px);margin:auto"><div id="turn" role="img" aria-label="Hologram of your MK7 suit. Tap an area." style="width:100%;aspect-ratio:2/3;margin:auto;cursor:grab;touch-action:pan-y;background:url(${TURN.url}) ${turnPos()}/600% 600%"></div><div aria-hidden="true" style="position:absolute;left:12%;right:12%;top:${top}%;height:${tall}%;pointer-events:none;border-top:1px solid #9BE8FF;border-bottom:1px solid #9BE8FF;background:linear-gradient(90deg,transparent,rgba(90,210,255,.18),transparent)"></div></div>
     <div aria-hidden="true" style="width:min(70%,260px);height:34px;margin:-34px auto 12px;border-radius:50%;border:1px solid rgba(90,200,255,.7);background:radial-gradient(closest-side,rgba(60,170,255,.5),transparent);box-shadow:0 0 18px rgba(40,160,255,.5)"></div>
     <input type="range" id="turn-range" min="0" max="35" value="${TURN.at}" aria-label="Turn the suit" style="width:100%;accent-color:var(--c)"><div class="row" style="justify-content:space-between"><p class="small" style="margin:0">Drag the suit to turn it.</p>${turnPick("Replace")}</div></div><div class="areas">${areaList()}</div></div>`);
 }
@@ -1030,8 +1030,8 @@ async function suitDo(text){
   const state=h.fix?(h.maybe?"yellow":"red"):h.good?"green":h.maybe?"yellow":"";
   if (state||h.wire||h.print) for (const k of h.parts) { const p=d.parts[k]=d.parts[k]||{}; if (state) p.s=state; if (state&&state!=="green") p.work=[p.work,text.trim()].filter(Boolean).join("\n"); }
   if (state) { saveP(); said.push(`Marked your ${names}: ${SUIT_STATE[state][0].toLowerCase()}.`); } else said.push(`Here's your ${names}.`);
-  if (h.wire) said.push(await askWiring(h.parts[0]));
-  if (h.print) said.push(h.parts[0]==="helmet"?`Sizing the helmet waits for your head scan (see "Fit it to you"). To open a file, tell Jarvis on your Lenovo "open (file name) in Cura".`:`Check the size under "Fit it to you". To open a file, tell Jarvis on your Lenovo "open (file name) in Cura".`);
+  if (h.wire) { if (h.parts[0]==="helmet") { J.open.add("w-pins"); said.push("The helmet wiring is on this page, under Wiring."); } else said.push(await askWiring(h.parts[0])); }
+  if (h.print) said.push(`Check the size under "Fit it to you". To open a file, tell Jarvis on your Lenovo "open (file name) in Cura".`);
   J.suitSaid=said.join(" "); render(); if (matchMedia("(max-width:640px)").matches) document.getElementById("suit-part")?.scrollIntoView({block:"start"});
 }
 function suitMic(){
@@ -1043,6 +1043,24 @@ function suitMic(){
   J.suitMic=m; try { m.start(); } catch { J.suitMic=null; } render();
 }
 function pickArea(k){ J.suit=k; J.suitSaid=""; render(); if (matchMedia("(max-width:640px)").matches) document.getElementById("suit-part")?.scrollIntoView({block:"start",behavior:still()?"auto":"smooth"}); }
+/* Helmet build and wiring, for Crashworks 3D's free servo code on a classic Arduino Nano. Link their code, never copy it here: it is for personal use only. */
+const CW="https://github.com/crashworks3d/Iron_Man_Servo";
+const HELMET_STEPS=[["code","Upload the code by USB","Battery off and servos unplugged. Needs the free Arduino IDE."],["eyes","Button and eye lights, on the table","Press opens and closes, double tap turns the eyes off or on, hold changes brightness."],["servos","Add the servos, faceplate not linked","If a servo buzzes or strains, unplug it. It powers up moving to closed."],["fit","Fit it all in the helmet","Tape or heat-shrink every joint and strain-relieve the wires."],["sound","Add sound","Optional. A small sound module and speaker."]];
+const HELMET_PINS=[["D2","Button, other leg to GND"],["D3","Right eye +"],["D6","Left eye +"],["D9","Servo 1 signal"],["D10","Servo 2 signal"],["D4","Extra LED, optional"],["D7 / D8","Sound module, optional"],["GND","All minus wires join: eyes, servos, button, battery"]];
+const suitFold=(key,title,body)=>`<details class="sci" data-d="${key}" ${J.open.has(key)?"open":""}><summary>${title}</summary>${body}</details>`;
+const suitList=rows=>rows.map(([a,b])=>`<div class="li"><span><b>${a}</b>: ${b}</span></div>`).join("");
+const suitOut=(url,label)=>`<p><a href="${url}" target="_blank" rel="noopener">${label}</a></p>`;
+function helmetPanels(part){
+  const done=part.steps||{}, n=HELMET_STEPS.filter(([k])=>done[k]).length;
+  return pan(`Build steps: ${n} of ${HELMET_STEPS.length}`,HELMET_STEPS.map(([k,title,tip])=>`<label class="row" style="flex-wrap:nowrap;align-items:flex-start;margin-bottom:10px"><input type="checkbox" data-step="${k}" ${done[k]?"checked":""}><span><span class="${done[k]?"done":""}">${title}</span><br><span class="small">${tip}</span></span></label>`).join(""))
+  +pan("Wiring",`<p><b>Power:</b> 5 V power bank to the Nano's <b>5V</b> pin, never VIN. Servo red wires go straight to the battery +. Never above 6 V, and never USB and battery at once.</p>
+    ${suitFold("w-pins","Which wire goes where",suitList(HELMET_PINS))}
+    ${suitFold("w-parts","Parts",suitList([["Board","Classic Arduino Nano (ATmega328P), not a Nano 33"],["Servos","2 MG90S, metal gear"],["Eyes","2 LED boards, one resistor each, start at 220 ohm"],["Button","Momentary, normally open"],["Power","5 V USB power bank and wire"]])+`<p class="small">Set SERVO_TYPE to TPMG90S in config.h for real Tower Pro servos. Crashworks also sells a plug-in MK7 board for money; with it, use its power input, never the Nano's USB.</p>`)}
+    ${suitFold("w-safe","Battery safety",suitList([["Off your head","Keep the power bank in a pocket or on your back, with a thin cable that pulls free"],["Cells","Use a bought power bank, not loose lithium cells"],["Fuse","Put one on the + wire near the battery"],["Charging","Out of the helmet, never unattended"],["Stop","If it smokes, hisses, swells or is punctured"]])+suitOut("https://www.usfa.fema.gov/blog/lithium-ion-batteries/","US Fire Administration on lithium batteries"))}
+    ${suitFold("w-up","Upgrades for later",suitList([["Voice sounds","Sound module, 8 ohm speaker up to 3 W, micro SD up to 8 GB"],["Power bank turns itself off","Crashworks PENELOPE keep-alive module"],["Forearm missiles","Extra servos on pins 11 and 4, button on 12; uses the extra LED pin"]]))}
+    ${suitOut(CW,"Crashworks code and diagram")}${suitOut(CW+"/blob/master/UPLOAD_CODE.md","How to upload it")}
+    <p class="small">Their diagram sends 5 V to VIN. Follow the 5V pin instead: Arduino's <a href="https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf" target="_blank" rel="noopener">datasheet</a> says VIN needs 7 to 15 V. Nothing here has been built or tested.</p>`);
+}
 function suit(){
   const d=suitOf(), at=SUIT.find(x=>x[0]===J.suit)||SUIT[0], [id,name]=at, part=d.parts[id]||{}, colour=k=>SUIT_STATE[d.parts[k]?.s]?.[1];
   const m=part.meas||(id==="helmet"?d.meas:{}), v=suitScale(m), job=wireJob(id);
@@ -1052,6 +1070,7 @@ function suit(){
   return `${head("Iron Man","Pick an area, or just say what you want to do.")}
   <form data-form="suitsay" class="row" style="margin-bottom:8px"><input class="field" style="flex:1 1 220px;width:auto" id="suit-say" data-draft="suit" value="${esc(J.drafts.suit||"")}" aria-label="Say what you want to do with the suit" placeholder="${J.suitMic?"Listening…":"I want to redo my shoulders"}"><button class="btn go">Go</button>${Mic?`<button type="button" class="btn" data-act="suit-mic" aria-pressed="${!!J.suitMic}">${J.suitMic?"Stop":"Speak"}</button>`:""}</form>
   <p class="small" role="status" style="margin:0 0 16px">${esc(J.suitSaid||"")}</p>
+  ${todo.length?`<div class="row" style="margin-bottom:16px"><span class="small">Working on:</span>${todo.map(([k,l])=>`<button class="chip" data-act="suit-part" data-id="${k}" aria-pressed="${k===id}"><span style="color:${colour(k)}">● </span>${l}</button>`).join("")}</div>`:""}
   <div class="grid g2e" style="align-items:start"><div class="stack">
     ${turnPanel()}
   </div><div class="stack" id="suit-part">
@@ -1060,11 +1079,10 @@ function suit(){
       <label class="f">Files and how-to links<textarea class="field" rows="3" data-suit="files" placeholder="File names, or paste a tutorial link">${esc(part.files||"")}</textarea></label>
       ${links.map(u=>`<p><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.slice(0,60))}</a></p>`).join("")}
       <p class="small">To open one, tell Jarvis on your Lenovo "open (file name) in Cura". Jarvis never starts a print.</p><p><a href="${howTo(name)}" target="_blank" rel="noopener">Find how-to videos for this part</a></p>`)}
-    ${pan("Wiring",job?`<p class="small">Research: ${job.status==="done"||job.result?"ready":job.status==="doing"?"being worked on":"waiting for the team's next run"}.</p>${job.result?`<p style="white-space:pre-wrap">${linkify(job.result)}</p>`:""}`:`<p class="small">Nothing yet. Ask for it when you want it.</p><button class="btn" data-act="suit-wire">Research the wiring</button>`)}
-    ${pan("Fit it to you",`${id==="helmet"?`<p class="small">For the helmet, scan your head and save it on your Lenovo in Documents\\ZARVIS\\head-scan. Then ask Claude to size the helmet to it with room for electronics.</p>`:""}<div class="grid g2e" style="gap:10px">${num("you","You, in cm","e.g. head width")}${num("model","The model, in mm","same side, at 100%")}${num("gap","Extra room, in mm","for padding")}</div><p id="suit-scale">${suitResult(v)}</p>`)}
+    ${id==="helmet"?helmetPanels(part):pan("Wiring",job?`<p class="small">Research: ${job.status==="done"||job.result?"ready":job.status==="doing"?"being worked on":"waiting for the team's next run"}.</p>${job.result?`<p style="white-space:pre-wrap">${linkify(job.result)}</p>`:""}`:`<p class="small">Nothing yet. Ask for it when you want it.</p><button class="btn" data-act="suit-wire">Research the wiring</button>`)}
+    ${pan("Fit it to you",`<div class="grid g2e" style="gap:10px">${num("you","You, in cm","e.g. head width")}${num("model","The model, in mm","same side, at 100%")}${num("gap","Extra room, in mm","for padding")}</div><p id="suit-scale">${suitResult(v)}</p>`)}
   </div></div>
   <div class="grid g2e" style="align-items:start;margin-top:20px"><div class="stack">
-    ${pan("To fix",todo.map(([k,l])=>`<div class="li"><button class="link" data-act="suit-part" data-id="${k}" style="text-align:left"><span style="color:${colour(k)}">● </span>${l}${d.parts[k].work?`: ${esc(d.parts[k].work.split("\n").at(-1).slice(0,80))}`:""}</button></div>`).join("")||`<p class="small">Nothing marked.</p>`)}
     ${pan("Suit shopping",`${d.shop.map(x=>`<div class="li"><label class="row"><input type="checkbox" data-shop="${x.id}" ${x.done?"checked":""}><span class="${x.done?"done":""}">${linkify(x.text)}</span></label><button class="btn sm" data-act="shop-del" data-id="${x.id}" aria-label="Remove">Remove</button></div>`).join("")||`<p class="small">Filament, LEDs, magnets and so on.</p>`}
       <form data-form="suitshop" class="row" style="margin-top:12px;flex-wrap:nowrap"><input class="field" name="t" aria-label="Add to suit shopping" placeholder="Add an item"><button class="btn">Add</button></form>`)}
   </div><div class="stack">
@@ -1454,6 +1472,7 @@ document.addEventListener("change", async e=>{
   if (d.fact) { const v=el.value.trim(), k=D.knows.find(x=>x.id==d.fact); if (!v) { el.value=k.fact; return toast("Use Forget to remove it.",true); }
     const r=await sb.from("jarvis_memory").update({fact:v}).eq("id",k.id); if (r.error) return toast("Could not save: "+r.error.message,true); k.fact=v; return toast("Saved."); }
   if (d.item) return setItem(d.item, el.checked);
+  if (d.step) { const p=suitOf().parts.helmet=suitOf().parts.helmet||{}; (p.steps=p.steps||{})[d.step]=el.checked; saveP(); return render(); }
   if (d.shop) { suitOf().shop.find(x=>x.id===d.shop).done=el.checked; saveP(); return render(); }
   if (d.work) { const w=D.school.work.find(x=>x.id===d.work), r=await sb.from("school_work").update({done:el.checked}).eq("id",w.id); if(r.error) { el.checked=w.done; return toast("Could not save: "+r.error.message,true); } w.done=el.checked; toast(w.done?"Ticked off.":"Back on the list."); return render(); }
   if (d.sideto) { const s=P.side.find(x=>x.id===d.sideto); s.to=el.value; saveP(); return; }
