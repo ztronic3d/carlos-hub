@@ -5,3 +5,4 @@ numpy>=2,<3
 # 2.x needs a different pronunciation file, so George would be silent
 sherpa-onnx==1.13.8
 sherpa-onnx-core==1.13.8
+pillow>=11,<13   # the screen picture for a screen question

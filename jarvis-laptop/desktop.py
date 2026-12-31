@@ -1,5 +1,5 @@
 """Presses keys and scrolls on this laptop for a few fixed commands. Nothing said is ever run as a program."""
-import ctypes, subprocess, sys
+import base64, ctypes, io, sys
 
 WIN, CTRL, ALT, SHIFT, TAB, ESC, D, M, T, W, C, V, F4, F5, UP, DOWN = 0x5B, 0x11, 0x12, 0x10, 0x09, 0x1B, 0x44, 0x4D, 0x54, 0x57, 0x43, 0x56, 0x73, 0x74, 0x26, 0x28
 MUTE, VOLUME_DOWN, VOLUME_UP, NEXT, PREVIOUS, PLAY, SNAPSHOT = 0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB3, 0x2C
@@ -59,33 +59,42 @@ def talk_key_held(user32=None):
     return all(user32.GetAsyncKeyState(key) & 0x8000 for key in (CTRL, ALT, ord("J")))
 
 
-# The screen the pointer is on, with a ring around the pointer, made small. Windows' own tools; nothing to install.
-SHOT = """
-Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-Add-Type 'using System.Runtime.InteropServices; public class Dpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
-[void][Dpi]::SetProcessDPIAware()
-$at=[System.Windows.Forms.Cursor]::Position
-$b=[System.Windows.Forms.Screen]::FromPoint($at).Bounds
-$full=New-Object System.Drawing.Bitmap $b.Width,$b.Height
-$g=[System.Drawing.Graphics]::FromImage($full)
-$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size)
-$pen=New-Object System.Drawing.Pen ([System.Drawing.Color]::OrangeRed),5
-$g.DrawEllipse($pen,$at.X-$b.X-28,$at.Y-$b.Y-28,56,56)
-$w=[Math]::Min(1600,$b.Width); $h=[int]($b.Height*$w/$b.Width)
-$small=New-Object System.Drawing.Bitmap $full,$w,$h
-$codec=[System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders()|?{$_.MimeType -eq 'image/jpeg'}
-$how=New-Object System.Drawing.Imaging.EncoderParameters 1
-$how.Param[0]=New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality),70L
-$mem=New-Object System.IO.MemoryStream
-$small.Save($mem,$codec,$how)
-[Console]::Out.Write([Convert]::ToBase64String($mem.ToArray()))
-"""
+# The screen the pointer is on, with a ring around the pointer, made small. Taken with Pillow, inside Jarvis.
+def monitor_at_pointer(user32):
+    """The pointer, and the edges of the screen it is on."""
+    class Point(ctypes.Structure):
+        _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+    class Rect(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_long) for n in ("left", "top", "right", "bottom")]
+    class Info(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("screen", Rect), ("work", Rect), ("flags", ctypes.c_ulong)]
+    user32.SetProcessDPIAware()                  # so a zoomed screen is measured in real pixels
+    at, info = Point(), Info()
+    info.size = ctypes.sizeof(Info)
+    user32.GetCursorPos(ctypes.byref(at))
+    user32.MonitorFromPoint.restype = ctypes.c_void_p
+    user32.GetMonitorInfoW(ctypes.c_void_p(user32.MonitorFromPoint(at, 2)), ctypes.byref(info))
+    r = info.screen
+    return (at.x, at.y), (r.left, r.top, r.right, r.bottom)
+
+
+def picture_of(image, pointer):
+    """Ring the pointer, shrink, and give back the JPEG as base64."""
+    from PIL import ImageDraw
+    image = image.convert("RGB")
+    x, y = pointer
+    ImageDraw.Draw(image).ellipse((x - 28, y - 28, x + 28, y + 28), outline=(255, 69, 0), width=5)
+    image.thumbnail((1600, 1600))
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=70)
+    return base64.b64encode(out.getvalue()).decode()
 
 
 def screen_picture():
     """A JPEG of the screen as base64, or None. It goes to Jarvis with the question and is not kept anywhere."""
     if sys.platform != "win32":
         return None
-    done = subprocess.run(["powershell", "-NoProfile", "-Command", SHOT], capture_output=True, timeout=20, creationflags=0x08000000)
-    text = done.stdout.decode("ascii", "ignore").strip()
-    return text if 1000 < len(text) < 1_400_000 else None
+    from PIL import ImageGrab
+    (x, y), box = monitor_at_pointer(ctypes.windll.user32)
+    text = picture_of(ImageGrab.grab(bbox=box, all_screens=True), (x - box[0], y - box[1]))
+    return text if len(text) < 1_400_000 else None

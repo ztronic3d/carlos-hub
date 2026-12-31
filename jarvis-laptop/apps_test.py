@@ -1,6 +1,7 @@
 """Opening apps, against a pretend Start menu. Run: python apps_test.py"""
 import unittest
 
+import pytest
 import apps
 
 MENU = [{"Name": n, "AppID": f"id-{n}"} for n in (
@@ -103,3 +104,11 @@ def test_the_talk_key_and_drafts():
     frames = iter([1] * 3)
     assert jarvis.record_held(lambda: None, lambda: False) is None
     assert "https://evil.example/mail".startswith(jarvis.DRAFTS) is False
+
+
+def test_the_screen_picture_is_a_small_jpeg_with_a_ring():
+    Image = pytest.importorskip("PIL.Image")
+    import base64, io, desktop
+    data = base64.b64decode(desktop.picture_of(Image.new("RGB", (3200, 1800)), (100, 100)))
+    out = Image.open(io.BytesIO(data))
+    assert data[:2] == b"\xff\xd8" and out.size == (1600, 900) and out.getpixel((36, 50))[0] > 120
