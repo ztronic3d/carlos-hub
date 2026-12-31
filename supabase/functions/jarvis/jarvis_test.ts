@@ -3,13 +3,13 @@ import { slower } from "./slow.ts";
 import { draft } from "./drafts.ts";
 import { seeScreen } from "./sight.ts";
 import { deskCommand } from "./desk.ts";
-import { assert, assertThrows, assertEquals, assertMatch, assertStringIncludes } from "jsr:@std/assert@1";
+import { assert, assertRejects, assertThrows, assertEquals, assertMatch, assertStringIncludes } from "jsr:@std/assert@1";
 import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
 import { type Clock, myTurn, readWoke, woke } from "./who.ts";
 import { cloudflare, groqFirst, photon, supabaseStore, telegram, claudeTask, textZara, twilio } from "./services.ts";
-import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, stacked, deskMode, type Turn, needsLaptop, screenCommand, isNoise } from "./brain.ts";
+import { type Chat, DAILY_FREE_ANSWERS, type NewTask, readDecision, hubPage, roomCommand, type Store, think, stacked, deskMode, type Turn, needsLaptop, screenCommand, isNoise, MUSE_TOOLS, runTool } from "./brain.ts";
 import { type Job, readDay, type State } from "./hub.ts";
 import { steps, web } from "./world.ts";
 import { fit } from "./idea.ts";
@@ -307,7 +307,7 @@ Deno.test("Muse's side works with the official MCP client", async () => {
   const server = Deno.serve({ port: 0, onListen() {} }, (req) => handle(req, d));
   const client = new Client({ name: "test", version: "1" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${server.addr.port}/functions/v1/jarvis/mcp`), { requestInit: { headers: { authorization: "Bearer " + KEY } } }));
-  assertEquals((await client.listTools()).tools.length, 14);
+  assertEquals((await client.listTools()).tools.length, 17);
   assertMatch(JSON.stringify(await client.callTool({ name: "whats_next", arguments: {} })), /OK the calendar/);
   await client.callTool({ name: "add_task", arguments: { text: "pack for Monday" } });
   assertEquals((await client.callTool({ name: "add_task", arguments: {} })).isError, true);
@@ -325,6 +325,19 @@ Deno.test("Muse's side works with the official MCP client", async () => {
   assertEquals([await call("set_graph", { metric: "views", platform: "tiktok" }), await call("set_graph", { metric: "money", platform: "tiktok" })], [true, false]);
   assertEquals([await call("remove_content", { id }), await call("remove_content", { id }), (await f.store.plan()).length], [true, false, 0]);
   await client.close(); await server.shutdown();
+});
+
+Deno.test("AIs hand each other jobs, and only the owner of a job can finish it", async () => {
+  const f = fakeStore([{ id: 7, title: "Find a song", assigned_to: "Muse", details: "Passed by: Claude" }, { id: 8, title: "Write the script", assigned_to: "Claude" }, { id: 9, title: "Old one", status: "done", assigned_to: "Claude", details: "x\n\nPassed by: Muse", result: "Here it is" }]);
+  const run = (name: string, args: Record<string, string> = {}) => runTool(f.store, name, args, "Muse", MUSE_TOOLS);
+  assertMatch(await run("my_jobs"), /Job 7 \(todo\): Find a song[\s\S]*Job 9, Claude: Old one\nHere it is/);
+  assert(!(await run("my_jobs")).includes("Write the script"));
+  await assertRejects(() => run("finish_job", { job_id: "8", result: "mine now" }));
+  await assertRejects(() => run("pass_job", { to: "Muse", job: "loop" }));
+  await run("finish_job", { job_id: "7", result: "Song picked" });
+  assertEquals([f.all[0].status, f.all[0].result], ["done", "Song picked"]);
+  await run("pass_job", { to: "chatgpt", job: "Draw a logo" });
+  assertEquals([f.added[0].assigned_to, f.added[0].created_by], ["ChatGPT", "Muse"]);
 });
 
 Deno.test("Zara's yes, no or change is read strictly and saved", async () => {

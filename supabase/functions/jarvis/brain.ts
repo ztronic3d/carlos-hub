@@ -255,6 +255,41 @@ MUSE_TOOLS.push({
   },
 });
 
+// Handing jobs between Zara's AIs on the hub's board. Claude reads and writes the board itself; these are for the AIs that connect here.
+const AIS = ["Claude", "ChatGPT", "Grok", "Muse"];
+const passedBy = (name: string) => `Passed by: ${name}`;
+MUSE_TOOLS.push({
+  name: "pass_job",
+  description: "Hand a job to another of Zara's AIs on their hub, only when Zara asks. It waits there until that AI is opened or next runs. Claude uses a limited plan: pick it only when Zara names Claude.",
+  schema: fields({ to: oneOf(AIS), job: text("The whole job in Zara's words, and what a finished answer looks like") }),
+  run: async (s, a, by) => {
+    const to = pick(a.to, AIS);
+    if (to === by) throw new Error("That is you. Use add_task or just do it.");
+    const id = await s.addTask({ title: title(a.job), details: `${a.job}\n\n${passedBy(by)}\nDon't send, post, spend, delete or submit anything without Zara's yes.`, assigned_to: to, created_by: by });
+    return `Job ${id} is on the hub for ${to}. It doesn't start until ${to} is opened or next runs.`;
+  },
+}, {
+  name: "my_jobs",
+  description: "Read the jobs waiting for you on Zara's hub, and the results of jobs you passed to another AI.",
+  schema: none,
+  run: async (s, _a, by) => {
+    const mine = (await s.jobs()).filter((j) => j.kind === "task" && j.assigned_to === by && j.status !== "needs_approval");
+    const back = (await s.finished()).filter((j) => j.details.split("\n").includes(passedBy(by))).slice(0, 5);
+    return ["Waiting for you:", ...(mine.length ? mine.map((j) => `Job ${j.id} (${j.status}): ${j.title}\n${j.details}`) : ["Nothing."]),
+      "Back from jobs you passed on:", ...(back.length ? back.map((j) => `Job ${j.id}, ${j.assigned_to}: ${j.title}\n${j.result || "No result written."}`) : ["Nothing yet."])].join("\n");
+  },
+}, {
+  name: "finish_job",
+  description: "Post the result of a job that was assigned to you, and mark it done. Get the number from my_jobs.",
+  schema: fields({ job_id: text("The job's number"), result: text("What you did or found, and where it is") }),
+  run: async (s, a, by) => {
+    const job = /^\d+$/.test(a.job_id) ? await s.getJob({ kind: "task", id: +a.job_id }) : null;
+    if (!job || job.assigned_to !== by || !["todo", "doing", "blocked"].includes(job.status)) throw new Error("That isn't an open job of yours. Read my_jobs again.");
+    if (!await s.changeJob(job, { status: "done", result: a.result }, job.updated_at, "")) throw new Error("The job just changed. Read my_jobs again.");
+    return `Job ${job.id} is done and the result is on the hub.`;
+  },
+});
+
 export async function runTool(store: Store, name: string, args: Record<string, unknown>, by: string, tools = TOOLS): Promise<string> {
   const tool = tools.find((t) => t.name === name);
   if (!tool) throw new Error(`No tool called ${name}`);
