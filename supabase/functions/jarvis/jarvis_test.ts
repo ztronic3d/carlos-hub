@@ -3,7 +3,7 @@ import { slower } from "./slow.ts";
 import { draft } from "./drafts.ts";
 import { seeScreen } from "./sight.ts";
 import { deskCommand } from "./desk.ts";
-import { assert, assertThrows, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { assert, assertThrows, assertEquals, assertMatch, assertStringIncludes } from "jsr:@std/assert@1";
 import { Client } from "npm:@modelcontextprotocol/sdk@1/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk@1/client/streamableHttp.js";
 import { bedtime, bigThing, CALLS_A_DAY, mayCallNow } from "./calls.ts";
@@ -17,7 +17,7 @@ import { news } from "./news.ts";
 import { dueTimers, textReminders, timerCommand } from "./timers.ts";
 import { kindOf, seeFiles, type Sight } from "./sight.ts";
 import { openQuestions, withAnswers } from "./jobs.ts";
-import { morningCheckIn } from "./checkin.ts";
+import { morningCheckIn, saveForMorning } from "./checkin.ts";
 import { type Deps, FULL_ANSWERS_A_DAY, handle } from "./app.ts";
 
 function fakeStore(tasks: Partial<Job>[] = [], usedToday = 0, paused = false) {
@@ -294,10 +294,10 @@ Deno.test("Zara gets one text when a job needs them or is finished, not on every
   const d = await deps({ text: (t) => { sent.push(t); return Promise.resolve(); } }, "notify");
   const change = (before: string | null, now: string, more = {}) => handle(post("notify", { record: { id: 5, title: "Job", status: now, assigned_to: "Claude", ...more }, old_record: before && { status: before } }), d);
   await change("doing", "needs_approval"); await change("needs_approval", "needs_approval"); await change(null, "blocked"); await change("doing", "done");
-  assertEquals(sent.map((s) => s.split(".")[0]), ["Hey Zara, got a sec? It's about Job", "Hey Zara, Job got stuck", "Good news, Job is done"]);
+  assertEquals(sent.map((s) => s.split(".")[0]), ["Hey Zara, got a sec? It's about Job", "Hey Zara, Job got stuck"]); // "done" waits for the morning text
   // quiet: Zara's own answer, Zara's own task, a small part of a bigger job, a dropped job, work starting
   await change("needs_approval", "done"); await change("todo", "done", { assigned_to: "Zara" }); await change("doing", "done", { details: "Part of: #4" }); await change("doing", "done", { result: "Dropped: duplicate" }); await change("todo", "doing");
-  assertEquals(sent.length, 3);
+  assertEquals(sent.length, 2);
   assertEquals(["2027-01-10T04:00:00Z", "2027-01-10T11:59:00Z", "2027-01-10T12:00:00Z"].map((x) => bedtime(new Date(x))), [true, true, false]);
 });
 
@@ -1144,4 +1144,23 @@ Deno.test("a screen question is answered from the picture and only the words are
   assertEquals(await seeScreen(f.store, sight, "laptop", "what is this", new Uint8Array([0xff, 0xd8, 0xff])), "It's a missing bracket.");
   assertEquals(seen, ["what is this"]);
   assert((await seeScreen(f.store, sight, "laptop", "what is this", new Uint8Array())).startsWith("I couldn't get"));
+});
+
+Deno.test("phone room commands wait for Home Assistant, and only when it can run them", async () => {
+  const f = fakeStore(), now = new Date("2026-12-31T17:00:00Z"), say = (t: string) => think(f.store, null, "imessage", t, now);
+  assertEquals((await say("turn off the bed lights")).answer, "I can only control your room from your laptop for now."); // an old add-in never asked
+  await news(f.store, now, true);
+  assertEquals((await say("turn off the bed lights")).answer, "Sent to your room. Give it up to a minute.");
+  assertEquals((await news(f.store, new Date(now.getTime() + 20_000), true)).room, { do: "off", what: ["bed lights"] });
+  assertEquals((await news(f.store, new Date(now.getTime() + 40_000), true)).room, undefined);
+  await say("turn on the fan");
+  assertEquals((await news(f.store, new Date(now.getTime() + 10 * 60_000), true)).room, undefined); // too old to run
+});
+
+Deno.test("finished jobs wait for one morning text", async () => {
+  const f = fakeStore(), sent: string[] = [], at = new Date("2026-12-31T12:20:00Z");
+  await saveForMorning(f.store, "The poster");
+  assertEquals(await morningCheckIn(f.store, async (t) => { sent.push(t); }, at), "sent");
+  assertStringIncludes(sent[0], "Done: The poster.");
+  assertEquals(await morningCheckIn(f.store, async (t) => { sent.push(t); }, new Date(at.getTime() + 86_400_000)), "quiet");
 });

@@ -397,7 +397,8 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   if (timer) return free(timer);
   if (isGoodnight(text)) {
     await sleep(store, now);
-    return IN_THE_ROOM.includes(device) ? { ...free("Goodnight, Zara."), room: GOODNIGHT } : free("Goodnight, Zara. I can only switch your room when you say it to the Echo or your laptop.");
+    if (IN_THE_ROOM.includes(device)) return { ...free("Goodnight, Zara."), room: GOODNIGHT };
+    return free(await sendToRoom(store, GOODNIGHT, now) ? "Goodnight, Zara. I'm setting your room." : "Goodnight, Zara. I can only switch your room when you say it to the Echo or your laptop.");
   }
   if (IN_THE_ROOM.includes(device) && WAKE.test(text)) return await wakeUp(store, chat, device, now);
   // Pages go to the TV. The laptop's hub only moves when Zara says "on my laptop", or when no TV answers a command said to it.
@@ -416,6 +417,7 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
   }
   const room = roomCommand(text); // before "open", because "open Netflix on the TV" is about the TV
   if (typeof room === "string") return free(room);
+  if (room && !IN_THE_ROOM.includes(device) && await sendToRoom(store, room, now)) return free("Sent to your room. Give it up to a minute.");
   if (room) return { ...free("Update Jarvis here, and then I can control your room."), room }; // a device that knows how says its own words instead
   if (/^(what'?s|what is|how'?s|how is) (the|my) (ai )?team\b/i.test(text)) return free(await teamStatus(store));
   const early = await worldCommand(store, text, now, true);
@@ -438,6 +440,16 @@ async function fixedCommand(store: Store, chat: Chat | null, device: string, sai
     return free(`Opening ${m[1]}.`, m[1].toLowerCase());
   }
   return null;
+}
+
+// From the phone or the hub: the command waits here and Home Assistant picks it up (news.ts). Only things that need no
+// reply, and only while a Home Assistant that can do it has been asking.
+const REMOTE: Room["do"][] = ["on", "off", "pause", "play", "mute", "unmute", "up", "down", "home", "back", "app", "scene"];
+export async function sendToRoom(store: Store, room: Room, now: Date): Promise<boolean> {
+  if (!REMOTE.includes(room.do) || now.getTime() - Date.parse(await store.setting("home_room") || "") > 5 * 60_000 || !await store.setting("home_room")) return false;
+  const waiting = JSON.parse(await store.setting("room_queue") || "[]");
+  await store.saveSetting("room_queue", JSON.stringify([...waiting, { room, at: now.getTime() }].slice(-5)));
+  return true;
 }
 
 // "Turn off the lamp and pause the TV": several commands in one breath. Only split before a command word, and only when

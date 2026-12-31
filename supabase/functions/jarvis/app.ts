@@ -13,9 +13,9 @@
 //   POST /notify    the database calls this when a job needs Zara or is finished: a text, plus a call for big things
 //   POST /checkin   the database asks every 15 minutes if it is time for the morning check-in
 //   POST /call      the phone company, during a call
-import { alertFor } from "./jobs.ts";
+import { alertFor, jobName } from "./jobs.ts";
 import { bigThing, callZara, duringCall, mayCallNow } from "./calls.ts";
-import { morningCheckIn } from "./checkin.ts";
+import { morningCheckIn, saveForMorning } from "./checkin.ts";
 import { news as speakFirst } from "./news.ts";
 import { textReminders } from "./timers.ts";
 import { echoSpeed, echoVoice } from "./voice.ts";
@@ -272,7 +272,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     return json({ audio, type: audio.startsWith("UklGR") ? "wav" : "mp3" }); // "RIFF" in base64
   }
 
-  if (route === "news") return json(await speakFirst(deps.store));
+  if (route === "news") return json(await speakFirst(deps.store, new Date(), body?.room === true));
   if (route === "tick") { // every minute, from the database: text the reminders that are due
     const send = deps.text;
     if (!send) return json({ sent: 0 });
@@ -305,6 +305,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     !/^part of: #/im.test(now.details ?? "") && !/^dropped:/i.test(now.result ?? "");
   const news = alertFor({ ...now, details: now.details ?? "", result: now.result ?? "" }, finished);
   if (!news) return json({ ok: true });
+  if (finished && await saveForMorning(deps.store, jobName(now))) return json({ ok: true }); // not urgent: one text in the morning
   const sent = await Promise.allSettled([
     (async () => {
       if (!deps.text) return;
