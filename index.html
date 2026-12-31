@@ -987,7 +987,6 @@ app.addEventListener("pointerdown", e=>{ if (e.target.id!=="turn") return; TURN.
 app.addEventListener("pointermove", e=>{ if (e.target.id!=="turn"||TURN.x===null) return; const n=Math.trunc((e.clientX-TURN.x)/9); if (n) { TURN.x+=n*9; turnTo(TURN.at+n); } });
 ["pointerup","pointercancel"].forEach(k=>app.addEventListener(k, ()=>{ TURN.x=null; }));
 app.addEventListener("input", e=>{ if (e.target.id==="turn-range") turnTo(+e.target.value); });
-const HELMET_WIRES = [["D9 and D10","Signal wires of the left and right faceplate servos"],["D5","Eye LEDs: each LED gets its own 220 to 330 ohm resistor, two LEDs at most"],["D2","Open and close button, other leg to GND (use INPUT_PULLUP)"],["Power","A 5 V USB power bank (2 A or more) feeds the servos and the Nano's 5V pin. Never run servos from the Nano"],["GND","Join every ground: power bank, Nano, servos, LEDs and button"]];
 const howTo = part => "https://www.youtube.com/results?search_query="+encodeURIComponent("Iron Man Mark 7 "+part.toLowerCase()+" 3D print build tutorial");
 function suitMini(){
   const parts=P.suit?.parts||{}, up=SUIT.filter(([k])=>parts[k]?.s==="red").length;
@@ -995,20 +994,18 @@ function suitMini(){
 }
 function suit(){
   const d=suitOf(), at=SUIT.find(x=>x[0]===J.suit)||SUIT[0], [id,name]=at, part=d.parts[id]||{}, m=d.meas, colour=k=>SUIT_STATE[d.parts[k]?.s]?.[1];
-  const figure=`<svg viewBox="0 0 200 385" style="display:block;width:min(100%,300px);margin:auto" role="group" aria-label="Your suit. Tap a part.">${SUIT.map(([k,l,path])=>`<path d="${path}" data-act="suit-part" data-id="${k}" style="cursor:pointer;fill:${colour(k)||"rgba(88,207,242,.14)"};fill-opacity:${colour(k)?.8:1};stroke:${k===id?"#fff":"var(--c)"};stroke-width:${k===id?3:1.2}"><title>${l}</title></path>`).join("")}</svg>`;
   const num=(k,label,ph)=>`<label class="f">${label}<input class="field" type="number" min="0" step="any" inputmode="decimal" data-meas="${k}" value="${esc(m[k]??"")}" placeholder="${ph}"></label>`;
   const links=String(part.files||"").match(/https?:\/\/\S+/g)||[];
   return `${head("Iron Man","Tap a part. Colour it, then keep its work and files here.")}
   <div class="grid g2e" style="align-items:start"><div class="stack">
     ${turnPanel()}
-    ${pan("Your suit",`${figure}<div class="row" style="justify-content:center;margin-top:12px">${SUIT.map(([k,l])=>`<button class="chip" data-act="suit-part" data-id="${k}" aria-pressed="${k===id}">${colour(k)?`<span style="color:${colour(k)}">● </span>`:""}${l}</button>`).join("")}</div>`)}
+    ${pan("Suit parts",`<div class="row" style="justify-content:center">${SUIT.map(([k,l])=>`<button class="chip" data-act="suit-part" data-id="${k}" aria-pressed="${k===id}">${colour(k)?`<span style="color:${colour(k)}">● </span>`:""}${l}</button>`).join("")}</div>`)}
   </div><div class="stack">
     ${pan(name,`<div class="row" style="margin-bottom:14px">${Object.entries(SUIT_STATE).map(([k,[l,c]])=>`<button class="chip" data-act="suit-state" data-id="${k}" aria-pressed="${part.s===k}"><span style="color:${c}">● </span>${l}</button>`).join("")}</div>
       <label class="f">Work to do<textarea class="field" rows="3" data-suit="work">${esc(part.work||"")}</textarea></label>
       <label class="f">Files and how-to links<textarea class="field" rows="3" data-suit="files" placeholder="File names, or paste a tutorial link">${esc(part.files||"")}</textarea></label>
       ${links.map(u=>`<p><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.slice(0,60))}</a></p>`).join("")}
       <p class="small">On your Lenovo, say "open (file name) in Cura". Jarvis never starts a print.</p><p><a href="${howTo(name)}" target="_blank" rel="noopener">Find how-to videos for this part</a></p>`)}
-    ${id==="helmet"?pan("Helmet wiring",`${HELMET_WIRES.map(([pin,what])=>`<div class="li"><span><b>${pin}</b>: ${what}</span></div>`).join("")}<p class="small" style="margin-top:8px">A starter layout for an Arduino Nano. It isn't matched to your parts or tested. Unplug the power bank while the Nano is on your laptop's USB.</p>`):""}
     ${pan("Scale a part",`<div class="grid g2e" style="gap:10px">${num("you","You, in cm","e.g. head width")}${num("model","The model, in mm","same side, at 100%")}${num("gap","Extra room, in mm","for padding")}</div><p id="suit-scale">${suitResult()}</p>`)}
     ${pan("Suit shopping",`${d.shop.map(x=>`<div class="li"><label class="row"><input type="checkbox" data-shop="${x.id}" ${x.done?"checked":""}><span class="${x.done?"done":""}">${linkify(x.text)}</span></label><button class="btn sm" data-act="shop-del" data-id="${x.id}" aria-label="Remove">Remove</button></div>`).join("")||`<p class="small">Filament, LEDs, magnets and so on.</p>`}
       <form data-form="suitshop" class="row" style="margin-top:12px;flex-wrap:nowrap"><input class="field" name="t" aria-label="Add to suit shopping" placeholder="Add an item"><button class="btn">Add</button></form>`)}
