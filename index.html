@@ -958,19 +958,22 @@ const SUIT_STATE = {red:["Upgrade","var(--coral)"],yellow:["Maybe change","var(-
 const suitOf = () => { const d=P.suit=P.suit||{}; d.parts=d.parts||{}; d.shop=d.shop||[]; d.meas=d.meas||{}; return d; };
 const suitScale = m => { const you=+m.you, model=+m.model, gap=+m.gap||0; return you>0&&model>0 ? Math.round((you*10+gap)/model*1000)/10 : 0; };
 const suitResult = () => { const v=suitScale(suitOf().meas); return v?`Set Cura's uniform scale to <b class="grade">${v}%</b>. Print one thin test ring before the whole part.`:"Fill in the first two boxes to get your Cura scale."; };
-/* The 3D render of the MK7: 36 views on one sheet, 6 across. It stays in the private bucket, never in this public repo. */
-const TURN = {path:"suit/mk7-turntable.webp", url:null, at:0, x:null};     // url: null = not asked, "" = none yet
+/* The hologram of the MK7: 36 views on one sheet, 6 across. It stays in the private bucket, never in this public repo. */
+const TURN = {path:"suit/mk7-hologram.webp", url:null, at:0, x:null};     // url: null = not asked, "" = none yet
 async function loadTurn(){ TURN.url="..."; const r=await sb.storage.from("side-quests").download(TURN.path);
   TURN.url=r.data?URL.createObjectURL(r.data):""; if (UI.tab==="suit") render(); }
 const turnPos = () => `${TURN.at%6*20}% ${Math.floor(TURN.at/6)*20}%`;
 function turnTo(n){ TURN.at=(n%36+36)%36; const v=document.getElementById("turn"), r=document.getElementById("turn-range");
   if (v) v.style.backgroundPosition=turnPos(); if (r) r.value=TURN.at; }
+setInterval(()=>{ const v=document.getElementById("turn"); if (v&&TURN.x===null&&!still()&&!document.hidden&&document.activeElement?.id!=="turn-range") turnTo(TURN.at+1); }, 160);     // it turns slowly by itself
+const turnPick = label => `<label class="btn file">${label}<input type="file" id="turn-file" accept="image/webp"></label>`;
 function turnPanel(){
   if (TURN.url===null) loadTurn();
-  if (TURN.url==="...") return pan("Your MK7",`<p class="small">Loading your render…</p>`);
-  if (!TURN.url) return pan("Your MK7",`<p class="small">Add the render once and it shows here on all your devices. Pick the file mk7-turntable.webp.</p><label class="btn file">Add the render<input type="file" id="turn-file" accept="image/webp"></label>`);
-  return pan("Your MK7",`<div id="turn" role="img" aria-label="3D render of your MK7 suit" style="width:min(100%,400px);aspect-ratio:2/3;margin:auto;cursor:grab;touch-action:pan-y;background:url(${TURN.url}) ${turnPos()}/600% 600%"></div>
-    <input type="range" id="turn-range" min="0" max="35" value="${TURN.at}" aria-label="Turn the suit" style="width:100%;accent-color:var(--c)"><p class="small">Drag the suit to turn it.</p>`);
+  if (TURN.url==="...") return pan("Your MK7",`<p class="small">Loading your hologram…</p>`);
+  if (!TURN.url) return pan("Your MK7",`<p class="small">Add the hologram once and it shows here on all your devices. Pick the file mk7-hologram.webp.</p>${turnPick("Add the hologram")}`);
+  return pan("Your MK7",`<div id="turn" role="img" aria-label="Hologram of your MK7 suit" style="width:min(100%,400px);filter:drop-shadow(0 0 14px rgba(40,160,255,.45));aspect-ratio:2/3;margin:auto;cursor:grab;touch-action:pan-y;background:url(${TURN.url}) ${turnPos()}/600% 600%"></div>
+    <div aria-hidden="true" style="width:min(70%,260px);height:34px;margin:-34px auto 12px;border-radius:50%;border:1px solid rgba(90,200,255,.7);background:radial-gradient(closest-side,rgba(60,170,255,.5),transparent);box-shadow:0 0 18px rgba(40,160,255,.5)"></div>
+    <input type="range" id="turn-range" min="0" max="35" value="${TURN.at}" aria-label="Turn the suit" style="width:100%;accent-color:var(--c)"><div class="row" style="justify-content:space-between"><p class="small" style="margin:0">Drag the suit to turn it.</p>${turnPick("Replace")}</div>`);
 }
 app.addEventListener("pointerdown", e=>{ if (e.target.id!=="turn") return; TURN.x=e.clientX; e.target.setPointerCapture(e.pointerId); });
 app.addEventListener("pointermove", e=>{ if (e.target.id!=="turn"||TURN.x===null) return; const n=Math.trunc((e.clientX-TURN.x)/9); if (n) { TURN.x+=n*9; turnTo(TURN.at+n); } });
@@ -1370,7 +1373,7 @@ document.addEventListener("input", e=>{
 
 document.addEventListener("change", async e=>{
   const el=e.target, d=el.dataset;
-  if (el.id==="turn-file") { const file=el.files[0]; if (!file) return; toast("Adding your render…");
+  if (el.id==="turn-file") { const file=el.files[0]; if (!file) return; toast("Adding your hologram…");
     const r=await sb.storage.from("side-quests").upload(TURN.path,file,{upsert:true,contentType:"image/webp"}); if (r.error) return toast("Could not add it: "+r.error.message,true);
     TURN.url=URL.createObjectURL(file); toast("Your suit is in."); return render(); }
   if (d.item) return setItem(d.item, el.checked);
