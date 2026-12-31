@@ -15,7 +15,18 @@ const save = (store: Store, s: Saved) => store.saveSetting("speak_first", JSON.s
 const hour = (now: Date) => +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", hour: "2-digit" }).format(now);
 
 // "again" is how many seconds Home Assistant waits before it asks the next time.
-export async function news(store: Store, now = new Date()): Promise<{ say?: string; again: number }> {
+export async function news(store: Store, now = new Date(), doesRoom = false): Promise<{ say?: string; room?: Room; again: number }> {
+  if (doesRoom) { // Home Assistant, new enough to run a command sent from the phone
+    await store.saveSetting("home_room", now.toISOString());
+    const waiting: { room: Room; at: number }[] = JSON.parse(await store.setting("room_queue") || "[]");
+    if (waiting.length) {
+      await store.saveSetting("room_queue", "");
+      const fresh = waiting.filter((w) => now.getTime() - w.at < 3 * 60_000).map((w) => w.room); // an old one would surprise Zara
+      if (fresh.length) return { room: fresh.length === 1 ? fresh[0] : { do: "all", what: [], each: fresh }, again: 30 };
+    }
+    const next = await news(store, now);
+    return { ...next, again: Math.min(next.again, 30) };
+  }
   const once = await store.setting("say_once"); // a sound test, set by hand in the database
   if (once) {
     await store.saveSetting("say_once", "");

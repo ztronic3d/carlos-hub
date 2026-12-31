@@ -214,7 +214,7 @@ let timer = {left:1500,run:false,iv:null};
 const saveUI = () => { sessionStorage.setItem("zh-tab", UI.tab); localStorage.setItem("zh-ui", JSON.stringify({tab:UI.tab,proj:UI.proj,low:UI.low,easy:UI.easy,calm:UI.calm})); };
 
 async function load(){
-  const [p,d,i,t,l,a,h,lab,content,school,usage] = await Promise.all([
+  const [p,d,i,t,l,a,h,lab,content,school,usage,knows] = await Promise.all([
     sb.from("projects").select("*").order("sort"),
     sb.from("deadlines").select("*").order("date"),
     sb.from("items").select("*").order("num"),
@@ -225,12 +225,13 @@ async function load(){
     loadLab(),
     loadContent(),
     loadSchool(),
-    loadUsage()
+    loadUsage(),
+    sb.from("jarvis_memory").select("id,fact").order("id")
   ]);
   const err = [p,d,i,t,l,a].find(r=>r.error); if (err) throw err.error;
   if (D.tasks.length) { const was=new Map(D.tasks.map(x=>[x.id,x.updated_at])); t.data.filter(x=>was.get(x.id)!==x.updated_at&&x.project).forEach(x=>core.hit(x.project)); }
   J.at = new Date();
-  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data,lab,content,school,usage};
+  D = {projects:p.data,deadlines:d.data,items:i.data,tasks:t.data,log:l.data,agents:a.data,lab,content,school,usage,knows:knows.error?null:knows.data};
   if (h.error) { profileOK = false; P = {...DEFAULT_P(), ...JSON.parse(localStorage.getItem("zh-profile")||"{}")}; }
   else {
     profileOK = true; const remote = h.data?.data || {}; const local = JSON.parse(localStorage.getItem("zh-profile")||"null");
@@ -856,7 +857,14 @@ function you(M){
   return `${head("You",`Level ${M.level}, ${M.xp} XP. ${100-M.into} more to reach level ${M.level+1}.`)}
   <div class="grid g2"><div class="stack">${pan("How are you doing this week?",`${STATS.map((s,i)=>`<label class="f" style="font-size:20px"><span class="row" style="justify-content:space-between"><span>${s[0]} <span class="small">${s[1]}</span></span><span class="num">${P.stats[i]}</span></span><input type="range" min="1" max="10" value="${P.stats[i]}" data-stat="${i}"></label>`).join("")}<p class="small">1 is struggling, 10 is thriving. Update it on Sundays.</p>`)}</div>
   <div class="stack">${pan("Future you",`<h3>${esc(P.fy3.trim()||"Not written yet")}</h3>${P.fyMsg.trim()?`<p style="margin:8px 0;color:var(--soft)">"${esc(P.fyMsg)}"</p>`:""}${P.vals.length?`<div class="row" style="margin:12px 0">${P.vals.map(v=>`<span class="pill">${esc(bare(v))}</span>`).join("")}</div>`:""}
-    <button class="btn" style="margin-top:12px" data-tab="check">${fresh?"Do your Stat Check":"Change your answers"}</button>`)}</div></div>`;
+    <button class="btn" style="margin-top:12px" data-tab="check">${fresh?"Do your Stat Check":"Change your answers"}</button>`)}${knowsPanel()}</div></div>`;
+}
+
+// The facts Jarvis keeps about Zara, to read, correct and remove. They never leave her own database.
+function knowsPanel(){
+  if (!D.knows) return "";
+  return fold("knows",`What Jarvis knows (${D.knows.length})`,`<div style="margin-top:8px">${D.knows.map(k=>`<div class="li" style="align-items:flex-start"><textarea class="field" rows="2" data-fact="${k.id}" aria-label="Saved fact">${esc(k.fact)}</textarea><button class="btn sm" style="flex:none" data-act="fact-del" data-id="${k.id}">${J.sureFact===k.id?"Tap again":"Forget"}</button></div>`).join("")||`<p class="small">Nothing saved yet. Say "Jarvis, remember that..." or add it here.</p>`}
+    <form data-form="fact" class="row" style="margin-top:12px;flex-wrap:nowrap"><input class="field" name="t" maxlength="800" aria-label="Add a fact" placeholder="Add a fact"><button class="btn" style="flex:none">Add</button></form></div>`,"pan");
 }
 
 function ideas(M){
@@ -1329,6 +1337,8 @@ document.addEventListener("click", async e=>{
   if (a==="suit-part") { J.suit=t.dataset.id; return render(); }
   if (a==="suit-state") { const d=suitOf(), k=J.suit||SUIT[0][0], part=d.parts[k]=d.parts[k]||{}; part.s=part.s===t.dataset.id?"":t.dataset.id; saveP(); return render(); }
   if (a==="shop-del") { const d=suitOf(); d.shop=d.shop.filter(x=>x.id!==t.dataset.id); saveP(); return render(); }
+  if (a==="fact-del") { const id=+t.dataset.id; if (J.sureFact!==id) { J.sureFact=id; return render(); }
+    J.sureFact=0; const r=await sb.from("jarvis_memory").delete().eq("id",id); if (r.error) return toast("Could not save: "+r.error.message,true); toast("Forgotten."); return refresh(); }
   if (a==="stats-now") return statsNow();
   if (a==="school-now") return schoolNow();
   if (a==="grades") { J.grades=!J.grades; return render(); }
@@ -1383,6 +1393,8 @@ document.addEventListener("change", async e=>{
   if (el.id==="turn-file") { const file=el.files[0]; if (!file) return; toast("Adding your hologram…");
     const r=await sb.storage.from("side-quests").upload(TURN.path,file,{upsert:true,contentType:"image/webp"}); if (r.error) return toast("Could not add it: "+r.error.message,true);
     TURN.url=URL.createObjectURL(file); toast("Your suit is in."); return render(); }
+  if (d.fact) { const v=el.value.trim(), k=D.knows.find(x=>x.id==d.fact); if (!v) { el.value=k.fact; return toast("Use Forget to remove it.",true); }
+    const r=await sb.from("jarvis_memory").update({fact:v}).eq("id",k.id); if (r.error) return toast("Could not save: "+r.error.message,true); k.fact=v; return toast("Saved."); }
   if (d.item) return setItem(d.item, el.checked);
   if (d.shop) { suitOf().shop.find(x=>x.id===d.shop).done=el.checked; saveP(); return render(); }
   if (d.work) { const w=D.school.work.find(x=>x.id===d.work), r=await sb.from("school_work").update({done:el.checked}).eq("id",w.id); if(r.error) { el.checked=w.done; return toast("Could not save: "+r.error.message,true); } w.done=el.checked; toast(w.done?"Ticked off.":"Back on the list."); return render(); }
@@ -1410,6 +1422,7 @@ document.addEventListener("submit", async e=>{
   if (k==="dump") { const v=f.t.value.trim(); if(!v) return; P.dump.unshift({text:v}); saveP(); return render(); }
   if (k==="clip") { const v=f.t.value.trim(); if(!v) return; (P.plan=P.plan||[]).push({id:uid(),day:f.day.value,text:v,state:CLIP[0],where:f.where.value}); saveP(); return render(); }
   if (k==="suitshop") { const v=f.t.value.trim(); if(!v) return; suitOf().shop.push({id:uid(),text:v}); saveP(); f.reset(); return render(); }
+  if (k==="fact") { const v=f.t.value.trim(); if(!v) return; const r=await sb.from("jarvis_memory").insert({fact:v}); if(r.error) return toast("Could not save: "+r.error.message,true); f.reset(); return refresh(); }
   if (k==="habit") { const v=f.t.value.trim(); if(!v) return; P.habits.push({id:uid(),name:v}); saveP(); return render(); }
   if (k==="additem") { const v=f.t.value.trim(); if(!v) return; const s=f.dataset.slug; const n=Math.max(0,...D.items.filter(i=>i.project===s).map(i=>i.num))+1;
     const r=await sb.from("items").insert({project:s,num:n,question:v,asked_by:ME}); if(r.error) return toast("Could not save: "+r.error.message,true); return refresh(); }

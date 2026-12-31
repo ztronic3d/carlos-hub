@@ -61,7 +61,12 @@ class Brain:
         while True:
             again = 300                      # after a problem, wait a bit longer
             try:
-                news = await self.post("news")
+                news = await self.post("news", room=True)
+                if news.get("room"):           # sent from Zara's phone or the hub
+                    try:
+                        await self.hass.async_add_executor_job(room.do, news["room"])
+                    except room.Problem as e:
+                        LOG.warning("A command from the phone failed: %s", e)
                 again = min(3600, max(30, int(news.get("again") or 300)))
                 echoes = [s.entity_id for s in self.hass.states.async_all("assist_satellite")
                           if s.state == "idle" and s.attributes.get("supported_features", 0) & 1]      # 1: it can announce

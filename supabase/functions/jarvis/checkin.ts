@@ -40,17 +40,28 @@ export async function whatNeedsZara(store: Store, now: Date, texting: boolean): 
   return { text: parts.join(texting ? "\n" : " "), key };
 }
 
+// Finished jobs aren't urgent, so they wait for the morning text. False when check-ins are off: then the news goes now.
+export async function saveForMorning(store: Store, name: string): Promise<boolean> {
+  if ((await load(store)).off) return false;
+  const done: string[] = JSON.parse((await store.setting("done_news")) || "[]");
+  await store.saveSetting("done_news", JSON.stringify([...done.filter((n) => n !== name), name].slice(-20)));
+  return true;
+}
+
 // Asked by the database. Saved only after the text went out, so a failed one is tried again 15 minutes later.
 export async function morningCheckIn(store: Store, text: (message: string) => Promise<void>, now = new Date()): Promise<"sent" | "quiet" | "not now"> {
   const s = await load(store), { date, time } = clock(now), late = minutes(time) - minutes(s.at ?? CHECKIN_AT);
   if (s.off || s.day === date || late < 0 || late > LATE) return "not now";
-  const news = await whatNeedsZara(store, now, true);
-  if (!news || (news.key === s.key && s.sent && daysBetween(s.sent, date) < AGAIN)) {
+  const news = await whatNeedsZara(store, now, true), done: string[] = JSON.parse((await store.setting("done_news")) || "[]");
+  const old = !news || (news.key === s.key && !!s.sent && daysBetween(s.sent, date) < AGAIN);
+  if (old && !done.length) {
     await save(store, { ...s, day: date, ...(news ? {} : { key: "", sent: undefined }) });
     return "quiet";
   }
-  await text(`Good morning, Zara.\n${news.text}`);
-  await save(store, { ...s, day: date, key: news.key, sent: date });
+  const finished = done.length ? `Done: ${some(done)}.` : "";
+  await text(["Good morning, Zara.", finished, old ? "" : news!.text].filter(Boolean).join("\n"));
+  if (done.length) await store.saveSetting("done_news", "");
+  await save(store, { ...s, day: date, ...(old ? {} : { key: news!.key, sent: date }) });
   return "sent";
 }
 
