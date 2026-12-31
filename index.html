@@ -38,7 +38,7 @@ p{margin:0}
 .clock{font-size:30px;font-weight:300;line-height:1}
 .live{display:flex;gap:7px;align-items:center;justify-content:flex-end;font-size:14px;color:var(--muted);margin-top:5px}.live i{width:8px;height:8px;border-radius:50%;background:var(--coral)}.live.on i{background:var(--cy)}
 .bar7{display:flex;gap:2px}.bar7 button{border:0;background:none;color:var(--muted);padding:8px 10px;min-height:44px;border-bottom:2px solid transparent}.bar7 button:hover{color:#fff}.bar7 button[aria-current]{color:#fff;border-color:var(--cy)}
-@media (max-width:1340px){.bar7 button{padding:8px 5px;font-size:15px}.corner{gap:12px}}
+@media (max-width:1340px){.bar7 button{padding:8px 3px;font-size:15px}.corner{gap:12px}}
 @media (max-width:1240px){.bar7{display:none}}
 .buy .li{padding-top:0;border:0}.buy .li>span:last-child{color:#F6FDFF;font-size:19px}.buy .why{margin:2px 0 8px;color:var(--soft)}a.btn{text-decoration:none;display:inline-flex;align-items:center}a.btn.go{color:#02202C}
 .grade{font-size:23px;font-weight:500;color:#F6FDFF}.steps3{margin:0 0 14px;padding-left:20px;color:var(--soft)}.steps3 li{padding:4px 0}
@@ -465,7 +465,7 @@ function jarvis(M){
   <div class="col l">${box("ok")}${box("up")}</div>
   <div class="mid"><div class="slot" data-slot>${ps.map((p,i)=>{ const a=i*2*Math.PI/n; return `<button class="lab ${p.needs||p.working||p.stuck?"lit":""}" style="--s:${Math.sin(a).toFixed(3)};--k:${Math.cos(a).toFixed(3)}" data-hq="${esc(p.slug)}" aria-label="${esc(p.name)}: ${says(p)}" title="${says(p)}">${esc(p.name)}</button>`; }).join("")}
     <button class="core" data-act="talk" id="talk">${talkText()}</button></div>
-    <p id="say" aria-live="polite">${esc(status(M))}</p><button class="link" data-act="type">Type instead</button></div>
+    <p id="say" aria-live="polite">${esc(status(M))}</p><button class="link" data-act="type">Type instead</button>${suitMini()}</div>
   <div class="col r">${box("wk")}${box("nx")}</div>
   <nav class="ptabs" aria-label="Panels">${tab("ok","Needs you",M.waiting)}${tab("wk","Working",work.length)}${tab("up","Updates",fresh)}${tab("nx","Next",next.length)}</nav></div>`;
 }
@@ -979,6 +979,12 @@ app.addEventListener("pointerdown", e=>{ if (e.target.id!=="turn") return; TURN.
 app.addEventListener("pointermove", e=>{ if (e.target.id!=="turn"||TURN.x===null) return; const n=Math.trunc((e.clientX-TURN.x)/9); if (n) { TURN.x+=n*9; turnTo(TURN.at+n); } });
 ["pointerup","pointercancel"].forEach(k=>app.addEventListener(k, ()=>{ TURN.x=null; }));
 app.addEventListener("input", e=>{ if (e.target.id==="turn-range") turnTo(+e.target.value); });
+const HELMET_WIRES = [["D9 and D10","Signal wires of the left and right faceplate servos"],["D5","Eye LEDs: each LED gets its own 220 to 330 ohm resistor, two LEDs at most"],["D2","Open and close button, other leg to GND (use INPUT_PULLUP)"],["Power","A 5 V USB power bank (2 A or more) feeds the servos and the Nano's 5V pin. Never run servos from the Nano"],["GND","Join every ground: power bank, Nano, servos, LEDs and button"]];
+const howTo = part => "https://www.youtube.com/results?search_query="+encodeURIComponent("Iron Man Mark 7 "+part.toLowerCase()+" 3D print build tutorial");
+function suitMini(){
+  const parts=P.suit?.parts||{}, up=SUIT.filter(([k])=>parts[k]?.s==="red").length;
+  return `<button class="link" data-tab="suit" style="display:flex;gap:10px;align-items:center;margin:0 auto"><svg viewBox="0 0 200 385" width="22" height="42" aria-hidden="true">${SUIT.map(([k,,path])=>`<path d="${path}" style="fill:${SUIT_STATE[parts[k]?.s]?.[1]||"rgba(88,207,242,.25)"};stroke:var(--c);stroke-width:5"/>`).join("")}</svg><span>Iron Man suit${up?`: ${plural(up,"part","parts")} to upgrade`:""}</span></button>`;
+}
 function suit(){
   const d=suitOf(), at=SUIT.find(x=>x[0]===J.suit)||SUIT[0], [id,name]=at, part=d.parts[id]||{}, m=d.meas, colour=k=>SUIT_STATE[d.parts[k]?.s]?.[1];
   const figure=`<svg viewBox="0 0 200 385" style="display:block;width:min(100%,300px);margin:auto" role="group" aria-label="Your suit. Tap a part.">${SUIT.map(([k,l,path])=>`<path d="${path}" data-act="suit-part" data-id="${k}" style="cursor:pointer;fill:${colour(k)||"rgba(88,207,242,.14)"};fill-opacity:${colour(k)?.8:1};stroke:${k===id?"#fff":"var(--c)"};stroke-width:${k===id?3:1.2}"><title>${l}</title></path>`).join("")}</svg>`;
@@ -993,7 +999,8 @@ function suit(){
       <label class="f">Work to do<textarea class="field" rows="3" data-suit="work">${esc(part.work||"")}</textarea></label>
       <label class="f">Files and how-to links<textarea class="field" rows="3" data-suit="files" placeholder="File names, or paste a tutorial link">${esc(part.files||"")}</textarea></label>
       ${links.map(u=>`<p><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.slice(0,60))}</a></p>`).join("")}
-      <p class="small">On your Lenovo, say "open (file name) in Cura". Jarvis never starts a print.</p>`)}
+      <p class="small">On your Lenovo, say "open (file name) in Cura". Jarvis never starts a print.</p><p><a href="${howTo(name)}" target="_blank" rel="noopener">Find how-to videos for this part</a></p>`)}
+    ${id==="helmet"?pan("Helmet wiring",`${HELMET_WIRES.map(([pin,what])=>`<div class="li"><span><b>${pin}</b>: ${what}</span></div>`).join("")}<p class="small" style="margin-top:8px">A starter layout for an Arduino Nano. It isn't matched to your parts or tested. Unplug the power bank while the Nano is on your laptop's USB.</p>`):""}
     ${pan("Scale a part",`<div class="grid g2e" style="gap:10px">${num("you","You, in cm","e.g. head width")}${num("model","The model, in mm","same side, at 100%")}${num("gap","Extra room, in mm","for padding")}</div><p id="suit-scale">${suitResult()}</p>`)}
     ${pan("Suit shopping",`${d.shop.map(x=>`<div class="li"><label class="row"><input type="checkbox" data-shop="${x.id}" ${x.done?"checked":""}><span class="${x.done?"done":""}">${linkify(x.text)}</span></label><button class="btn sm" data-act="shop-del" data-id="${x.id}" aria-label="Remove">Remove</button></div>`).join("")||`<p class="small">Filament, LEDs, magnets and so on.</p>`}
       <form data-form="suitshop" class="row" style="margin-top:12px;flex-wrap:nowrap"><input class="field" name="t" aria-label="Add to suit shopping" placeholder="Add an item"><button class="btn">Add</button></form>`)}
