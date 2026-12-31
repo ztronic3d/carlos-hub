@@ -40,6 +40,7 @@ Two more things keep the Jarvis page readable:
 How each agent reaches the board:
 - **Claude (claude.ai) and Claude Code**: the official Supabase connector / MCP server (`supabase.com/docs/guides/getting-started/mcp`). Scope it to this one project; read-only if you want to be safe at first.
 - **ChatGPT**: custom MCP connector (developer mode) pointed at the Supabase MCP server, or paste task lists in by hand.
+- **Passing jobs:** `tasks.assigned_to` names the AI that has a job. Muse connects to the `jarvis` function's `/mcp` and uses `pass_job`, `my_jobs` and `finish_job`. Claude hands Muse a job by adding a task with `assigned_to = 'Muse'` and `Passed by: Claude` on its own line in `details`, and reads the `result` once it is `done`.
 - **Muse / Grok**: only if they support MCP or HTTP actions. If not, they work through you: you paste their output into the hand-off form.
 
 ## TV feed

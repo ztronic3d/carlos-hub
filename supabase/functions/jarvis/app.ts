@@ -96,7 +96,7 @@ async function mcp(deps: Deps, msg: Record<string, any>): Promise<Response> {
         protocolVersion: known.includes(asked) ? asked : "2025-06-18",
         capabilities: { tools: {} },
         serverInfo: { name: "Zara's Jarvis", version: "1.0.0" },
-        instructions: "Zara's shared task list, ideas and memory. When something about Zara's days changes, update_about_zara keeps Jarvis up to date. give_claude uses a limited plan: call it only when Zara asks for Claude. Nothing here sends, posts, buys or deletes.",
+        instructions: "Zara's shared task list, ideas and memory. When something about Zara's days changes, update_about_zara keeps Jarvis up to date. give_claude uses a limited plan: call it only when Zara asks for Claude. Other AIs can leave you jobs: check my_jobs, and post results with finish_job. Nothing here sends, posts, buys or deletes.",
       });
     }
     case "ping": return ok({});
