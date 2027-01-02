@@ -6,7 +6,7 @@
 //   POST /say       the Echo's voice: {"text": "..."} gives {"audio": "<base64>", "type": "mp3" or "wav"}
 //   POST /news      Home Assistant asks every minute if the Echo has something to say first: gives {"say": "...", "again": seconds}
 //   POST /hub       Zara's Hub, with Zara's own hub login instead of a key: {"text": "...", "files": ["<base64>"]}
-//   POST /mcp       Muse, as a custom connector (MCP, streamable HTTP, no sessions)
+//   POST /mcp       Muse or ChatGPT, as a custom connector (MCP, streamable HTTP, no sessions)
 //   POST /telegram  texts from Zara
 //   POST /imessage  Photon says Zara sent something in iPhone Messages
 //   POST /connect   sets up the Telegram bot and gives back the pairing link, or with {"for": "messages"} iPhone Messages (uses the database's key)
@@ -21,7 +21,7 @@ import { textReminders } from "./timers.ts";
 import { echoSpeed, echoVoice } from "./voice.ts";
 import { type Fetched, seeFiles, seeScreen, type Sight } from "./sight.ts";
 import { LISTENERS, myTurn, readWoke, woke } from "./who.ts";
-import { FREE_USED_UP, type Chat, MUSE_TOOLS, runTool, type Store, deskMode, ENDS_DESK, hubPage, isNoise, LAPTOPS, needsLaptop, roomCommand, think } from "./brain.ts";
+import { FREE_USED_UP, type Chat, MUSE_TOOLS, CHATGPT_TOOLS, runTool, type Store, deskMode, ENDS_DESK, hubPage, isNoise, LAPTOPS, needsLaptop, roomCommand, think } from "./brain.ts";
 import { ideaTalk } from "./idea.ts";
 
 export type Deps = {
@@ -85,7 +85,8 @@ async function whichDevice(deps: Deps, key: string | null, names: string[]) {
   return null;
 }
 
-async function mcp(deps: Deps, msg: Record<string, any>): Promise<Response> {
+async function mcp(deps: Deps, msg: Record<string, any>, by: "Muse" | "ChatGPT"): Promise<Response> {
+  const tools = by === "Muse" ? MUSE_TOOLS : CHATGPT_TOOLS;
   if (!msg || Array.isArray(msg) || typeof msg.method !== "string") return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } }, 400);
   if (msg.id === undefined) return new Response(null, { status: 202 });
   const ok = (result: unknown) => json({ jsonrpc: "2.0", id: msg.id, result });
@@ -96,14 +97,14 @@ async function mcp(deps: Deps, msg: Record<string, any>): Promise<Response> {
         protocolVersion: known.includes(asked) ? asked : "2025-06-18",
         capabilities: { tools: {} },
         serverInfo: { name: "Zara's Jarvis", version: "1.0.0" },
-        instructions: "Zara's shared task list, ideas and memory. When something about Zara's days changes, update_about_zara keeps Jarvis up to date. give_claude uses a limited plan: call it only when Zara asks for Claude. Other AIs can leave you jobs: check my_jobs, and post results with finish_job. Nothing here sends, posts, buys or deletes.",
+        instructions: by === "ChatGPT" ? "Zara's shared job board. Check my_jobs for jobs left for you and post results with finish_job. Nothing here sends, posts, buys or deletes." : "Zara's shared task list, ideas and memory. When something about Zara's days changes, update_about_zara keeps Jarvis up to date. give_claude uses a limited plan: call it only when Zara asks for Claude. Other AIs can leave you jobs: check my_jobs, and post results with finish_job. Nothing here sends, posts, buys or deletes.",
       });
     }
     case "ping": return ok({});
-    case "tools/list": return ok({ tools: MUSE_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.schema })) });
+    case "tools/list": return ok({ tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.schema })) });
     case "tools/call":
       try {
-        return ok({ content: [{ type: "text", text: await runTool(deps.store, String(msg.params?.name), msg.params?.arguments ?? {}, "Muse", MUSE_TOOLS) }] });
+        return ok({ content: [{ type: "text", text: await runTool(deps.store, String(msg.params?.name), msg.params?.arguments ?? {}, by, tools) }] });
       } catch (e) {
         return ok({ content: [{ type: "text", text: (e as Error).message }], isError: true });
       }
@@ -220,7 +221,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (route === "telegram") return telegram(req, deps);
   if (route === "imessage") return imessage(req, deps);
   const bearer = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1] ?? null;
-  const names = ["ask", "wake"].includes(route ?? "") ? LISTENERS : ["say", "hear", "news"].includes(route ?? "") ? ["echo"] : route === "mcp" ? ["muse"] : ["notify", "connect", "checkin", "tick"].includes(route ?? "") ? ["notify"] : [];
+  const names = ["ask", "wake"].includes(route ?? "") ? LISTENERS : ["say", "hear", "news"].includes(route ?? "") ? ["echo"] : route === "mcp" ? ["muse", "chatgpt"] : ["notify", "connect", "checkin", "tick"].includes(route ?? "") ? ["notify"] : [];
   const device = await whichDevice(deps, bearer, names);
   if (!device) return json({ error: "Wrong key" }, 401);
 
@@ -229,7 +230,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   let body: any;
   try { body = JSON.parse(raw); } catch { return json({ error: "Not JSON" }, 400); }
 
-  if (route === "mcp") return mcp(deps, body);
+  if (route === "mcp") return mcp(deps, body, device === "chatgpt" ? "ChatGPT" : "Muse");
 
   if (route === "wake") {
     await woke(deps.store, device);
