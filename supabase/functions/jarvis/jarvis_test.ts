@@ -340,6 +340,17 @@ Deno.test("AIs hand each other jobs, and only the owner of a job can finish it",
   assertEquals([f.added[0].assigned_to, f.added[0].created_by], ["ChatGPT", "Muse"]);
 });
 
+Deno.test("ChatGPT gets the job board only, under its own name", async () => {
+  const f = fakeStore();
+  const d = await deps({ store: f.store }, "chatgpt");
+  const rpc = async (method: string, params = {}) => (await (await handle(post("mcp", { jsonrpc: "2.0", id: 1, method, params }), d)).json()).result;
+  const names = (await rpc("tools/list")).tools.map((t: { name: string }) => t.name).sort();
+  assertEquals(names, ["add_task", "finish_job", "my_jobs", "pass_job", "save_idea", "team_status", "whats_next"]);
+  assertEquals((await rpc("tools/call", { name: "recall", arguments: {} })).isError, true);
+  await rpc("tools/call", { name: "add_task", arguments: { text: "test" } });
+  assertEquals(f.added[0].created_by, "ChatGPT");
+});
+
 Deno.test("Zara's yes, no or change is read strictly and saved", async () => {
   assertEquals(["Yes.", "yeah", "Yes, but not today", "No", "No, make it blue", "I guess so", "yes yes no"].map(readDecision), ["yes", "yes", "change", "no", "change", "change", "change"]);
   const f = fakeStore([{ id: 12, title: "OK the calendar", status: "needs_approval" }]), again = () => { f.all[0].status = "needs_approval"; };

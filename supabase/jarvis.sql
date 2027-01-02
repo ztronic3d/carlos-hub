@@ -35,5 +35,5 @@ grant select, insert, update on jarvis_settings to service_role;
 -- one key per device, so one can be switched off alone
 alter table device_keys drop constraint if exists device_keys_name_check;
 alter table device_keys add constraint device_keys_name_check
-  check (name in ('lab','tv','laptop','hp','muse','notify','echo'));
+  check (name in ('lab','tv','laptop','hp','muse','notify','echo','chatgpt'));
 grant select on device_keys to service_role;

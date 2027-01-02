@@ -290,6 +290,9 @@ MUSE_TOOLS.push({
   },
 });
 
+// ChatGPT shares the job board. It doesn't get what Jarvis knows about Zara, the Content page, or their Claude plan except by passing a job.
+export const CHATGPT_TOOLS = MUSE_TOOLS.filter((t) => ["whats_next", "team_status", "add_task", "save_idea", "pass_job", "my_jobs", "finish_job"].includes(t.name));
+
 export async function runTool(store: Store, name: string, args: Record<string, unknown>, by: string, tools = TOOLS): Promise<string> {
   const tool = tools.find((t) => t.name === name);
   if (!tool) throw new Error(`No tool called ${name}`);
